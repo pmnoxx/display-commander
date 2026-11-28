@@ -135,6 +135,7 @@ docs-private
 !include/reshade_imgui.hpp
 
 !scripts/display_commander_installer_windows.bat
+!scripts/sign-release-addons.ps1
 
 
 !external/reshade_includes/reshade_events.hpp

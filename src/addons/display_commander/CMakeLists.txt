@@ -64,6 +64,42 @@ add_library(zzz_display_commander MODULE
 )
 set(_dc_link_exports_def "${CMAKE_CURRENT_LIST_DIR}/proxy_dll/exports.def")
 target_sources(zzz_display_commander PRIVATE ${_dc_link_exports_def})
+
+set(DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX "" CACHE STRING "Public DER release signing certificate in hexadecimal")
+if(NOT DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX STREQUAL "")
+  string(LENGTH "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}" _dc_signing_cert_length)
+  math(EXPR _dc_signing_cert_remainder "${_dc_signing_cert_length} % 2")
+  if(NOT DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX MATCHES "^[0-9A-Fa-f]+$" OR _dc_signing_cert_remainder)
+    message(FATAL_ERROR "DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX must be a hex-encoded DER certificate")
+  endif()
+  string(TOUPPER "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}" _dc_signing_cert)
+
+  include(FetchContent)
+  set(BUILD_SHARED_LIBS OFF)
+  set(LIEF_C_API OFF)
+  set(LIEF_EXAMPLES OFF)
+  set(LIEF_ENABLE_JSON OFF)
+  set(LIEF_LOGGING OFF)
+  set(LIEF_LOGGING_DEBUG OFF)
+  set(LIEF_USE_CCACHE OFF)
+  set(LIEF_DISABLE_EXCEPTIONS OFF)
+  set(LIEF_INSTALL OFF)
+  set(LIEF_ELF OFF)
+  set(LIEF_MACHO OFF)
+  set(LIEF_DEX OFF)
+  set(LIEF_ART OFF)
+  FetchContent_Declare(lief
+    GIT_REPOSITORY https://github.com/lief-project/LIEF.git
+    GIT_TAG d05b3499b6934137e917c009a4df0a9dc8cb11c5 # 1.0.0
+    GIT_CONFIG core.symlinks=false
+  )
+  FetchContent_MakeAvailable(lief)
+  target_link_libraries(zzz_display_commander PRIVATE LIEF::LIEF)
+  set_property(SOURCE main_entry.cpp APPEND PROPERTY COMPILE_DEFINITIONS DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX)
+  set_property(SOURCE self_signature.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    LIEF_STATIC "DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=\"${_dc_signing_cert}\"")
+endif()
+
 if(EXPERIMENTAL_TAB)
   target_compile_definitions(zzz_display_commander PRIVATE EXPERIMENTAL_TAB=1)
 endif()

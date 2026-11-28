@@ -19,7 +19,49 @@ Note: Applying window operations from the main thread can crash some apps. This 
 
 **🐛 Latest Debug Build**: Debug build with PDB symbols for debugging and crash analysis: [Latest Debug Build](https://github.com/pmnoxx/display-commander/releases/tag/latest_debug).
 
-**🔨 Workflow artifacts**: Download from the [latest successful workflow run](https://github.com/pmnoxx/display-commander/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) (requires GitHub account for artifact downloads).
+### Release signing
+
+GitHub Actions signs and verifies the x86 and x64 addons before publishing
+Latest, Latest Debug, and versioned releases. These builds check their own
+Authenticode signature and pinned signing certificate before startup, including
+when renamed for proxy loading. Use the signed assets from Releases to run
+official builds. Local and pull request builds can load unsigned for development.
+
+The DLL's startup check uses the embedded certificate pin and works without
+installing the certificate in Windows. For Windows publisher verification,
+verify the self-signed certificate's SHA-256 fingerprint through a trusted
+channel before adding it to your trust store.
+
+Before enabling the release workflow, create the `display-commander-signing`
+environment in **Settings → Environments**. Under **Selected branches and
+tags**, allow the branch `main` and the tag pattern `v*`. Restrict creation
+and updates of release tags to trusted maintainers.
+
+Use a dedicated Display Commander code-signing certificate. To create one, run
+the following in PowerShell on Windows from a private folder outside the checkout.
+
+```powershell
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Display Commander' `
+    -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable
+$password = Read-Host 'Choose a PFX password' -AsSecureString
+Export-PfxCertificate -Cert $cert -FilePath .\display-commander-signing.pfx -Password $password
+Export-Certificate -Cert $cert -FilePath .\display-commander-signing.cer
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\display-commander-signing.pfx))) | Set-Clipboard
+```
+
+Set the environment secrets `DISPLAY_COMMANDER_SIGNING_PFX_BASE64` to the
+clipboard value and `DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD` to the export
+password. In **Settings → Secrets and variables → Actions → Variables**, set the
+repository variable `DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX` to the output of
+this PowerShell 7 command.
+
+```powershell
+[Convert]::ToHexString([IO.File]::ReadAllBytes((Resolve-Path .\display-commander-signing.cer)))
+```
+
+Keep the PFX private. When rotating the key, update the repository variable
+and both environment secrets together. Published builds retain their original
+certificate pin and can still load after that certificate expires.
 
 ## Features
 
@@ -75,7 +117,7 @@ Note: Applying window operations from the main thread can crash some apps. This 
 
 ## Continuous Integration
 
-GitHub Actions builds x64 and x86 on pushes and PRs and uploads the resulting `.addon64` and `.addon32` as artifacts. Tag pushes also create releases.
+GitHub Actions builds x64 and x86 on pushes and PRs and uploads the resulting addons as build artifacts. For runs that publish a release, these artifacts are unsigned inputs to the signing job. The signed, loadable addons are attached to the release.
 
 - **Latest**: Every successful push to `main` updates the [Latest](https://github.com/pmnoxx/display-commander/releases/latest) release.
 - **Latest Debug Build**: Every successful push to `main` also updates the [Latest Debug Build](https://github.com/pmnoxx/display-commander/releases/tag/latest_debug) release (debug binaries with PDB symbols).

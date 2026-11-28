@@ -48,12 +48,15 @@ jobs:
       - name: Configure
         shell: bash
         env:
-          REQUIRE_SIGNER: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+          RELEASE_REF: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         run: |
           signing_options=()
-          if [ "$REQUIRE_SIGNER" = true ]; then
-            : "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX:?Set the repository variable DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}"
-            signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+          if [ "$RELEASE_REF" = true ]; then
+            if [ -n "$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX" ]; then
+              signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+            else
+              echo "::warning::Publishing is disabled until DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX is configured. Building a development artifact."
+            fi
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DGIT_COMMIT_COUNT=${{ github.run_number }} "${signing_options[@]}"
 
@@ -120,12 +123,15 @@ jobs:
       - name: Configure (Debug)
         shell: bash
         env:
-          REQUIRE_SIGNER: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          RELEASE_REF: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         run: |
           signing_options=()
-          if [ "$REQUIRE_SIGNER" = true ]; then
-            : "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX:?Set the repository variable DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}"
-            signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+          if [ "$RELEASE_REF" = true ]; then
+            if [ -n "$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX" ]; then
+              signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+            else
+              echo "::warning::Publishing is disabled until DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX is configured. Building a development artifact."
+            fi
           fi
           cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGIT_COMMIT_COUNT=${{ github.run_number }} "${signing_options[@]}"
 
@@ -163,7 +169,7 @@ jobs:
   release:
     name: Release
     needs: [ build ]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX != '' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: windows-latest
     environment: display-commander-signing
     permissions:
@@ -244,7 +250,7 @@ jobs:
   release-debug:
     name: Release Debug
     needs: [ build-debug ]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     environment: display-commander-signing
     permissions:

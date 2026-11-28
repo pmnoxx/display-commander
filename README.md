@@ -26,6 +26,8 @@ Latest, Latest Debug, and versioned releases. These builds check their own
 Authenticode signature and pinned signing certificate before startup, including
 when renamed for proxy loading. Use the signed assets from Releases to run
 official builds. Local and pull request builds can load unsigned for development.
+Until the repository certificate variable is configured, GitHub Actions also
+produces development artifacts on release refs and skips publishing releases.
 
 The DLL's startup check uses the embedded certificate pin and works without
 installing the certificate in Windows. For Windows publisher verification,

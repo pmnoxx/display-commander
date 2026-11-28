@@ -20,6 +20,8 @@ Khronos Vulkan-Headers             | external/vulkan-headers      | Apache-2.0 O
 toml++                             | external/tomlplusplus        | MIT
 NvidiaProfileInspectorRevamped data| external/NvidiaProfileInspectorRevamped | MIT (Reference.xml may be copied next to builds; see submodule LICENSE)
 Fork Awesome (icons, font data)    | external/ForkAwesome; ui/forkawesome.h | SIL Open Font License 1.1
+LIEF (official builds' signature verifier) | https://github.com/lief-project/LIEF/tree/1.0.0 | Apache-2.0
+Mbed TLS and TF-PSA-Crypto (via LIEF) | https://github.com/Mbed-TLS/mbedtls | Apache-2.0
 
 
 -------------------------------------------------------------------------------

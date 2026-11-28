@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX: ${{ vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX }}
 
 jobs:
   build:
@@ -44,8 +47,15 @@ jobs:
 
       - name: Configure
         shell: bash
+        env:
+          REQUIRE_SIGNER: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DGIT_COMMIT_COUNT=${{ github.run_number }}
+          signing_options=()
+          if [ "$REQUIRE_SIGNER" = true ]; then
+            : "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX:?Set the repository variable DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}"
+            signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DGIT_COMMIT_COUNT=${{ github.run_number }} "${signing_options[@]}"
 
       - name: Build
         shell: bash
@@ -109,8 +119,15 @@ jobs:
 
       - name: Configure (Debug)
         shell: bash
+        env:
+          REQUIRE_SIGNER: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         run: |
-          cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGIT_COMMIT_COUNT=${{ github.run_number }}
+          signing_options=()
+          if [ "$REQUIRE_SIGNER" = true ]; then
+            : "${DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX:?Set the repository variable DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX}"
+            signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
+          fi
+          cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGIT_COMMIT_COUNT=${{ github.run_number }} "${signing_options[@]}"
 
       - name: Build (Debug)
         shell: bash
@@ -146,8 +163,11 @@ jobs:
   release:
     name: Release
     needs: [ build ]
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: windows-latest
+    environment: display-commander-signing
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -191,6 +211,13 @@ jobs:
           name: zzz-display-commander-addon32
           path: artifacts
 
+      - name: Sign release addons
+        shell: pwsh
+        run: .\scripts\sign-release-addons.ps1 -ReleaseDirectory artifacts
+        env:
+          DISPLAY_COMMANDER_SIGNING_PFX_BASE64: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_BASE64 }}
+          DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD }}
+
       - name: Create Tag Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -201,7 +228,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create/Update Latest Release (main)
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.ref == 'refs/heads/main'
         uses: ncipollo/release-action@v1
         with:
           tag: latest
@@ -217,8 +244,11 @@ jobs:
   release-debug:
     name: Release Debug
     needs: [ build-debug ]
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    environment: display-commander-signing
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -263,6 +293,13 @@ jobs:
         with:
           name: zzz-display-commander-debug-addon32
           path: artifacts-debug
+
+      - name: Sign debug release addons
+        shell: pwsh
+        run: .\scripts\sign-release-addons.ps1 -ReleaseDirectory artifacts-debug
+        env:
+          DISPLAY_COMMANDER_SIGNING_PFX_BASE64: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_BASE64 }}
+          DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD }}
 
       - name: Create/Update Latest Debug Release (main)
         uses: ncipollo/release-action@v1

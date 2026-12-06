@@ -17,12 +17,10 @@ Note: Applying window operations from the main thread can crash some apps. This 
 | **x64 (64-bit)** | [zzz_display_commander.addon64](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon64) |
 | **x86 (32-bit)** | [zzz_display_commander.addon32](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon32) |
 
-**🐛 Latest Debug Build**: Debug build with PDB symbols for debugging and crash analysis: [Latest Debug Build](https://github.com/pmnoxx/display-commander/releases/tag/latest_debug).
-
 ### Release signing
 
 GitHub Actions signs and verifies the x86 and x64 addons before publishing
-Latest, Latest Debug, and versioned releases. These builds check their own
+Latest and versioned releases. These builds check their own
 Authenticode signature and pinned signing certificate before startup, including
 when renamed for proxy loading. Use the signed assets from Releases to run
 official builds. Local and pull request builds can load unsigned for development.
@@ -122,7 +120,6 @@ certificate pin and can still load after that certificate expires.
 GitHub Actions builds x64 and x86 on pushes and PRs and uploads the resulting addons as build artifacts. For runs that publish a release, these artifacts are unsigned inputs to the signing job. The signed, loadable addons are attached to the release.
 
 - **Latest**: Every successful push to `main` updates the [Latest](https://github.com/pmnoxx/display-commander/releases/latest) release.
-- **Latest Debug Build**: Every successful push to `main` also updates the [Latest Debug Build](https://github.com/pmnoxx/display-commander/releases/tag/latest_debug) release (debug binaries with PDB symbols).
 
 ## License
 

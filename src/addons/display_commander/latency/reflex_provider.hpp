@@ -16,6 +16,7 @@ class ReflexProvider {
     bool Initialize(reshade::api::device* device);
     bool InitializeNative(void* native_device, DeviceTypeDC device_type);
     void Shutdown();
+    void OnDeviceDestroyed(void* native_device) { reflex_manager_.OnDeviceDestroyed(native_device); }
     bool IsInitialized() const;
 
     bool SetMarker(NV_LATENCY_MARKER_TYPE marker);

@@ -70,6 +70,12 @@ void OnDestroyDevice(reshade::api::device* device) {
 
     LogInfo("Device destroyed - performing cleanup operations device: %p", device);
 
+    // Reflex keeps raw device pointers; NvAPI calls on a freed device fault inside the driver (PoE2 device reset).
+    void* native = reinterpret_cast<void*>(device->get_native());
+    if (g_reflexProvider) g_reflexProvider->OnDeviceDestroyed(native);
+    IUnknown* expected = static_cast<IUnknown*>(native);
+    g_last_nvapi_sleep_mode_dev_ptr.compare_exchange_strong(expected, nullptr);
+
     // Clean up NGX handle tracking
     CleanupNGXHooks();
 

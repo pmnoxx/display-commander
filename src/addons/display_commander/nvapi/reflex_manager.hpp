@@ -24,6 +24,8 @@ class ReflexManager {
     bool InitializeNative(void* native_device, DeviceTypeDC device_type);
 
     void Shutdown();
+    // Drops the device when ReShade destroys it, so no NvAPI call uses the freed pointer.
+    void OnDeviceDestroyed(void* native_device);
 
     // Configure Reflex sleep mode (Low Latency + Boost + markers optimization).
     bool ApplySleepMode(bool low_latency, bool boost, bool use_markers, float fps_limit);

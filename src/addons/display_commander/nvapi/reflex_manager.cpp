@@ -48,7 +48,8 @@ bool ReflexManager::Initialize(reshade::api::device* device) {
 }
 
 bool ReflexManager::InitializeNative(void* native_device, DeviceTypeDC device_type) {
-    if (initialized_.load(std::memory_order_acquire)) return true;
+    // Games recreate their device (PoE2 fullscreen toggle): follow the current one, the old pointer is freed.
+    if (initialized_.load(std::memory_order_acquire) && d3d_device_ == native_device) return true;
     if (!EnsureNvApi()) return false;
 
     // Only support D3D11 and D3D12 for Reflex
@@ -73,6 +74,13 @@ bool ReflexManager::InitializeNative(void* native_device, DeviceTypeDC device_ty
 
     initialized_.store(true, std::memory_order_release);
     return true;
+}
+
+void ReflexManager::OnDeviceDestroyed(void* native_device) {
+    if (native_device == nullptr || d3d_device_ != native_device) return;
+    initialized_.store(false, std::memory_order_release);
+    d3d_device_ = nullptr;
+    LogInfo("Reflex: device %p destroyed, dropped", native_device);
 }
 
 void ReflexManager::Shutdown() {

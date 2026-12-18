@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.2.0
+- [new feature] [bugfix] **VSync option is back** (issue #11) - The main tab again has a VSync choice: game setting, on, every 2nd/3rd/4th refresh, or off. "Off" no longer breaks games that did not ask for tearing (black or white screen, or "present failed" in RE Engine games such as Pragmata); in those games VSync is simply turned off, without tearing.
+
 ## v1.1.0
 - [bugfix] **Borderless fullscreen in games started windowed** (issue #14: Dishonored, Styx: Master of Shadows, Deadfall Adventures and other Unreal Engine 3 games) - The game now fills the screen at full resolution instead of showing a smaller picture inside the fullscreen window.
 - [bugfix] [critical] **Path of Exile 2: crash or freeze after alt-tab or switching fullscreen** - Fixed.

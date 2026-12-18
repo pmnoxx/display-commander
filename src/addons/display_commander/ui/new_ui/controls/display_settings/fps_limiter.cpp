@@ -314,6 +314,51 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         DrawQuickFpsLimitChanger(imgui);
     }
 
+    // Pre-FG limit (GetTargetFps applies it): shown while DLSS Frame Generation reports its multiplier, or when turned
+    // on (then also before FG starts, e.g. in menus before a save loads).
+    const int fg_mode_for_ui = GetDLSSGSummaryLite().fg_mode;
+    if (fg_mode_for_ui >= 2 || settings::g_mainTabSettings.fps_limit_pre_fg_enabled.GetValue()) {
+        bool pre_fg_enabled = settings::g_mainTabSettings.fps_limit_pre_fg_enabled.GetValue();
+        if (imgui.Checkbox("##Pre-FG FPS", &pre_fg_enabled)) {
+            settings::g_mainTabSettings.fps_limit_pre_fg_enabled.SetValue(pre_fg_enabled);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "When enabled, caps the frames the game really renders, before Frame Generation adds frames. Without "
+                "Frame Generation it works like the FPS Limit.");
+        }
+        imgui.SameLine();
+        const bool pre_fg_disabled = !fps_limit_enabled || !pre_fg_enabled;
+        if (pre_fg_disabled) {
+            imgui.BeginDisabled();
+        }
+        const float current_pre_fg = settings::g_mainTabSettings.fps_limit_pre_fg.GetValue();
+        const char* fmt_pre_fg = (current_pre_fg > 0.0f) ? "%.0f FPS" : "No Limit";
+        imgui.SetNextItemWidth(get_fps_limiter_control_width());
+        SliderFloatSetting(settings::g_mainTabSettings.fps_limit_pre_fg, "Pre-FG FPS Limit", fmt_pre_fg, imgui);
+        if (settings::g_mainTabSettings.fps_limit_pre_fg.GetValue() > 0.0f
+            && settings::g_mainTabSettings.fps_limit_pre_fg.GetValue() < 10.0f) {
+            settings::g_mainTabSettings.fps_limit_pre_fg.SetValue(0.0f);
+        }
+        if (imgui.IsItemHovered()) {
+            if (fg_mode_for_ui >= 2) {
+                imgui.SetTooltipEx(
+                    "Frame Generation (%dx) is on. Caps the frames the game really renders, before frames are "
+                    "generated (0 = no limit).\nShown FPS is up to %dx this value. When the FPS Limit above is also "
+                    "set, the lower of the two applies.",
+                    fg_mode_for_ui, fg_mode_for_ui);
+            } else {
+                imgui.SetTooltipEx(
+                    "Frame Generation is off, so this works like the FPS Limit (0 = no limit). Once Frame Generation "
+                    "turns on, it caps the frames the game really renders.\nWhen the FPS Limit above is also set, the "
+                    "lower of the two applies.");
+            }
+        }
+        if (pre_fg_disabled) {
+            imgui.EndDisabled();
+        }
+    }
+
     // (enable background checkbox) background fps limiter slider
     {
         bool background_fps_enabled = settings::g_mainTabSettings.background_fps_enabled.GetValue();

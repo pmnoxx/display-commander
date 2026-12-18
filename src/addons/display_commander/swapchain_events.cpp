@@ -966,6 +966,15 @@ float GetTargetFps() {
     if (target_fps > 0.0f && target_fps < 10.0f) {
         target_fps = 0.0f;
     }
+    // Pre-FG limit caps real frames; the limiter works in output FPS, so scale it by the FG multiplier. With FG off
+    // (menus before a save loads) it is a plain limit.
+    // shortcut: DLSS-G only (fg_mode from NGX); FSR / XeSS frame generation do not report a multiplier.
+    const float pre_fg_fps = settings::g_mainTabSettings.fps_limit_pre_fg.GetValue();
+    if (settings::g_mainTabSettings.fps_limit_pre_fg_enabled.GetValue() && pre_fg_fps >= 10.0f) {
+        const int fg_mode = GetDLSSGSummaryLite().fg_mode;
+        const float pre_fg_output_fps = pre_fg_fps * static_cast<float>(fg_mode >= 2 ? fg_mode : 1);
+        target_fps = target_fps > 0.0f ? (std::min)(target_fps, pre_fg_output_fps) : pre_fg_output_fps;
+    }
     return target_fps;
 }
 

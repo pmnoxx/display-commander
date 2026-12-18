@@ -28,6 +28,8 @@ MainTabSettings::MainTabSettings()
       fps_limiter_mode("FpsLimiter.Mode", 0, {"Default", "Reflex (low latency)"}, "DisplayCommander"),
       fps_limit("FpsLimiter.TargetFps", 0.0f, 0.0f, 1000.0f, "DisplayCommander", true),
       fps_limit_background("FpsLimiter.BackgroundTargetFps", 60.0f, 0.0f, 1000.0f, "DisplayCommander", true),
+      fps_limit_pre_fg("FpsLimiter.PreFgTargetFps", 0.0f, 0.0f, 1000.0f, "DisplayCommander", true),
+      fps_limit_pre_fg_enabled("FpsLimiter.PreFgLimitEnabled", false, "DisplayCommander"),
       background_fps_enabled("FpsLimiter.BackgroundLimitEnabled", false, "DisplayCommander"),
       fps_limiter_fg2_enabled("FpsLimiter.Fg2Enabled", false, "DisplayCommander"),
       fps_limiter_fg2_target_boost_percent("FpsLimiter.Fg2TargetBoostPercent", 0.3f, -3.0f, 3.0f,
@@ -172,6 +174,8 @@ MainTabSettings::MainTabSettings()
         &fps_limiter_mode,
         &fps_limit,
         &fps_limit_background,
+        &fps_limit_pre_fg,
+        &fps_limit_pre_fg_enabled,
         &background_fps_enabled,
         &fps_limiter_fg2_enabled,
         &fps_limiter_fg2_target_boost_percent,
@@ -445,6 +449,7 @@ void UpdateFpsLimitMaximums() {
         auto old_fps = g_mainTabSettings.fps_limit.GetMax();
         g_mainTabSettings.fps_limit.SetMax(max_fps);
         g_mainTabSettings.fps_limit_background.SetMax(max_fps);
+        g_mainTabSettings.fps_limit_pre_fg.SetMax(max_fps);
 
         LogInfo("Updated FPS limit maximum %.1f->%.1f FPS (2× base cap %.1f, max monitor refresh %.1f Hz)", old_fps,
                 max_fps, base_max_fps, max_refresh_rate);

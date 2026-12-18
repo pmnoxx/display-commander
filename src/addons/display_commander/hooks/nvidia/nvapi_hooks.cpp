@@ -189,7 +189,7 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
                             std::memory_order_relaxed);
                     // Prefer frame time derived from FPS limit (and FG mode) when set; otherwise Reflex/OnPresentSync
                     // or measured
-                    float effective_fps = settings::g_mainTabSettings.fps_limit.GetValue();
+                    float effective_fps = GetTargetFps();
                     if (effective_fps > 0.0f) {
                         const DLSSGSummaryLite lite = GetDLSSGSummaryLite();
                         if (lite.fg_mode >= 2) {

@@ -1,13 +1,8 @@
 # Support
 
-## ⚠️ Important: ReShade Version Requirement
+## ReShade Version
 
-**This addon requires ReShade 6.5.1+ (nightly builds) and depends on features coming in ReShade 6.5.2+.**
-
-- **Stable ReShade releases are NOT compatible**
-- You must use nightly builds from [ReShade GitHub Actions](https://github.com/crosire/reshade/actions)
-- The required features are not yet available in public stable releases
-- Reference the [latest successful build](https://github.com/crosire/reshade/actions/runs/17221413324) for compatibility
+Display Commander works with the stable ReShade 6.6.2 release (with add-on support) from [reshade.me](https://reshade.me).
 
 ## Getting Help
 
@@ -30,7 +25,7 @@ The Display Commander Discord community is the best place to:
 ## GitHub Issues
 
 For bug reports and feature requests, you can also:
-- Create an issue on the [GitHub repository](https://github.com/pmnoxx/reshade-display-commander/issues)
+- Create an issue on the [GitHub repository](https://github.com/pmnoxx/display-commander/issues)
 - Check existing issues for known problems and solutions
 
 ## Before Asking for Help
@@ -62,10 +57,9 @@ To help us help you more effectively, please include:
 ## Common Issues
 
 ### Installation Problems
-- **Ensure you have ReShade 6.6.2 installed** - stable releases are not compatible
+- **Ensure you have ReShade 6.6.2 with add-on support installed**
 - Check that the addon files are in the correct directory
 - Verify game compatibility
-- If using stable ReShade, download a nightly build from [GitHub Actions](https://github.com/crosire/reshade/actions)
 
 ### HDR Issues
 - Confirm your monitor supports HDR
@@ -87,8 +81,8 @@ If you'd like to contribute to the project:
 
 ## Links
 
-- **Repository**: [GitHub](https://github.com/pmnoxx/reshade-display-commander)
-- **Releases**: [Latest Builds](https://github.com/pmnoxx/reshade-display-commander/releases)
+- **Repository**: [GitHub](https://github.com/pmnoxx/display-commander)
+- **Releases**: [Latest Builds](https://github.com/pmnoxx/display-commander/releases)
 - **Discord**: [Display Commander Community](https://discord.gg/bzXAdDqtyY)
 - **Support Channel**: [Direct Link](https://discord.com/channels/1487722129284665544/1488835719995723897)
 

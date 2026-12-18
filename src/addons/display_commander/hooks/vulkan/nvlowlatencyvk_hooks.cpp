@@ -18,10 +18,10 @@
 
 #include <Windows.h>
 
-// NvLowLatencyVk.dll path: hook SetLatencyMarker, Sleep, SetSleepMode (same as Special K SK_CreateDLLHook2).
+// NvLowLatencyVk.dll path: hook SetLatencyMarker, Sleep, SetSleepMode.
 // Many Vulkan Reflex games (e.g. Doom) use VK_NV_low_latency2 only (vkSetLatencyMarkerNV from vulkan-1.dll)
 // and never load NvLowLatencyVk.dll, so NvLL_VK_SetLatencyMarker is not called for them; vulkan_loader_hooks
-// handle that path. Minimal NvLowLatencyVk types (match Special K / NVIDIA; VkDevice as void*).
+// handle that path. Minimal NvLowLatencyVk types (match NVIDIA; VkDevice as void*).
 typedef DWORD NvLL_VK_Status;
 static constexpr NvLL_VK_Status NVLL_VK_OK = 0;
 
@@ -51,7 +51,7 @@ struct NVLL_VK_SET_SLEEP_MODE_PARAMS {
 using NvLL_VK_SetLatencyMarker_pfn = NvLL_VK_Status (*)(void* device, NVLL_VK_LATENCY_MARKER_PARAMS* params);
 using NvLL_VK_SetSleepMode_pfn = NvLL_VK_Status (*)(void* device, NVLL_VK_SET_SLEEP_MODE_PARAMS* params);
 using NvLL_VK_Sleep_pfn = NvLL_VK_Status (*)(void* device, uint64_t signalValue);
-// InitLowLatencyDevice(device, pSignalSemaphoreHandle) - same as Special K
+// InitLowLatencyDevice(device, pSignalSemaphoreHandle)
 using NvLL_VK_InitLowLatencyDevice_pfn = NvLL_VK_Status (*)(void* device, void* pSignalSemaphoreHandle);
 
 static NvLL_VK_Status NvLL_VK_InitLowLatencyDevice_Detour(void* device, void* pSignalSemaphoreHandle);

@@ -368,7 +368,7 @@ void InitializeHotkeyDefinitions() {
              LogInfo(oss.str().c_str());
          }},
         {"win_down", "Win+Down (Minimize)", "win down",
-         "Minimize borderless game window (Special-K style). Only when game is in foreground.",
+         "Minimize borderless game window. Only when game is in foreground.",
          []() {
              HWND game_hwnd = g_last_swapchain_hwnd.load();
              if (!game_hwnd) return;

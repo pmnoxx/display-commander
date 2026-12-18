@@ -201,7 +201,7 @@ class MainTabSettings {
      * loader hooks. Default off. */
     ui::new_ui::BoolSetting vulkan_injected_reflex_enabled;
     /** When enabled, add Vulkan device extensions (e.g. VK_NV_low_latency2) in vkCreateDevice if not already
-     * requested by the application. Part of Vulkan injection (SpecialK-style). Default off. */
+     * requested by the application. Part of Vulkan injection. Default off. */
     ui::new_ui::BoolSetting vulkan_inject_extensions_enabled;
 
     // Brightness (ReShade effect driven by DC)

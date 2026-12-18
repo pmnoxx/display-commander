@@ -75,9 +75,8 @@ std::vector<DisplayTimingInfo> QueryDisplayTimingInfo() {
         timing_info.total_height = video_signal.totalSize.cy;
         timing_info.video_standard = static_cast<uint32_t>(video_signal.videoStandard);
 
-        // Query display name using Special-K's approach
+        // Query display name
         // This uses DISPLAYCONFIG_TARGET_DEVICE_NAME to get the monitor's friendly device name
-        // which is the same approach Special-K uses in their display querying code
         DISPLAYCONFIG_TARGET_DEVICE_NAME getTargetName = {};
         getTargetName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
         getTargetName.header.size = sizeof(DISPLAYCONFIG_TARGET_DEVICE_NAME);
@@ -126,7 +125,7 @@ std::vector<DisplayTimingInfo> QueryDisplayTimingInfo() {
     return results;
 }
 
-// Utility function to convert wstring to string (similar to Special-K's SK_WideCharToUTF8)
+// Utility function to convert wstring to string
 std::string WideCharToUTF8(const std::wstring& in) {
     if (in.empty()) {
         return "";

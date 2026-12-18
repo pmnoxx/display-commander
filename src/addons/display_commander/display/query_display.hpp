@@ -29,7 +29,7 @@ struct DisplayTimingInfo {
 // Query display timing information for all active displays
 extern std::vector<DisplayTimingInfo> QueryDisplayTimingInfo();
 
-// Utility function to convert wstring to string (similar to Special-K's SK_WideCharToUTF8)
+// Utility function to convert wstring to string
 std::string WideCharToUTF8(const std::wstring &in);
 
 // Get current display settings using QueryDisplayConfig for precise refresh rate

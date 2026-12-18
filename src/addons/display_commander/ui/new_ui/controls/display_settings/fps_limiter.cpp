@@ -738,7 +738,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx(
                         "When enabled, native frame pacing uses SIMULATION_START instead of PRESENT_END.\n"
-                        "Matches Special-K behavior (pacing on simulation thread rather than render thread).");
+                        "Paces on the simulation thread rather than the render thread.");
                 }
                 imgui.Indent();
                 if (CheckboxSetting(settings::g_mainTabSettings.delay_present_start_after_sim_enabled,

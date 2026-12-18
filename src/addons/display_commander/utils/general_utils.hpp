@@ -225,7 +225,7 @@ inline bool is_64_bit() {
 // initialized with D3D device. Use for Reflex mode selector and related UI.
 bool IsReflexAvailable();
 
-// Calling DLL detection utility (similar to Special-K's SK_GetCallingDLL)
+// Calling DLL detection utility
 // Returns the HMODULE of the DLL that contains the given address
 // Default parameter uses _ReturnAddress() to get the caller's return address
 #pragma intrinsic(_ReturnAddress)

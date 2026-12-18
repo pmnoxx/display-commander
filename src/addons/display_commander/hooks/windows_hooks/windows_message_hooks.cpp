@@ -72,7 +72,7 @@ bool ShouldBlockMouseInput(bool assume_foreground) {
 }
 
 bool ShouldBlockGamepadInput() {
-    // When Continue Rendering is on, never block gamepad so it keeps working in background (Special K behavior).
+    // When Continue Rendering is on, never block gamepad so it keeps working in background.
     if (settings::g_advancedTabSettings.continue_rendering.GetValue()) {
         return false;
     }
@@ -458,7 +458,7 @@ void ApplySpoofGameResolutionInSizeMessages(LPMSG lpMsg) {
 
 // When Continue Rendering is on, games must not see RIM_INPUTSINK (background) or they
 // treat the app as in background. Rewrite WM_INPUT wParam from RIM_INPUTSINK to RIM_INPUT
-// (Special K "RAW Input Background Hack" in GetMessage/PeekMessage).
+// (raw input background hack in GetMessage/PeekMessage).
 static void RewriteWmInputBackgroundToForeground(LPMSG lpMsg) {
     if (lpMsg == nullptr) {
         return;
@@ -2011,7 +2011,7 @@ SetUnhandledExceptionFilter_Detour(LPTOP_LEVEL_EXCEPTION_FILTER lpTopLevelExcept
     }
 
     // Spoof: Always install our own exception handler instead of the one passed by the game
-    // This is similar to Special-K's approach - we ignore the parameter and force our handler
+    // We ignore the parameter and force our handler
     // Call the original function but with our own handler instead of the game's handler
     LPTOP_LEVEL_EXCEPTION_FILTER result =
         SetUnhandledExceptionFilter_Original

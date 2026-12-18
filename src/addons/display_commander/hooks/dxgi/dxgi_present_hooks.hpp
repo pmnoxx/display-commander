@@ -19,7 +19,7 @@
 
 /*
  * IDXGISwapChain hooks — only methods where we change behavior or capture state needed for DC:
- * Present / Present1 (FPS limiter, timing),
+ * Present / Present1 (VSync override, FPS limiter, timing),
  * fullscreen state (exclusive fullscreen prevention),
  * ResizeBuffers / ResizeTarget / ResizeBuffers1 (render resolution),
  * CheckColorSpaceSupport. No stats-only / logging-only detours.
@@ -76,6 +76,9 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_CheckColorSpaceSupport_Detour(IDXGISwap
                                                                        UINT* pColorSpaceSupport);
 
 bool HookSwapchain(IDXGISwapChain* swapchain);
+
+/** Main tab VSync override for one DXGI Present / Present1: may change SyncInterval and PresentFlags. */
+void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags);
 
 struct DCDxgiSwapchainData {
     IDXGISwapChain* dxgi_swapchain{nullptr};

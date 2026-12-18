@@ -70,6 +70,8 @@ class MainTabSettings {
     ui::new_ui::IntSetting selected_reshade_runtime_index;
 
     // VSync & Tearing
+    /** DXGI only: 0=No override, 1=Force ON, 2-4=FORCED 1/2-1/4, 5=FORCED OFF. Applied at Present. */
+    ui::new_ui::ComboSetting vsync_override;
     ui::new_ui::BoolSetting prevent_tearing;
 
     // Audio Settings

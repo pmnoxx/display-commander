@@ -330,6 +330,26 @@ void HandlePresentAfter(bool frame_generation_aware) {
 
 std::atomic<int> g_dxgi_present_nested_depth{0};
 
+void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags) {
+    // Combo index -> SyncInterval: 0 = no override, 1 = Force ON, 2-4 = 1/2-1/4, 5 = FORCED OFF.
+    static const int kMap[] = {-1, 1, 2, 3, 4, 0};
+    const int index = settings::g_mainTabSettings.vsync_override.GetValue();
+    if (index <= 0 || index > 5) return;
+    *sync_interval = static_cast<UINT>(kMap[index]);
+    if (*sync_interval > 0) {
+        // ALLOW_TEARING with SyncInterval > 0 is DXGI_ERROR_INVALID_CALL.
+        *present_flags &= ~DXGI_PRESENT_ALLOW_TEARING;
+        return;
+    }
+    // ALLOW_TEARING is valid only on a windowed swapchain created with DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING; adding it
+    // anywhere else fails Present (issue #11: RE Engine "present failed", black / white screen elsewhere).
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (swapchain != nullptr && SUCCEEDED(swapchain->GetDesc(&desc)) && desc.Windowed
+        && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0) {
+        *present_flags |= DXGI_PRESENT_ALLOW_TEARING;
+    }
+}
+
 // Hooked IDXGISwapChain::Present function
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UINT SyncInterval, UINT PresentFlags) {
     display_commanderhooks::dxgi::DCDxgiSwapchainData data{};
@@ -346,6 +366,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         HandleFpsLimiterFg2Pre();
     }
     CALL_GUARD_NO_TS();
+    ApplyVsyncOverride(This, &SyncInterval, &PresentFlags);
     const LONGLONG now_ns = utils::get_now_ns();
     display_commanderhooks::g_last_dxgi_present_time_ns.store(static_cast<uint64_t>(now_ns), std::memory_order_relaxed);
     CALL_GUARD(now_ns);
@@ -411,6 +432,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
     }
 
     CALL_GUARD_NO_TS();
+    ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
 
     // Flush command queue before present when we have it from this swapchain's private data (optional, default on)
     if (settings::g_advancedTabSettings.flush_command_queue_before_sleep.GetValue()) {

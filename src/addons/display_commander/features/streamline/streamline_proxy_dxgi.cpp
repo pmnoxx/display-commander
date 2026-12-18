@@ -174,6 +174,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Streamline_Detour(IDXGISwapChai
         }
         return This->Present(SyncInterval, PresentFlags);
     }
+    display_commanderhooks::dxgi::ApplyVsyncOverride(This, &SyncInterval, &PresentFlags);
     const LONGLONG now_ns = utils::get_now_ns();
     display_commanderhooks::g_last_dxgi_present_time_ns.store(static_cast<uint64_t>(now_ns), std::memory_order_relaxed);
     CALL_GUARD(now_ns);
@@ -220,6 +221,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Streamline_Detour(IDXGISwapCha
         display_commanderhooks::dxgi::LoadDCDxgiSwapchainData(baseSwapChain, &data);
     }
     CALL_GUARD_NO_TS();
+    display_commanderhooks::dxgi::ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
 
     if (settings::g_advancedTabSettings.flush_command_queue_before_sleep.GetValue()) {
         if (data.command_queue != nullptr) {

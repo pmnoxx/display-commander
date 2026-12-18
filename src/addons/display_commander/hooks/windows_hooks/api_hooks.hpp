@@ -21,6 +21,8 @@ using SetWindowLongA_pfn = LONG(WINAPI*)(HWND, int, LONG);
 using SetWindowLongW_pfn = LONG(WINAPI*)(HWND, int, LONG);
 using SetWindowLongPtrA_pfn = LONG_PTR(WINAPI*)(HWND, int, LONG_PTR);
 using SetWindowPos_pfn = BOOL(WINAPI*)(HWND, HWND, int, int, int, int, UINT);
+using AdjustWindowRect_pfn = BOOL(WINAPI*)(LPRECT, DWORD, BOOL);
+using AdjustWindowRectEx_pfn = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD);
 using CreateWindowExW_pfn = HWND(WINAPI*)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE,
                                           LPVOID);
 using SetCursor_pfn = HCURSOR(WINAPI*)(HCURSOR);
@@ -41,6 +43,8 @@ extern SetWindowLongA_pfn SetWindowLongA_Original;
 extern SetWindowLongW_pfn SetWindowLongW_Original;
 extern SetWindowLongPtrA_pfn SetWindowLongPtrA_Original;
 extern SetWindowPos_pfn SetWindowPos_Original;
+extern AdjustWindowRect_pfn AdjustWindowRect_Original;
+extern AdjustWindowRectEx_pfn AdjustWindowRectEx_Original;
 extern CreateWindowExW_pfn CreateWindowExW_Original;
 extern SetCursor_pfn SetCursor_Original;
 extern ShowCursor_pfn ShowCursor_Original;
@@ -70,6 +74,8 @@ LONG WINAPI SetWindowLongA_Detour(HWND hWnd, int nIndex, LONG dwNewLong);
 LONG WINAPI SetWindowLongW_Detour(HWND hWnd, int nIndex, LONG dwNewLong);
 LONG_PTR WINAPI SetWindowLongPtrA_Detour(HWND hWnd, int nIndex, LONG_PTR dwNewLong);
 BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags);
+BOOL WINAPI AdjustWindowRect_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu);
+BOOL WINAPI AdjustWindowRectEx_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu, DWORD dwExStyle);
 HWND WINAPI CreateWindowExW_Detour(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName, DWORD dwStyle, int X,
                                    int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance,
                                    LPVOID lpParam);

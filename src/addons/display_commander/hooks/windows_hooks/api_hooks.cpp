@@ -34,6 +34,8 @@ SetWindowLongA_pfn SetWindowLongA_Original = nullptr;
 SetWindowLongW_pfn SetWindowLongW_Original = nullptr;
 SetWindowLongPtrA_pfn SetWindowLongPtrA_Original = nullptr;
 SetWindowPos_pfn SetWindowPos_Original = nullptr;
+AdjustWindowRect_pfn AdjustWindowRect_Original = nullptr;
+AdjustWindowRectEx_pfn AdjustWindowRectEx_Original = nullptr;
 CreateWindowExW_pfn CreateWindowExW_Original = nullptr;
 SetCursor_pfn SetCursor_Original = nullptr;
 ShowCursor_pfn ShowCursor_Original = nullptr;
@@ -281,6 +283,35 @@ EXECUTION_STATE WINAPI SetThreadExecutionState_Detour(EXECUTION_STATE esFlags) {
     // Call original function for kDefault mode
     return SetThreadExecutionState_Original ? SetThreadExecutionState_Original(esFlags)
                                             : SetThreadExecutionState(esFlags);
+}
+
+// AdjustWindowRect(Ex) from the game window's thread: report borders for the style the SetWindowLong* hooks enforce,
+// not the game's own. Otherwise a game that sizes its viewport as window size minus AdjustWindowRect borders loses the
+// stripped caption from its viewport (Styx / UE3 started windowed: 3768x2120 in a 3840x2160 borderless window).
+static void ModifyAdjustWindowRectStyle(DWORD& style, DWORD& ex_style) {
+    if ((style & WS_CHILD) != 0
+        || settings::g_mainTabSettings.window_mode.GetValue() == static_cast<int>(WindowMode::kNoChanges)) {
+        return;
+    }
+    HWND const hwnd = g_last_swapchain_hwnd.load();
+    if (hwnd == nullptr || GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) return;
+    ModifyWindowStyle(GWL_STYLE, style, false);
+    ModifyWindowStyle(GWL_EXSTYLE, ex_style, false);
+}
+
+BOOL WINAPI AdjustWindowRect_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu) {
+    CALL_GUARD(utils::get_now_ns());
+    DWORD ex_style = 0;
+    ModifyAdjustWindowRectStyle(dwStyle, ex_style);
+    return AdjustWindowRect_Original ? AdjustWindowRect_Original(lpRect, dwStyle, bMenu)
+                                     : AdjustWindowRect(lpRect, dwStyle, bMenu);
+}
+
+BOOL WINAPI AdjustWindowRectEx_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu, DWORD dwExStyle) {
+    CALL_GUARD(utils::get_now_ns());
+    ModifyAdjustWindowRectStyle(dwStyle, dwExStyle);
+    return AdjustWindowRectEx_Original ? AdjustWindowRectEx_Original(lpRect, dwStyle, bMenu, dwExStyle)
+                                       : AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle);
 }
 
 // Hooked SetWindowLongPtrW function
@@ -562,6 +593,15 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable SetWindowLongPtrA hook");
     }
 
+    if (!CreateAndEnableHook(AdjustWindowRect, AdjustWindowRect_Detour,
+                             reinterpret_cast<LPVOID*>(&AdjustWindowRect_Original), "AdjustWindowRect")) {
+        LogError("Failed to create and enable AdjustWindowRect hook");
+    }
+    if (!CreateAndEnableHook(AdjustWindowRectEx, AdjustWindowRectEx_Detour,
+                             reinterpret_cast<LPVOID*>(&AdjustWindowRectEx_Original), "AdjustWindowRectEx")) {
+        LogError("Failed to create and enable AdjustWindowRectEx hook");
+    }
+
     // Hook SetWindowPos
     if (!CreateAndEnableHook(SetWindowPos, SetWindowPos_Detour, reinterpret_cast<LPVOID*>(&SetWindowPos_Original),
                              "SetWindowPos")) {
@@ -715,6 +755,8 @@ void UninstallApiHooks() {
     SetWindowLongW_Original = nullptr;
     SetWindowLongPtrA_Original = nullptr;
     SetWindowPos_Original = nullptr;
+    AdjustWindowRect_Original = nullptr;
+    AdjustWindowRectEx_Original = nullptr;
     CreateWindowExW_Original = nullptr;
     SetCursor_Original = nullptr;
     ShowCursor_Original = nullptr;

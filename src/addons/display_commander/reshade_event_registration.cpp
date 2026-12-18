@@ -20,6 +20,8 @@ void RegisterReShadeEvents(HMODULE h_module) {
     reshade::register_event<reshade::addon_event::create_swapchain>(OnCreateSwapchainCapture);
 
     reshade::register_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
+    reshade::register_event<reshade::addon_event::create_resource_view>(OnCreateResourceViewFlipUpgrade);
+    reshade::register_event<reshade::addon_event::set_fullscreen_state>(OnSetFullscreenStateFlipUpgrade);
 
     // Register ReShade effect runtime events for input blocking
     reshade::register_event<reshade::addon_event::init_effect_runtime>(OnInitEffectRuntime);

@@ -34,6 +34,9 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime);
 // Swapchain lifecycle hooks
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize);
 bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapchain_desc& desc, void* hwnd);
+bool OnSetFullscreenStateFlipUpgrade(reshade::api::swapchain* swapchain, bool fullscreen, void* hmonitor);
+bool OnCreateResourceViewFlipUpgrade(reshade::api::device* device, reshade::api::resource resource,
+                                     reshade::api::resource_usage usage, reshade::api::resource_view_desc& desc);
 void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize);
 
 // Centralized initialization method

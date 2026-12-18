@@ -824,6 +824,12 @@ void SetDlssTracked(DlssTrackedKind kind, HMODULE hMod, bool force) {
 std::atomic<bool> g_dlss_from_nvidia_app_bin{false};
 
 // Get DLSS/DLSS-G summary from NGX parameters
+// Prefer the count seen at FrameGeneration EvaluateFeature (after add-on overrides) over the last one set.
+static bool GetDLSSGMultiFrameCount(unsigned int& out) {
+    return g_ngx_parameters.get_as_uint("DLSSG.MultiFrameCount.Evaluate", out)
+           || g_ngx_parameters.get_as_uint("DLSSG.MultiFrameCount", out);
+}
+
 DLSSGSummary GetDLSSGSummary() {
     DLSSGSummary summary;
     auto preset_value_to_label = [](int preset_value) -> std::string {
@@ -1032,7 +1038,7 @@ DLSSGSummary GetDLSSGSummary() {
     if (is_fg_enabled) {
         // DLSS-G is enabled, check MultiFrameCount for mode
         unsigned int multi_frame_count;
-        if (g_ngx_parameters.get_as_uint("DLSSG.MultiFrameCount", multi_frame_count)) {
+        if (GetDLSSGMultiFrameCount(multi_frame_count)) {
             char buffer[16];
             snprintf(buffer, sizeof(buffer), "%dx", multi_frame_count + 1);
             summary.fg_mode = std::string(buffer);
@@ -1263,7 +1269,7 @@ DLSSGSummaryLite GetDLSSGSummaryLite() {
 
     if (is_fg_enabled) {
         unsigned int multi_frame_count;
-        if (g_ngx_parameters.get_as_uint("DLSSG.MultiFrameCount", multi_frame_count)) {
+        if (GetDLSSGMultiFrameCount(multi_frame_count)) {
             const int n = static_cast<int>(multi_frame_count) + 1;
             summary.fg_mode = (n >= 2) ? n : kDlssGFgModeActiveUnknown;
         } else {

@@ -67,7 +67,40 @@ std::atomic<void*> g_flip_upgrade_resizing_hwnd{nullptr};
 std::atomic<uint64_t> g_flip_upgrade_back_buffers[4] = {};
 // Window of the upgraded swapchain: it stays out of exclusive fullscreen.
 std::atomic<void*> g_flip_upgraded_hwnd{nullptr};
+// D3D9: the last device was created as D3D9Ex (FLIPEX needs it).
+std::atomic<bool> g_d3d9_device_is_ex{false};
+
+// Only one flip swapchain per window: a second swapchain on a window that has one is left alone.
+bool WindowHasReShadeRuntime(void* hwnd) {
+    struct Ctx {
+        void* hwnd;
+        bool found;
+    } ctx{hwnd, false};
+    EnumerateReShadeRuntimes(
+        [](size_t, reshade::api::effect_runtime* rt, void* user_data) {
+            auto* c = static_cast<Ctx*>(user_data);
+            if (rt != nullptr && rt->get_hwnd() == c->hwnd) c->found = true;
+            return c->found;
+        },
+        &ctx);
+    return ctx.found;
+}
 }  // namespace
+
+// D3D9 flip model upgrade, step 1: FLIPEX needs a D3D9Ex device, so ask ReShade to create the device as D3D9Ex.
+bool OnCreateDeviceFlipUpgrade(reshade::api::device_api api, uint32_t& api_version) {
+    if (api != reshade::api::device_api::d3d9) return false;
+    if (api_version >= 0x9100) {  // game created a D3D9Ex device itself
+        g_d3d9_device_is_ex.store(true);
+        return false;
+    }
+    const bool upgrade = settings::g_experimentalTabSettings.flip_model_upgrade.GetValue();
+    g_d3d9_device_is_ex.store(upgrade);
+    if (!upgrade) return false;
+    LogInfo("D3D9 FLIP UPGRADE: creating the device as Direct3D 9Ex");
+    api_version = 0x9100;
+    return true;
+}
 
 // The game expects blit-model exclusive fullscreen; an upgraded flip swapchain there showed a black screen once the
 // window lost focus (Dead Island DE). Keep it a borderless flip window. Fires from the first call, before DC's
@@ -547,6 +580,37 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
             modified = true;
         }
 
+        // D3D9 flip model upgrade, step 2. ReShade fires this again on every Reset with the game's own parameters.
+        if (settings::g_experimentalTabSettings.flip_model_upgrade.GetValue()
+            && desc.present_mode != D3DSWAPEFFECT_FLIPEX) {
+            const char* skip = nullptr;
+            if (!g_d3d9_device_is_ex.load()) {
+                skip = "device is not Direct3D 9Ex";
+            } else if (hwnd != g_flip_upgraded_hwnd.load() && WindowHasReShadeRuntime(hwnd)) {
+                skip = "window already has a swapchain";
+            } else if (desc.back_buffer.texture.samples > 1) {
+                skip = "MSAA back buffer";
+            } else if ((desc.present_flags & D3DPRESENTFLAG_LOCKABLE_BACKBUFFER) != 0) {
+                skip = "lockable back buffer";
+            } else if (desc.back_buffer.texture.width < 640) {
+                skip = "back buffer narrower than 640 (launcher / splash)";
+            }
+            if (skip != nullptr) {
+                LogWarn("D3D9 FLIP UPGRADE skipped: %s (swap effect %s)", skip,
+                        D3DSwapEffectToString(desc.present_mode));
+            } else {
+                LogInfo("D3D9 FLIP UPGRADE: swap effect %s -> FLIPEX, borderless",
+                        D3DSwapEffectToString(desc.present_mode));
+                desc.present_mode = D3DSWAPEFFECT_FLIPEX;
+                // The back buffer count stays the game's (ReShade writes it back into the game's parameters);
+                // Dead Island's 1 runs at full speed on FLIPEX.
+                desc.present_flags &= ~D3DPRESENTFLAG_DEVICECLIP;  // not allowed with FLIPEX
+                desc.fullscreen_state = false;  // exclusive fullscreen flip showed black screens (Dead Island DE)
+                g_flip_upgraded_hwnd.store(hwnd);
+                modified = true;
+            }
+        }
+
         return modified;
     } else if (is_dxgi) {
         // Apply sync interval setting if enabled
@@ -570,22 +634,10 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
             bool is_flip = desc.present_mode == DXGI_SWAP_EFFECT_FLIP_DISCARD
                            || desc.present_mode == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
             if (!is_flip && !is_resize) {
-                // Only one flip swapchain per window: leave a second swapchain on a window that has one alone.
-                struct Ctx {
-                    void* hwnd;
-                    bool found;
-                } ctx{hwnd, false};
-                EnumerateReShadeRuntimes(
-                    [](size_t, reshade::api::effect_runtime* rt, void* user_data) {
-                        auto* c = static_cast<Ctx*>(user_data);
-                        if (rt != nullptr && rt->get_hwnd() == c->hwnd) c->found = true;
-                        return c->found;
-                    },
-                    &ctx);
                 const char* skip = nullptr;
                 if (hwnd == nullptr) {
                     skip = "no window";
-                } else if (ctx.found) {
+                } else if (WindowHasReShadeRuntime(hwnd)) {
                     skip = "window already has a swapchain";
                 } else if (desc.back_buffer.texture.samples > 1) {
                     skip = "MSAA back buffer";  // flip model has no multisampled back buffers

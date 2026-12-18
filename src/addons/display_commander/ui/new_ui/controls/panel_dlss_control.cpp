@@ -29,6 +29,7 @@ namespace ui::new_ui {
 
 void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                                          display_commander::ui::IImGuiWrapper& imgui) {
+    if (api == display_commander::ui::GraphicsApi::D3D9) return;  // no DLSS / NGX on D3D9
     imgui.Spacing();
     const bool is_dxgi = api == display_commander::ui::GraphicsApi::D3D10
                          || api == display_commander::ui::GraphicsApi::D3D11

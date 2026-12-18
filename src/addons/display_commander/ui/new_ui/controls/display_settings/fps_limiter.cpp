@@ -392,11 +392,14 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
     // (fps limiter mode selection) — align with slider rows (checkbox + SameLine offset above)
     // PushFpsLimiterSliderColumnAlign(imgui, fps_limiter_checkbox_column_gutter);
     // imgui.Indent();
+    // Reflex has no D3D9 path: D3D9 games only see the mode combo to leave a saved Reflex mode.
+    const bool show_mode_combo = g_last_reshade_device_api.load() != reshade::api::device_api::d3d9
+                                 || current_item == static_cast<int>(FpsLimiterMode::kReflex);
     if (!fps_limit_enabled) {
         imgui.BeginDisabled();
     }
-    imgui.SetNextItemWidth(get_fps_limiter_control_width());
-    if (imgui.Combo("FPS Limiter Mode", &current_item, mode_items, 2)) {
+    if (show_mode_combo) imgui.SetNextItemWidth(get_fps_limiter_control_width());
+    if (show_mode_combo && imgui.Combo("FPS Limiter Mode", &current_item, mode_items, 2)) {
         settings::g_mainTabSettings.fps_limiter_mode.SetValue(current_item);
         s_fps_limiter_mode.store(static_cast<FpsLimiterMode>(current_item));
         FpsLimiterMode mode = s_fps_limiter_mode.load();
@@ -411,7 +414,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
             settings::g_advancedTabSettings.reflex_auto_configure.SetValue(false);
         }
     }
-    if (imgui.IsItemHovered()) {
+    if (show_mode_combo && imgui.IsItemHovered()) {
         imgui.SetTooltipEx(
             "Choose limiter mode (when FPS limiter is enabled):\n"
             "Default - Various presets.\n"
@@ -553,13 +556,10 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                                                         float fps_limiter_checkbox_column_gutter) {
     // Reflex combo is always shown in Advanced FPS limiter settings (unified for all modes)
     if (!::IsNativeFramePacingInSync()) {
-        // Check if we're running on D3D9 and show warning
-        const reshade::api::device_api current_api = g_last_reshade_device_api.load();
-        if (current_api == reshade::api::device_api::d3d9) {
-            imgui.TextColored(ui::colors::TEXT_WARNING,
-                              ICON_FK_WARNING " Warning: Reflex does not work with Direct3D 9");
+        // Reflex has no D3D9 path: no Inject Reflex there.
+        if (g_last_reshade_device_api.load() != reshade::api::device_api::d3d9) {
+            drawPclStatsCheckbox();
         }
-        drawPclStatsCheckbox();
 
         // Low Latency Ratio Selector (Experimental WIP placeholder)
         auto display_input_ratio = !(::IsNativeFramePacingInSync() && GetEffectiveNativePacingSimStartOnly());
@@ -854,7 +854,10 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
     // Check if we're running on D3D9 and show warning
     const reshade::api::device_api current_api = g_last_reshade_device_api.load();
     if (current_api == reshade::api::device_api::d3d9) {
-        imgui.TextColored(ui::colors::TEXT_WARNING, ICON_FK_WARNING " Warning: Reflex does not work with Direct3D 9");
+        imgui.TextColored(ui::colors::TEXT_WARNING,
+                          ICON_FK_WARNING " Reflex does not work with Direct3D 9: switch FPS Limiter Mode to DC's fps "
+                                          "limiter");
+        return;
     } else {
         uint64_t now_ns = utils::get_now_ns();
 

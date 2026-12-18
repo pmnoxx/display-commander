@@ -41,7 +41,7 @@ using WindowsDeleteString_pfn = HRESULT(WINAPI*)(HSTRING string);
 using WindowsCreateString_pfn = HRESULT(WINAPI*)(PCWSTR sourceString, UINT32 length, HSTRING* string);
 using WindowsGetStringRawBuffer_pfn = PCWSTR(WINAPI*)(HSTRING string, UINT32* length);
 
-// Helper to build full MMDevice endpoint ID like Special K (short ID -> full ID)
+// Helper to build full MMDevice endpoint ID (short ID -> full ID)
 std::wstring BuildFullAudioDeviceId(EDataFlow flow, const std::wstring& short_id) {
     static const wchar_t* DEVICE_PREFIX = LR"(\\?\SWD#MMDEVAPI#)";
     static const wchar_t* RENDER_POSTFIX = L"#{e6327cad-dcec-4949-ae8a-991e976a79d2}";

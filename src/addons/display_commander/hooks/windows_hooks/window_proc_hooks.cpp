@@ -1,10 +1,10 @@
 /*
  * Copyright (C) 2024 Display Commander
- * Window procedure hooks implementation - same approach as Special-K SK_InstallWindowHook:
+ * Window procedure hooks implementation:
  * - Hook into window message queue via SetWindowLongPtr(GWLP_WNDPROC) on the target HWND.
  * - Trampoline (WindowProc_Detour): call ProcessWindowMessage; if not suppressed, call
  *   original WNDPROC (from map). Original is stored before swapping to avoid early-message race.
- * - Game window is stored in atomic (SetGameWindow/GetGameWindow) like SK's game_window.hWnd.
+ * - Game window is stored in atomic (SetGameWindow/GetGameWindow).
  */
 
 #include "window_proc_hooks.hpp"
@@ -175,7 +175,7 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     RecordWindowMessage(uMsg);
 
     // Check if continue rendering is enabled
-    // Special-K style: set ping signal when ping message is received, inject marker on next SIMULATION_START
+    // Set ping signal when ping message is received, inject marker on next SIMULATION_START
     if (PCLSTATS_IS_PING_MSG_ID(uMsg)) {
         g_pclstats_ping_signal.store(true, std::memory_order_release);
 
@@ -490,7 +490,7 @@ const char* GetWindowMessageName(UINT message_id) {
     }
 }
 
-// Install WNDPROC hook on target_hwnd (SK_InstallWindowHook style). Sets game window (atomic).
+// Install WNDPROC hook on target_hwnd. Sets game window (atomic).
 bool InstallWindowProcHooks(HWND target_hwnd) {
     static bool installed_hooks = false;
     if (installed_hooks) {
@@ -559,7 +559,6 @@ void SendFakeActivationMessages(HWND hwnd) {
     last_called_ns = now;
 
     // Send fake activation messages to keep the game thinking it's active
-    // Based on Special-K's patterns for better compatibility
     std::thread([hwnd]() {
         if (IsWindow(hwnd)) {
             SendMessage(hwnd, WM_ACTIVATE, WA_ACTIVE, 0);

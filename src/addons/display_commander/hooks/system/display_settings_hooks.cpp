@@ -142,7 +142,7 @@ BOOL WINAPI ShowWindow_Detour(HWND hWnd, int nCmdShow) {
     }
 
     // Block minimize when Prevent Minimize or Continue Rendering is enabled (game window only).
-    // For borderless windows, allow minimize/restore so Win+Down/Win+Up work (Special-K style).
+    // For borderless windows, allow minimize/restore so Win+Down/Win+Up work.
     bool prevent_minimize = settings::g_advancedTabSettings.prevent_minimize.GetValue();
     bool continue_rendering = settings::g_advancedTabSettings.continue_rendering.GetValue();
     if (hWnd == display_commanderhooks::GetGameWindow() && (prevent_minimize || continue_rendering)

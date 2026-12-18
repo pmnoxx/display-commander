@@ -530,7 +530,7 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
     // Initialize if not already done
     DoInitializationWithHwnd(static_cast<HWND>(hwnd));
 
-    // Capture game render resolution (before any modifications) - matches Special K's render_x/render_y
+    // Capture game render resolution (before any modifications)
     g_game_render_width.store(desc.back_buffer.texture.width);
     g_game_render_height.store(desc.back_buffer.texture.height);
     auto apply_changes = settings::g_experimentalTabSettings.apply_changes_on_create_swapchain.GetValue();
@@ -892,7 +892,7 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
         }
     }
 
-    // Capture game render resolution after swapchain creation/resize - matches Special K's render_x/render_y
+    // Capture game render resolution after swapchain creation/resize
     // Get the current back buffer to determine the actual render resolution
     try {
         reshade::api::resource back_buffer = swapchain->get_current_back_buffer();

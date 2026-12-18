@@ -156,7 +156,7 @@ bool ReflexManager::SetMarker(NV_LATENCY_MARKER_TYPE marker) {
     }
 
     // Initialize structure: zero-initialize all fields, then set required values
-    // This matches NVAPI best practices and Special-K behavior
+    // This matches NVAPI best practices
     NV_LATENCY_MARKER_PARAMS mp = {};
     mp.version = NV_LATENCY_MARKER_PARAMS_VER;
     mp.frameID = g_global_frame_id.load(std::memory_order_acquire);

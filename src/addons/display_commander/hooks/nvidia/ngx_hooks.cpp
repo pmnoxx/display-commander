@@ -267,7 +267,7 @@ static void CleanupNGXHandleTracking() {
     LogInfo("NGX handle tracking cleaned up");
 }
 
-// NGX function pointer type definitions (following Special-K's approach)
+// NGX function pointer type definitions
 using NVSDK_NGX_Parameter_SetF_pfn = void(NVSDK_CONV*)(NVSDK_NGX_Parameter* InParameter, const char* InName,
                                                        float InValue);
 using NVSDK_NGX_Parameter_SetD_pfn = void(NVSDK_CONV*)(NVSDK_NGX_Parameter* InParameter, const char* InName,
@@ -784,7 +784,7 @@ void NVSDK_CONV NVSDK_NGX_Parameter_SetI_Detour(NVSDK_NGX_Parameter* InParameter
         }
     }
 
-    // DLSS auto-exposure override (same as Special-K: override DLSS.Feature.Create.Flags)
+    // DLSS auto-exposure override (override DLSS.Feature.Create.Flags)
     if (InName != nullptr && strcmp(InName, "DLSS.Feature.Create.Flags") == 0) {
         const std::string force_ae = settings::g_swapchainTabSettings.dlss_forced_auto_exposure.GetValue();
         const unsigned int flags = static_cast<unsigned int>(InValue);
@@ -889,7 +889,7 @@ void NVSDK_CONV NVSDK_NGX_Parameter_SetUI_Detour(NVSDK_NGX_Parameter* InParamete
         }
     }
 
-    // DLSS auto-exposure override (same as Special-K: override DLSS.Feature.Create.Flags)
+    // DLSS auto-exposure override (override DLSS.Feature.Create.Flags)
     if (InName != nullptr && strcmp(InName, "DLSS.Feature.Create.Flags") == 0) {
         const std::string force_ae = settings::g_swapchainTabSettings.dlss_forced_auto_exposure.GetValue();
         unsigned int flags = InValue;
@@ -2331,7 +2331,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_UpdateFeature_Detour(const NVSDK_NGX_Appli
 
 namespace {
 
-// NVSDK_NGX_Parameter vtable slot indices (NGX SDK layout; matches Special-K comments).
+// NVSDK_NGX_Parameter vtable slot indices (NGX SDK layout).
 enum class NGX_Parameter_VTable_Index : int {
     SetVoidPointer = 0,
     SetD3d12Resource = 1,
@@ -2358,7 +2358,7 @@ constexpr std::size_t ngx_param_vtable_idx(NGX_Parameter_VTable_Index i) noexcep
 
 } // namespace
 
-// Function to hook NGX Parameter vtable (following Special-K's approach)
+// Function to hook NGX Parameter vtable
 bool HookNGXParameterVTable(NVSDK_NGX_Parameter* Params, const char* context) {
     CALL_GUARD_NO_TS();
     if (Params == nullptr) {
@@ -2375,7 +2375,7 @@ bool HookNGXParameterVTable(NVSDK_NGX_Parameter* Params, const char* context) {
     // Extract vtable from parameter object
     void** vftable = *(void***)*&Params;
 
-    // Slot order: NGX_Parameter_VTable_Index (Special-K / NGX SDK layout).
+    // Slot order: NGX_Parameter_VTable_Index (NGX SDK layout).
 
     LogInfo("Installing NGX Parameter vtable hooks (%s)...", context != nullptr ? context : "unknown");
 

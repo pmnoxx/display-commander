@@ -87,8 +87,7 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
             }
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
-                    "Render resolution: the resolution the game requested (before any modifications). "
-                    "Matches Special K's render_x/render_y.\n"
+                    "Render resolution: the resolution the game requested (before any modifications).\n"
                     "Refresh rate: selected display's configured rate from the display list.");
             }
 

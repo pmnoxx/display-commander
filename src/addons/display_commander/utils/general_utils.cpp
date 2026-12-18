@@ -260,7 +260,7 @@ std::string GetDLLVersionString(const std::wstring& dllPath) {
     DWORD build = HIWORD(fileInfo->dwFileVersionLS);
     DWORD revision = LOWORD(fileInfo->dwFileVersionLS);
 
-    // Format as "major.minor.build.revision" (similar to Special-K)
+    // Format as "major.minor.build.revision"
     char versionStr[64];
     snprintf(versionStr, sizeof(versionStr), "%lu.%lu.%lu.%lu", major, minor, build, revision);
 
@@ -1150,7 +1150,7 @@ std::wstring GetCurrentProcessPathW() {
     return pathBuf;
 }
 
-// GetCallingDLL implementation (similar to Special-K's SK_GetCallingDLL)
+// GetCallingDLL implementation
 HMODULE GetCallingDLL(LPCVOID pReturn) {
     HMODULE hCallingMod = nullptr;
 

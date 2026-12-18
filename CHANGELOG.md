@@ -1112,7 +1112,7 @@ Planned:
 
 ## v0.13.4 (2026-03-24)
 
-- [cleanup] [hooks] **NGX Parameter vtable indices as named constants** - `HookNGXParameterVTable` no longer uses raw slot numbers (e.g. 3 for `SetI`); it uses a local `NGX_Parameter_VTable_Index` enum and `ngx_param_vtable_idx()` so the Special-K / NGX layout is documented in one place and harder to mistype.
+- [cleanup] [hooks] **NGX Parameter vtable indices as named constants** - `HookNGXParameterVTable` no longer uses raw slot numbers (e.g. 3 for `SetI`); it uses a local `NGX_Parameter_VTable_Index` enum and `ngx_param_vtable_idx()` so the NGX layout is documented in one place and harder to mistype.
   Details: `hooks/nvidia/ngx_hooks.cpp`.
 
 ## v0.13.3 (2026-03-24)
@@ -1545,7 +1545,7 @@ Reverted to v0.12.535
 
 ---
 ## v0.12.492
-- **Message box when loaded as .dll (unsupported)** - If Display Commander is loaded as a .dll file (e.g. renamed as dxgi.dll in a game folder) and load is refused (e.g. SpecialK present, helper process, version too old, multiple instances), a message box now shows the full path of the loaded DLL so you can see exactly which file was loaded. Title: "Display Commander - loaded as .dll (unsupported loader)". Details: main_entry.cpp DllMain RefuseLoad branch, only when IsLoadedWithDLLExtension is true.
+- **Message box when loaded as .dll (unsupported)** - If Display Commander is loaded as a .dll file (e.g. renamed as dxgi.dll in a game folder) and load is refused (e.g. helper process, version too old, multiple instances), a message box now shows the full path of the loaded DLL so you can see exactly which file was loaded. Title: "Display Commander - loaded as .dll (unsupported loader)". Details: main_entry.cpp DllMain RefuseLoad branch, only when IsLoadedWithDLLExtension is true.
 
 ---
 ## v0.12.491
@@ -1637,7 +1637,7 @@ Reverted to v0.12.535
 
 ---
 ## v0.12.470
-- [cleanup] [hooks] **DbgHelp symbol preloading for stack traces** - When generating a stack trace, Display Commander now uses its private DbgHelp instance to enumerate all loaded modules and call `SymLoadModule64` once up front, so subsequent symbol lookups have a better chance of resolving full function names and file/line info from PDBs. Combined with richer `SymSetOptions` flags, this brings our DbgHelp configuration closer to Special K’s crash handler while keeping overhead low (work runs only on first stack-trace generation).
+- [cleanup] [hooks] **DbgHelp symbol preloading for stack traces** - When generating a stack trace, Display Commander now uses its private DbgHelp instance to enumerate all loaded modules and call `SymLoadModule64` once up front, so subsequent symbol lookups have a better chance of resolving full function names and file/line info from PDBs. Combined with richer `SymSetOptions` flags, this gives fuller stack traces while keeping overhead low (work runs only on first stack-trace generation).
 
 ---
 ## v0.12.469
@@ -1737,7 +1737,7 @@ Reverted to v0.12.535
 
 ## v0.12.442
 - [ui] [settings] **FPS limiter preset: combo order by max queued** - The native Reflex FPS limiter preset combo is reordered so presets follow "Low-latency (native pacing)" then Reflex markers by max queued frames (1, 2, 3), then pace generated options, then Custom. Stored value 0–6 is unchanged; existing configs may refer to a different preset after this change. Details: FpsLimiterPreset in globals.hpp.
-- [new feature] [hooks] [ui] **Vulkan: optional extension injection (Reflex / low latency)** - Added a Vulkan tab checkbox "Inject Vulkan extensions (Reflex / low latency)" to add VK_KHR_present_id, VK_KHR_timeline_semaphore, and VK_NV_low_latency2 in vkCreateDevice when the application did not request them (SpecialK-style injection). When enabled and vulkan-1 loader hooks are active, each missing extension is appended. The UI shows a warning if VK_NV_low_latency or VK_NV_low_latency2 is already enabled by the application. Details: main_tab_settings vulkan_inject_extensions_enabled (default off); vulkan_loader_hooks.cpp HasExtension, vkCreateDevice_Detour inject path (all three extensions); vulkan_tab.cpp checkbox and warning.
+- [new feature] [hooks] [ui] **Vulkan: optional extension injection (Reflex / low latency)** - Added a Vulkan tab checkbox "Inject Vulkan extensions (Reflex / low latency)" to add VK_KHR_present_id, VK_KHR_timeline_semaphore, and VK_NV_low_latency2 in vkCreateDevice when the application did not request them. When enabled and vulkan-1 loader hooks are active, each missing extension is appended. The UI shows a warning if VK_NV_low_latency or VK_NV_low_latency2 is already enabled by the application. Details: main_tab_settings vulkan_inject_extensions_enabled (default off); vulkan_loader_hooks.cpp HasExtension, vkCreateDevice_Detour inject path (all three extensions); vulkan_tab.cpp checkbox and warning.
 
 ---
 ## v0.12.441
@@ -2139,7 +2139,7 @@ Reverted to v0.12.535
 - **Windows Gaming Input suppression: Controller tab checkbox, off by default** - A single "Suppress Windows Gaming Input" checkbox was added in the Controller tab. WGI suppression is now disabled by default; enable it and the game-type option (Unity or non-Unity) so games fall back to XInput when needed. The previous per-game-type options (Unity / non-Unity) remain and only take effect when the master switch is on. Details: `suppress_wgi_enabled` in advanced_tab_settings; hook logic in windows_gaming_input_hooks; checkbox and tooltip in xinput_widget (Controller tab). Defaults for `suppress_wgi_for_unity` and `suppress_wgi_for_non_unity_games` set to false.
 
 ## v0.12.348
-- **Steam achievements: list and overlay improvements** - The Advanced tab Steam API section now shows a scrollable achievement list sorted by last unlocked (most recent first). The performance overlay always shows "X / Y achievements" when the achievement-unlock notification is active (in addition to the achievement name when available). Export debug in the Steam API tab reports which exports are present for achievements (SteamUserStats, SteamClient, SteamUser; Special K uses SteamUserStats). The overlay no longer shows the "SteamUserStats export not found" line. Details: steam_achievements.hpp/cpp (GetSteamAchievementList, SteamAchievementEntry.unlock_time, sort by unlock time; GetSteamAchievementExportsDebug); advanced_tab achievement list + exports debug; main_entry OnSteamAchievementOverlay X/Y line and filtered debug.
+- **Steam achievements: list and overlay improvements** - The Advanced tab Steam API section now shows a scrollable achievement list sorted by last unlocked (most recent first). The performance overlay always shows "X / Y achievements" when the achievement-unlock notification is active (in addition to the achievement name when available). Export debug in the Steam API tab reports which exports are present for achievements (SteamUserStats, SteamClient, SteamUser). The overlay no longer shows the "SteamUserStats export not found" line. Details: steam_achievements.hpp/cpp (GetSteamAchievementList, SteamAchievementEntry.unlock_time, sort by unlock time; GetSteamAchievementExportsDebug); advanced_tab achievement list + exports debug; main_entry OnSteamAchievementOverlay X/Y line and filtered debug.
 
 ## v0.12.347
 - **Steam achievement count: background thread, at most once per second** - Steam achievement count is no longer queried on every overlay or UI frame. A dedicated background thread updates the count at most once per second; the overlay and Advanced tab read from this cache. Reduces per-frame Steam API calls and keeps the UI responsive. Details: `utils/steam_achievement_cache.hpp`, `steam_achievement_cache.cpp` with SRWLOCK-protected cache and lazy-started thread; `GetSteamAchievementCountCached()` used from main_entry overlay and advanced_tab.
@@ -2998,13 +2998,13 @@ Remove unused code.
 
 ## v0.12.160 (2026-02-28)
 
-- **DualSense HID: setBufferCount(2)** - After opening a DualSense HID device we now call `DeviceIoControl(IOCTL_SET_NUM_DEVICE_INPUT_BUFFERS, 2)` (same as Special K). Caps the HID input queue to 2 reports so the "latest" report stays fresher and can reduce latency when reading at high rate or with a background polling thread.
+- **DualSense HID: setBufferCount(2)** - After opening a DualSense HID device we now call `DeviceIoControl(IOCTL_SET_NUM_DEVICE_INPUT_BUFFERS, 2)`. Caps the HID input queue to 2 reports so the "latest" report stays fresher and can reduce latency when reading at high rate or with a background polling thread.
 
 ---
 
 ## v0.12.159 (2026-02-28)
 
-- **DualSense HID: setPollingFrequency(0)** - After opening a DualSense HID device we now call `DeviceIoControl(IOCTL_HID_SET_POLL_FREQUENCY_MSEC, 0)` (same as Special K). Poll interval 0 means irregular reads: each ReadFile returns the latest report without waiting for a fixed interval, reducing latency when we poll at our own rate.
+- **DualSense HID: setPollingFrequency(0)** - After opening a DualSense HID device we now call `DeviceIoControl(IOCTL_HID_SET_POLL_FREQUENCY_MSEC, 0)`. Poll interval 0 means irregular reads: each ReadFile returns the latest report without waiting for a fixed interval, reducing latency when we poll at our own rate.
 - **DualSense: HID report rate and "ever called"** - Per-device rate (reports/sec) for the packet-number-changed path; `packet_rate_ever_called` records whether that path has run at least once. DualSense widget device details show "HID reports: X.X/sec" or "HID reports: never" with tooltips.
 - **Controller tab: Input polling rates** - New "Input polling rates" section shows XInput GetState(0) calls/sec (rolling 1s) and DualSense HID reports/sec (first device). Uses GetOriginalTickCount64 so time-slowdown does not skew rates.
 - **Controller tab: single entry point** - Full Controller tab content is drawn by `DrawControllerTab()` in the XInput widget (Active input APIs, Input polling rates, XInput widget, Remapping widget). New UI calls only this so adding widgets in one place keeps both UIs in sync.
@@ -3037,7 +3037,7 @@ Remove unused code.
 
 ## v0.12.153 (2026-02-28)
 
-- **Removed global "Suppress Windows.Gaming.Input" setting** - The single global `suppress_windows_gaming_input` option was removed from Advanced tab and XInput widget. WGI suppression is now controlled only by the per-game-type options ("Suppress WGI for Unity games" / "Suppress WGI for non-Unity games") and by the hook suppression setting (Windows.Gaming.Input in Hook Stats / Advanced). WGI hook installation no longer checks the removed setting; only `HookSuppressionManager` and the per-game-type logic apply. Doc `RoGetActivationFactory_SpecialK_Comparison.md` updated accordingly.
+- **Removed global "Suppress Windows.Gaming.Input" setting** - The single global `suppress_windows_gaming_input` option was removed from Advanced tab and XInput widget. WGI suppression is now controlled only by the per-game-type options ("Suppress WGI for Unity games" / "Suppress WGI for non-Unity games") and by the hook suppression setting (Windows.Gaming.Input in Hook Stats / Advanced). WGI hook installation no longer checks the removed setting; only `HookSuppressionManager` and the per-game-type logic apply.
 
 ---
 
@@ -3086,7 +3086,7 @@ Remove unused code.
 
 ## v0.12.145 (2026-02-27)
 
-- **Block WGI for Unity only** - Windows.Gaming.Input (WGI) factory suppression now applies only when the game is Unity. Unity is detected by the presence of UnityPlayer.dll only (same as Special K; no other Unity DLLs are checked). When "Suppress Windows.Gaming.Input" and "Continue rendering when unfocused" are on, RoGetActivationFactory requests for the three same IIDs as Special K (IGamepadStatics, IGamepadStatics2, IRawGameControllerStatics) are failed with E_NOTIMPL using hardcoded GUIDs, so Unity games (e.g. Hollow Knight) fall back to XInput. Non-Unity games are unaffected and keep full WGI support.
+- **Block WGI for Unity only** - Windows.Gaming.Input (WGI) factory suppression now applies only when the game is Unity. Unity is detected by the presence of UnityPlayer.dll only (no other Unity DLLs are checked). When "Suppress Windows.Gaming.Input" and "Continue rendering when unfocused" are on, RoGetActivationFactory requests for three IIDs (IGamepadStatics, IGamepadStatics2, IRawGameControllerStatics) are failed with E_NOTIMPL using hardcoded GUIDs, so Unity games (e.g. Hollow Knight) fall back to XInput. Non-Unity games are unaffected and keep full WGI support.
 
 ---
 
@@ -3286,7 +3286,7 @@ Remove unused code.
 
 ## v0.12.113 (2026-02-26)
 
-- **Suppress Windows.Gaming.Input (Special K–aligned)** - "Suppress Windows.Gaming.Input" now only fails the same three RoGetActivationFactory requests that Special K suppresses (IGamepadStatics, IGamepadStatics2, IRawGameControllerStatics). Other Windows.Gaming.Input interfaces (racing wheel, arcade stick, flight stick, etc.) are passed through so they keep working when the option is enabled.
+- **Suppress Windows.Gaming.Input (narrower)** - "Suppress Windows.Gaming.Input" now only fails three RoGetActivationFactory requests (IGamepadStatics, IGamepadStatics2, IRawGameControllerStatics). Other Windows.Gaming.Input interfaces (racing wheel, arcade stick, flight stick, etc.) are passed through so they keep working when the option is enabled.
 
 ---
 
@@ -3755,7 +3755,7 @@ Remove unused code.
 
 ## v0.12.1 (2026-02-21)
 
-- **Borderless window minimize/restore** - Support for minimizing and restoring borderless games using standard Windows keybinds (Win+Down to minimize, Win+Up to restore). ShowWindow hook only blocks minimize for bordered windows so borderless Win+Down/Win+Up works (Special-K style, see [SpecialK@fe80f1d](https://github.com/SpecialKO/SpecialK/commit/fe80f1dc06d7360475c689479d0afbe224e0f68a)). Handled in ProcessHotkeys when app is in foreground only; ShowWindow_Direct used to prevent spoofing.
+- **Borderless window minimize/restore** - Support for minimizing and restoring borderless games using standard Windows keybinds (Win+Down to minimize, Win+Up to restore). ShowWindow hook only blocks minimize for bordered windows so borderless Win+Down/Win+Up works. Handled in ProcessHotkeys when app is in foreground only; ShowWindow_Direct used to prevent spoofing.
 
 ## v0.12.0
 
@@ -3765,7 +3765,7 @@ Remove unused code.
 - **Native frame pacing** - Added native frame pacing using simulation thread (present-start+present-end); made native frame pacing and sim-start-only defaults; thread tracking; fixed disabling reflex FPS limit and reporting FPS for FG; Force FG + Auto option
 - **Performance overlay** - Added frame timeline bar and frame latency bars; refresh pooling rate adjustment; fixed DLSS resolution display; renamed “CPU usage” to “CPU busy”
 - **Audio** - Per-channel VU meters on main tab and performance overlay; left/right speaker volume adjustment; Audio info in Audio Control; rewrite stats generation; fixed GetVolumeForCurrentProcess crash and Proton per-channel volume
-- **Stability** - Fixed crashes (Proton, NVAPI, 0/100 low-latency mode, log spam); rewritten crash logs with dbghelp hooks and tab logging; stuck-thread checks and process stuck detection; do not load DC when Special K is already loaded
+- **Stability** - Fixed crashes (Proton, NVAPI, 0/100 low-latency mode, log spam); rewritten crash logs with dbghelp hooks and tab logging; stuck-thread checks and process stuck detection
 - **Reflex and low latency** - Fixed reflex state clearing and reflex library init in some conditions; fixed low latency mode 0/100 bug; disabled reflex shutdown code
 - **DXGI / Vulkan** - Skip dxgifactory hooks when using DXVK; do not hook DXGI swapchain if DX9 is detected; hide kQueryFailedNomedia in DXGI; show flip status in Vulkan
 - **VRR and refresh** - No VRR poll shortly after background→foreground; no refresh rate poll when overlay hidden; atomic vrr_status cache; fix refresh rate on main tab
@@ -3779,7 +3779,7 @@ Remove unused code.
 - **DLSS information display** - Added DLSS status display on main tab showing active DLSS features, quality preset, scaling ratio, and internal/output resolution
 - **Frame Generation status** - Added Frame Generation (FG) status display in performance overlay and main tab when DLSS-G is active
 - **Low latency mode** - Added new low latency mode feature with configurable ratio selector for on-present sync latency reduction
-- **PCL Stats reporting** - Added PCLStats ETW reporting support for Special K compatibility with configurable enable/disable option
+- **PCL Stats reporting** - Added PCLStats ETW reporting support with configurable enable/disable option
 - **ReShade integration** - Added dedicated ReShade tab and Addons tab for managing ReShade packages and addons, with auto-disable of ReShade's clock
 - **Multiple loading methods** - Added support for loading Display Commander as version.dll, dxgi.dll, d3d11.dll, or d3d12.dll proxy from Documents folder
 - **rundll32 injection support** - Added Start/Stop/StartAndInject/WaitAndInject commands for rundll32.exe injection method

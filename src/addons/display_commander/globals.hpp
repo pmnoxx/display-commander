@@ -714,7 +714,7 @@ extern std::atomic<LONGLONG> g_submit_start_time_ns;
 extern std::atomic<int> g_last_backbuffer_width;
 extern std::atomic<int> g_last_backbuffer_height;
 
-// Game render resolution (before any modifications) - matches Special K's render_x/render_y
+// Game render resolution (before any modifications)
 extern std::atomic<int> g_game_render_width;
 extern std::atomic<int> g_game_render_height;
 
@@ -1333,7 +1333,7 @@ extern std::atomic<LONGLONG> g_sleep_reflex_injected_ns_smooth;
 // g_nvapi_last_sleep_timestamp_ns
 
 // Helper function to check if native Reflex is active
-// Now detects native Reflex only via SetLatencyMarker calls (following Special-K approach)
+// Now detects native Reflex only via SetLatencyMarker calls
 inline bool IsNativeReflexActive() {
     return g_native_reflex_detected.load();
     // && !settings::g_advancedTabSettings.reflex_supress_native.GetValue();

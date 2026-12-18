@@ -33,8 +33,8 @@ typedef HRESULT(WINAPI* PFN_D3D11CreateDeviceAndSwapChain)(IDXGIAdapter* pAdapte
                                                            D3D_FEATURE_LEVEL* pFeatureLevel,
                                                            ID3D11DeviceContext** ppImmediateContext);
 
-// IDXGIFactory::CreateSwapChain (vtable index 10). Same as ReShade (d3d11.cpp) and Special K
-// (SK_DXGI_HookFactory in dxgi.cpp: DXGI_VIRTUAL_HOOK index 10 = CreateSwapChain; 15 = CreateSwapChainForHwnd).
+// IDXGIFactory::CreateSwapChain (vtable index 10). Same as ReShade (d3d11.cpp);
+// 15 = CreateSwapChainForHwnd.
 typedef HRESULT(STDMETHODCALLTYPE* PFN_IDXGIFactory_CreateSwapChain)(IDXGIFactory* pThis, IUnknown* pDevice,
                                                                      DXGI_SWAP_CHAIN_DESC* pDesc,
                                                                      IDXGISwapChain** ppSwapChain);

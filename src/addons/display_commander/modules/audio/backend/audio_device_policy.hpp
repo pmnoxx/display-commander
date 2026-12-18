@@ -11,7 +11,7 @@
 #include <winstring.h>
 
 // Minimal declaration of Windows internal IAudioPolicyConfigFactory
-// Based on public reverse engineered information and Special K usage.
+// Based on public reverse engineered information.
 // Only the methods we use are actually called, the rest are placeholders
 // to keep the vtable layout compatible.
 interface DECLSPEC_UUID("ab3d4648-e242-459f-b02f-541c70306324") IAudioPolicyConfigFactory;

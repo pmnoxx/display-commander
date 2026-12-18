@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <functional>
 
-// Function pointer type definitions (following Special-K's approach)
+// Function pointer type definitions
 using NvAPI_D3D_SetLatencyMarker_pfn = NvAPI_Status(__cdecl*)(__in IUnknown* pDev,
                                                               __in NV_LATENCY_MARKER_PARAMS* pSetLatencyMarkerParams);
 using NvAPI_D3D_SetSleepMode_pfn = NvAPI_Status(__cdecl*)(__in IUnknown* pDev,
@@ -230,12 +230,12 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
 NvAPI_Status __cdecl NvAPI_D3D_SetLatencyMarker_Detour(IUnknown* pDev,
                                                        NV_LATENCY_MARKER_PARAMS* pSetLatencyMarkerParams) {
     CALL_GUARD_NO_TS();
-    // Filter out RTSS calls (following Special-K approach)
+    // Filter out RTSS calls
     // RTSS is not native Reflex, so ignore it
     static HMODULE hModRTSS =
         Is64BitBuild() ? GetModuleHandleW(L"RTSSHooks64.dll") : GetModuleHandleW(L"RTSSHooks.dll");
 
-    // Get calling module using GetCallingDLL (similar to Special-K's SK_GetCallingDLL)
+    // Get calling module using GetCallingDLL
     HMODULE calling_module = GetCallingDLL();
 
     if (hModRTSS != nullptr && calling_module == hModRTSS) {
@@ -533,7 +533,7 @@ bool InstallNVAPIHooks(HMODULE nvapi_dll) {
         return false;
     }
 
-    // Get NvAPI_QueryInterface function (this is the key function that Special-K uses)
+    // Get NvAPI_QueryInterface function
     NvAPI_QueryInterface_pfn queryInterface =
         reinterpret_cast<NvAPI_QueryInterface_pfn>(GetProcAddress(nvapi_dll, "nvapi_QueryInterface"));
 
@@ -557,7 +557,7 @@ bool InstallNVAPIHooks(HMODULE nvapi_dll) {
         return false;
     }
 
-    // Use QueryInterface to get the actual function address (same as Special-K)
+    // Use QueryInterface to get the actual function address
     NvAPI_Disp_GetHdrCapabilities_pfn original_func =
         reinterpret_cast<NvAPI_Disp_GetHdrCapabilities_pfn>(queryInterface(functionId));
 

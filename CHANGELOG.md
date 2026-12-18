@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## Unreleased (v1.3.0)
+- [new feature] **Report an issue from the main tab** - A new *Support* section has a *Report issue* button that opens a new GitHub issue in your browser.
+
 ## v1.2.0
 - [new feature] [bugfix] **VSync option is back** (issue #11) - The main tab again has a VSync choice: game setting, on, every 2nd/3rd/4th refresh, or off. "Off" no longer breaks games that did not ask for tearing (black or white screen, or "present failed" in RE Engine games such as Pragmata); in those games VSync is simply turned off, without tearing.
 

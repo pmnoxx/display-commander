@@ -64,6 +64,7 @@
 #define ICON_MIN_FK 0xf002
 #define ICON_MAX_FK 0xf1c9
 
+#define ICON_FK_BUG         "\uf188"  //  🐞
 #define ICON_FK_CANCEL      "\uf00d"  //  ✖
 #define ICON_FK_FILE        "\uf016"  //  📄
 #define ICON_FK_FILE_CODE   "\uf1c9"  //  📝

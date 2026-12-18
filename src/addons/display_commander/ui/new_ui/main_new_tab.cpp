@@ -606,6 +606,23 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
         DrawMiscSection(imgui);
         imgui.Unindent();
     }
+
+    imgui.Spacing();
+    g_rendering_ui_section.store("ui:tab:main_new:support", std::memory_order_release);
+    ui::colors::PushHeaderColors(&imgui);
+    const bool support_open = imgui.CollapsingHeader("Support", ImGuiTreeNodeFlags_None);
+    ui::colors::PopCollapsingHeaderColors(&imgui);
+    if (support_open) {
+        imgui.Indent();
+        if (imgui.Button(ICON_FK_BUG " Report issue")) {
+            ShellExecuteA(nullptr, "open", "https://github.com/pmnoxx/display-commander/issues/new", nullptr, nullptr,
+                          SW_SHOW);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx("Opens a new issue on GitHub in your browser.");
+        }
+        imgui.Unindent();
+    }
 }
 
 void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {

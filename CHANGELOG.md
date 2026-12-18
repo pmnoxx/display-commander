@@ -29,7 +29,7 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
-## Unreleased
+## v1.7.1
 - [bugfix] [hooks] **Possible freeze with input blocking or "continue rendering in background"** - When Display Commander hid a window message from a game that only peeks at its message queue, the game could freeze. Hidden messages are now removed from the queue.
 
 ## v1.7.0

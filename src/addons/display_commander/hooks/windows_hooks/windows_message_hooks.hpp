@@ -293,6 +293,10 @@ bool ShouldBlockGamepadInput();
 // Hook call statistics
 extern std::array<HookCallStats, HOOK_COUNT> g_hook_stats;
 
+// Virtual keys held by the debug pipe (host key / host click): GetKeyState, GetAsyncKeyState and GetKeyboardState
+// report them down, also while input blocking is on.
+extern std::array<std::atomic<bool>, 256> g_injected_keys_down;
+
 // Hook statistics access functions
 const HookCallStats& GetHookStats(int hook_index);
 /** Update last-call timestamp for a hook (for "active input API" display). */

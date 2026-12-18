@@ -4,18 +4,7 @@
 
 Display Commander is a ReShade addon that provides in-game control over display, windowing, performance, and audio. It adds a simple UI inside the ReShade overlay to adjust borderless/fullscreen behavior, window size and alignment, monitor targeting, FPS limiting (including background caps), and per-process audio volume/mute.
 
-Note: Applying window operations from the main thread can crash some apps. This addon performs them on a background thread.
-
-**✅ Version Requirement**: This addon requires **stable ReShade 6.6.2** or later. The addon is now fully compatible with stable ReShade releases.
-
-**Latest stable release**: [Latest Release](https://github.com/pmnoxx/display-commander/releases) - Compatible with ReShade 6.6.2
-
-## 📥 Latest Builds
-
-| Architecture | Download |
-|-------------|----------|
-| **x64 (64-bit)** | [zzz_display_commander.addon64](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon64) |
-| **x86 (32-bit)** | [zzz_display_commander.addon32](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon32) |
+**Latest stable release**: [Latest Release](https://github.com/pmnoxx/display-commander/releases) - Compatible with ReShade 6.6.2+
 
 ## Features
 
@@ -23,6 +12,7 @@ Note: Applying window operations from the main thread can crash some apps. This 
 
 - **Window mode**: Borderless windowed (aspect ratio or explicit width/height), borderless fullscreen, or no changes
 - **Monitor targeting**: Choose which monitor to use; view current display info and refresh rate
+- **Resolution, refresh rate and HDR**: Change them per game; a change goes back by itself after 30 seconds unless you keep it, and your desktop settings are restored when the game closes (even after a crash)
 - **Black curtain**: Optional full-screen black layers on the game monitor and/or other monitors (windowed games, multi-monitor)
 - **Alignment**: Snap window to corners or center
 - **Window controls**: Minimize, restore, maximize (applied on a background thread to avoid crashes)
@@ -31,32 +21,34 @@ Note: Applying window operations from the main thread can crash some apps. This 
 
 ### Performance & FPS
 
-- **FPS limiter**: Custom limiter with foreground and optional background caps; multiple modes (e.g. OnPresentSync, Reflex, LatentSync, Safe mode)
+- **FPS limiter**: Custom limiter with foreground and optional background caps; OnPresentSync or Reflex mode, plus an experimental Safe Mode
 - **Background FPS**: Optional separate FPS limit when game is in background (checkbox + slider)
+- **Pre-FG FPS limit**: Caps the game's real frame rate before DLSS frame generation adds frames
+- **VSync**: Game setting, on, every 2nd/3rd/4th refresh, or off
+- **Flip model upgrade** (experimental): Switches DirectX 9/10/11 games to the modern flip model for lower latency, VRR and fast alt-tab
 - **Live indicators**: Flip state (composed/independent), VRR status, present mode (DXGI/Vulkan/OpenGL)
 
 ### Audio
 
 - **Per-process volume**: Control game volume independently
 - **Mute options**: Manual mute, mute in background, conditional background mute
-- **Hotkeys**: Volume up/down, brightness up/down (configurable step)
+- **Hotkeys**: Game and system volume up/down, mute/unmute
 
 ### Latency
 
 - **NVIDIA Reflex**: Low-latency mode integration for reduced input lag (native and configurable)
 - **Inject Reflex**: Optional injection of Reflex (sleep + latency markers) for games without native Reflex
-- **PCLStats (ETW)**: Optional PCLStats event reporting for Special K–style tools
 
 ### DLSS & upscaling
 
-- **DLSS information**: Status, quality preset, scaling ratio, internal/output resolution on Main and Swapchain tabs
+- **DLSS information**: Status, quality preset, scaling ratio, internal/output resolution on the Main tab
 - **Frame Generation (FG)**: FG mode display in the OSD when DLSS-G is active
-- **DLSS overrides**: Preset overrides, internal resolution scale, M–Z presets; optional hide DLSS-G from ReShade
-- **VRR status**: DXGI and NVAPI VRR state (enabled/requested/possible) on Swapchain tab
+- **DLSS overrides**: Render preset (the presets your DLSS version supports), quality preset, internal resolution scale
+- **VRR status**: DXGI and NVAPI VRR state (enabled/requested/possible)
 
 ### Input & hotkeys
 
-- **Configurable hotkeys**: Full Hotkeys tab — window/display, volume, brightness, black curtain (other displays), independent window toggle, etc.
+- **Configurable hotkeys**: Full Hotkeys tab — window/display, volume, mute, black curtain (other displays), independent window toggle, etc.
 - **XInput**: Controller support and hooks for remapping / compatibility
 - **Windows.Gaming.Input**: Option to suppress WGI so games use XInput (helps with continue rendering / fake fullscreen)
 - **Input remapping**: Controller remapping and related presets
@@ -64,9 +56,8 @@ Note: Applying window operations from the main thread can crash some apps. This 
 ### Advanced & power user
 
 - **Continue rendering in background (fake fullscreen)**: Game keeps rendering when alt-tabbed (no minimize/focus spoofing)
-- **Proxy loading**: Rename the built addon (`zzz_display_commander.addon64` / `.addon32`) next to the game to one of these proxy DLL names: **dxgi.dll**, **d3d9.dll**, **d3d11.dll**, **d3d12.dll**, **ddraw.dll**, **hid.dll**, **version.dll**, **opengl32.dll**, **dbghelp.dll**, **vulkan-1.dll**, or **winmm.dll**.
+- **Proxy loading**: Rename the built addon (`zzz_display_commander.addon64` / `.addon32`) next to the game to one of these proxy DLL names: **dxgi.dll**, **d3d9.dll**, **d3d11.dll**, **d3d12.dll**, **version.dll**, **opengl32.dll**, **dbghelp.dll**, **vulkan-1.dll**, or **winmm.dll**.
 - **Addon directory DLL loading**: From the same folder as the addon, **.dc64 / .dc32 / .dc / .asi** are loaded before ReShade; **.dc64r / .dc32r / .dcr** are loaded after ReShade (for addons that need the ReShade API). All of these DLLs are loaded in place; Windows keeps them locked while the game is running, so you may need to exit the game before overwriting them with newer builds.
-- **NVIDIA Profile (Inspector)**: View and edit driver profile for the current game; apply as administrator
 - **Clip cursor**: Option to clip cursor to game window
 
 ## Support
@@ -75,9 +66,9 @@ Need help or found a bug? [Create a GitHub issue](https://github.com/pmnoxx/disp
 
 ## License
 
-This project is distributed under the terms in [LICENSE](LICENSE). Third-party components and their notices are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+This project is distributed under the terms in [LICENSE](LICENSE).
 
-See `CHANGELOG.md` for version history.
+See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ---
 
@@ -85,7 +76,4 @@ See `CHANGELOG.md` for version history.
   <a href="https://ko-fi.com/pmnox" target="_blank">
     <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support on Ko‑fi" />
   </a>
-  <br/>
-  <a href="https://ko-fi.com/pmnox">ko-fi.com/pmnox</a>
-
 </p>

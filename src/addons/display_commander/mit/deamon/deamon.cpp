@@ -5,6 +5,8 @@
 #include "../../utils/logging.hpp"
 #include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/string_utils.hpp"
+#include "../../display/display_mode/display_controls_restore.hpp"
+#include "../../display/display_mode/dm_host.hpp"
 
 // Libraries <standard C++>
 #include <atomic>
@@ -19,6 +21,7 @@
 
 // Libraries <Windows.h>
 #include <Windows.h>
+#include <TlHelp32.h>
 
 namespace display_commander::mit::deamon {
 namespace {
@@ -144,33 +147,33 @@ void FormatDaemonMappingName(DWORD pid, wchar_t* out, size_t out_count) {
     swprintf_s(out, out_count, L"%s%lu", kDaemonMappingNamePrefix, pid);
 }
 
+static_assert(sizeof(modules::display_controls::DisplayControlsRestoreState) <= kRestoreBlockCapacity,
+              "restore block must fit the shared buffer");
+
+SRWLOCK g_publish_lock = SRWLOCK_INIT;
+std::wstring g_daemon_log_path;  // daemon process only
+
 void PopulateDaemonSharedState(DaemonSharedState& state) {
-    state = {};
+    memset(&state, 0, sizeof(state));
     state.magic = kDaemonSharedMagic;
     state.version = kDaemonSharedVersion;
     state.size = static_cast<std::uint32_t>(sizeof(DaemonSharedState));
-    state.restore_resolution = false;
-    state.restore_hdr = false;
+}
 
-    DISPLAY_DEVICEW adapter = {};
-    adapter.cb = sizeof(adapter);
-    const wchar_t* screen_id_w = nullptr;
-    if (EnumDisplayDevicesW(nullptr, 0, &adapter, 0) != 0) {
-        screen_id_w = adapter.DeviceID[0] != L'\0' ? adapter.DeviceID : adapter.DeviceName;
+// Copies the latest published block of a mapping view. False when the view is not a v2 block or holds nothing.
+bool ReadPublished(const void* view, unsigned char (&out)[kRestoreBlockCapacity], std::uint32_t& out_size) {
+    const auto* state = static_cast<const DaemonSharedState*>(view);
+    if (state->magic != kDaemonSharedMagic || state->version != kDaemonSharedVersion
+        || state->size != sizeof(DaemonSharedState)) {
+        return false;
     }
-    if (screen_id_w != nullptr) {
-        WideCharToMultiByte(CP_UTF8, 0, screen_id_w, -1, state.screen_id, static_cast<int>(sizeof(state.screen_id)),
-                            nullptr, nullptr);
-        state.screen_id[sizeof(state.screen_id) - 1] = '\0';
+    const long active = state->active & 1;
+    out_size = state->buffer_size[active];
+    if (out_size == 0 || out_size > kRestoreBlockCapacity) {
+        return false;
     }
-
-    DEVMODEW mode = {};
-    mode.dmSize = sizeof(mode);
-    const wchar_t* device_name = adapter.DeviceName[0] != L'\0' ? adapter.DeviceName : nullptr;
-    if (EnumDisplaySettingsW(device_name, ENUM_CURRENT_SETTINGS, &mode) != 0) {
-        state.screen_size_width = static_cast<std::int32_t>(mode.dmPelsWidth);
-        state.screen_size_height = static_cast<std::int32_t>(mode.dmPelsHeight);
-    }
+    memcpy(out, state->buffer[active], out_size);
+    return true;
 }
 
 bool CreateAndPopulateSharedMemory(DWORD pid, DWORD& error_out) {
@@ -196,65 +199,8 @@ bool CreateAndPopulateSharedMemory(DWORD pid, DWORD& error_out) {
     g_shared_mapping = mapping;
     g_shared_view = view;
 
-    LogInfo("[Daemon] shared mapping created [Path] %s screen_id=%s size=%dx%d restore_resolution=%d restore_hdr=%d",
-            display_commander::utils::WideToUtf8(name).c_str(), state->screen_id, state->screen_size_width,
-            state->screen_size_height, state->restore_resolution ? 1 : 0, state->restore_hdr ? 1 : 0);
+    LogInfo("[Daemon] shared mapping created [Path] %s", display_commander::utils::WideToUtf8(name).c_str());
     return true;
-}
-
-void AppendSharedStateToLog(const std::wstring& log_path, const DaemonSharedState& state) {
-    char line[256];
-    snprintf(line, sizeof(line), "shared magic=0x%08X version=%u size=%u", state.magic, state.version, state.size);
-    AppendLogLine(log_path, line);
-    snprintf(line, sizeof(line), "screen_id=%s", state.screen_id[0] != '\0' ? state.screen_id : "(empty)");
-    AppendLogLine(log_path, line);
-    snprintf(line, sizeof(line), "screen_size=%d x %d", state.screen_size_width, state.screen_size_height);
-    AppendLogLine(log_path, line);
-    snprintf(line, sizeof(line), "restore_resolution=%s", state.restore_resolution ? "true" : "false");
-    AppendLogLine(log_path, line);
-    snprintf(line, sizeof(line), "restore_hdr=%s", state.restore_hdr ? "true" : "false");
-    AppendLogLine(log_path, line);
-}
-
-void OpenAndLogSharedMemory(DWORD target_pid, const std::wstring& log_path) {
-    wchar_t name[160] = {};
-    FormatDaemonMappingName(target_pid, name, sizeof(name) / sizeof(name[0]));
-    char name_utf8[320] = {};
-    WideCharToMultiByte(CP_UTF8, 0, name, -1, name_utf8, static_cast<int>(sizeof(name_utf8)), nullptr, nullptr);
-
-    HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
-    if (mapping == nullptr) {
-        char line[384];
-        snprintf(line, sizeof(line), "shared mapping open failed error=%lu name=%s", GetLastError(), name_utf8);
-        AppendLogLine(log_path, line);
-        return;
-    }
-
-    void* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(DaemonSharedState));
-    if (view == nullptr) {
-        char line[384];
-        snprintf(line, sizeof(line), "shared mapping view failed error=%lu name=%s", GetLastError(), name_utf8);
-        AppendLogLine(log_path, line);
-        CloseHandle(mapping);
-        return;
-    }
-
-    DaemonSharedState state = {};
-    memcpy(&state, view, sizeof(state));
-    UnmapViewOfFile(view);
-    CloseHandle(mapping);
-
-    if (state.magic != kDaemonSharedMagic || state.version != kDaemonSharedVersion
-        || state.size < sizeof(DaemonSharedState)) {
-        char line[256];
-        snprintf(line, sizeof(line), "shared mapping invalid magic=0x%08X version=%u size=%u", state.magic,
-                 state.version, state.size);
-        AppendLogLine(log_path, line);
-        return;
-    }
-
-    AppendLogLine(log_path, name_utf8);
-    AppendSharedStateToLog(log_path, state);
 }
 
 void StoreStatus(DaemonStatus status) {
@@ -529,6 +475,39 @@ std::string ReadDaemonLogUtf8() {
     return out;
 }
 
+namespace {
+
+void DaemonLog(const char* line) {
+    if (line != nullptr && !g_daemon_log_path.empty()) {
+        std::string text = "display_mode: ";
+        text += line;
+        AppendLogLine(g_daemon_log_path, text.c_str());
+    }
+}
+
+// The game is gone: undo its display mode / HDR change from the last block it published (empty after a normal exit,
+// which restores in-process and clears the block).
+void RestoreAfterGameExit(const void* view) {
+    if (view == nullptr) {
+        return;
+    }
+    alignas(8) unsigned char data[kRestoreBlockCapacity];
+    std::uint32_t size = 0;
+    if (!ReadPublished(view, data, size)) {
+        DaemonLog("nothing to restore");
+        return;
+    }
+    modules::host_exit::Context ctx{};
+    ctx.data = data;
+    ctx.size = size;
+    ctx.log = &DaemonLog;
+    DaemonLog("restoring");
+    modules::display_controls::OnHostExit(ctx);
+    DaemonLog("done");
+}
+
+}  // namespace
+
 static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
     (void)hinst;
     const LPSTR full_cmd = GetCommandLineA();
@@ -558,8 +537,20 @@ static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
         LogInfo("[Daemon] %s", line);
     }
 
-    if (!log_path.empty()) {
-        OpenAndLogSharedMemory(target_pid, log_path);
+    g_daemon_log_path = log_path;
+    // Kept open while waiting: the mapping must outlive the game so the restore block can be read after it dies.
+    HANDLE mapping = nullptr;
+    const void* view = nullptr;
+    if (target_pid != 0) {
+        wchar_t name[160] = {};
+        FormatDaemonMappingName(target_pid, name, sizeof(name) / sizeof(name[0]));
+        mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+        view = mapping != nullptr ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(DaemonSharedState)) : nullptr;
+        snprintf(line, sizeof(line), "shared mapping %s (error=%lu)", view != nullptr ? "open" : "open failed",
+                 view != nullptr ? 0ul : GetLastError());
+        if (!log_path.empty()) {
+            AppendLogLine(log_path, line);
+        }
     }
 
     if (target_pid == 0) {
@@ -585,6 +576,7 @@ static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
             if (!log_path.empty()) {
                 AppendLogLine(log_path, line);
             }
+            RestoreAfterGameExit(view);
             break;
         }
         if (wait != WAIT_TIMEOUT) {
@@ -596,9 +588,81 @@ static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
         }
     }
     CloseHandle(process);
+    if (view != nullptr) {
+        UnmapViewOfFile(view);
+    }
+    if (mapping != nullptr) {
+        CloseHandle(mapping);
+    }
 }
 
 }  // namespace display_commander::mit::deamon
+
+namespace modules::host_exit {
+
+using namespace display_commander::mit::deamon;
+
+bool Publish(std::string_view owner, const void* data, size_t size) {
+    (void)owner;
+    if (g_shared_view == nullptr || data == nullptr || size == 0 || size > kRestoreBlockCapacity) {
+        return false;
+    }
+    ::utils::SRWLockExclusive lock(g_publish_lock);
+    auto* state = static_cast<DaemonSharedState*>(g_shared_view);
+    const long next = (state->active & 1) ^ 1;
+    memcpy(state->buffer[next], data, size);
+    state->buffer_size[next] = static_cast<std::uint32_t>(size);
+    InterlockedExchange(&state->active, next);
+    return true;
+}
+
+void Clear(std::string_view owner) {
+    (void)owner;
+    if (g_shared_view == nullptr) {
+        return;
+    }
+    ::utils::SRWLockExclusive lock(g_publish_lock);
+    auto* state = static_cast<DaemonSharedState*>(g_shared_view);
+    const long next = (state->active & 1) ^ 1;
+    state->buffer_size[next] = 0;
+    InterlockedExchange(&state->active, next);
+}
+
+void ForEachPeer(std::string_view owner, PeerFn fn, void* user) {
+    (void)owner;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    const DWORD self = GetCurrentProcessId();
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL ok = Process32FirstW(snap, &entry); ok != FALSE; ok = Process32NextW(snap, &entry)) {
+        if (entry.th32ProcessID == self || entry.th32ProcessID == 0) {
+            continue;
+        }
+        wchar_t name[160] = {};
+        FormatDaemonMappingName(entry.th32ProcessID, name, sizeof(name) / sizeof(name[0]));
+        HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+        if (mapping == nullptr) {
+            continue;
+        }
+        const void* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(DaemonSharedState));
+        alignas(8) unsigned char data[kRestoreBlockCapacity];
+        std::uint32_t size = 0;
+        const bool has = view != nullptr && ReadPublished(view, data, size);
+        if (view != nullptr) {
+            UnmapViewOfFile(view);
+        }
+        CloseHandle(mapping);
+        if (has) {
+            fn(entry.th32ProcessID, data, size, user);
+        }
+    }
+    CloseHandle(snap);
+}
+
+}  // namespace modules::host_exit
 
 extern "C" __declspec(dllexport) void CALLBACK Daemon(HWND hwnd, HINSTANCE hinst, LPSTR lpszCmdLine, int nCmdShow) {
     (void)hwnd;

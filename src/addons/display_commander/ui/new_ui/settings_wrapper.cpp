@@ -1,6 +1,7 @@
 #include "settings_wrapper.hpp"
 #include "../../config/display_commander_config.hpp"
 #include "../../config/global_overrides_file.hpp"
+#include "../../display/display_mode/display_controls_settings.hpp"
 #include "../../globals.hpp"
 #include "../../performance_types.hpp"
 #include "../../utils/logging.hpp"
@@ -824,6 +825,8 @@ template bool ComboSettingEnumWrapper<LogLevel>(ComboSettingEnum<LogLevel>&, con
 template class ComboSettingEnum<FpsLimiterPreset>;
 template bool ComboSettingEnumWrapper<FpsLimiterPreset>(ComboSettingEnum<FpsLimiterPreset>&, const char*,
                                                         display_commander::ui::IImGuiWrapper&, float, const ImVec4*);
+
+template class ComboSettingEnum<modules::display_controls::HdrMode>;
 
 template class ComboSettingEnum<OverlayLabelMode>;
 template bool ComboSettingEnumWrapper<OverlayLabelMode>(ComboSettingEnum<OverlayLabelMode>&, const char*,

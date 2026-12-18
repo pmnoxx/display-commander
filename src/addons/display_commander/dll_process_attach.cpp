@@ -3,6 +3,7 @@
 
 #include "addon.hpp"
 #include "config/display_commander_config.hpp"
+#include "display/display_mode/display_controls_query_worker.hpp"
 #include "dll_boot_logging.hpp"
 #include "exit_handler.hpp"
 #include "globals.hpp"
@@ -725,6 +726,7 @@ void OnProcessDetach(HMODULE h_module) {
     UninstallNvLowLatencyVkHooks();
 
     StopContinuousMonitoring();
+    modules::display_controls::StopQueryWorker();
 
     if (g_reflexProvider) {
         g_reflexProvider->Shutdown();

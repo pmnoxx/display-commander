@@ -17,52 +17,6 @@ Note: Applying window operations from the main thread can crash some apps. This 
 | **x64 (64-bit)** | [zzz_display_commander.addon64](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon64) |
 | **x86 (32-bit)** | [zzz_display_commander.addon32](https://github.com/pmnoxx/display-commander/releases/latest/download/zzz_display_commander.addon32) |
 
-### Release signing
-
-GitHub Actions signs and verifies the x86 and x64 addons before publishing
-Latest and versioned releases. These builds check their own
-Authenticode signature and pinned signing certificate before startup, including
-when renamed for proxy loading. Use the signed assets from Releases to run
-official builds. Local and pull request builds can load unsigned for development.
-Until the repository certificate variable is configured, GitHub Actions also
-produces development artifacts on release refs and skips publishing releases.
-
-The DLL's startup check uses the embedded certificate pin and works without
-installing the certificate in Windows. For Windows publisher verification,
-verify the self-signed certificate's SHA-256 fingerprint through a trusted
-channel before adding it to your trust store.
-
-Before enabling the release workflow, create the `display-commander-signing`
-environment in **Settings → Environments**. Under **Selected branches and
-tags**, allow the branch `main` and the tag pattern `v*`. Restrict creation
-and updates of release tags to trusted maintainers.
-
-Use a dedicated Display Commander code-signing certificate. To create one, run
-the following in PowerShell on Windows from a private folder outside the checkout.
-
-```powershell
-$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Display Commander' `
-    -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable
-$password = Read-Host 'Choose a PFX password' -AsSecureString
-Export-PfxCertificate -Cert $cert -FilePath .\display-commander-signing.pfx -Password $password
-Export-Certificate -Cert $cert -FilePath .\display-commander-signing.cer
-[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\display-commander-signing.pfx))) | Set-Clipboard
-```
-
-Set the environment secrets `DISPLAY_COMMANDER_SIGNING_PFX_BASE64` to the
-clipboard value and `DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD` to the export
-password. In **Settings → Secrets and variables → Actions → Variables**, set the
-repository variable `DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX` to the output of
-this PowerShell 7 command.
-
-```powershell
-[Convert]::ToHexString([IO.File]::ReadAllBytes((Resolve-Path .\display-commander-signing.cer)))
-```
-
-Keep the PFX private. When rotating the key, update the repository variable
-and both environment secrets together. Published builds retain their original
-certificate pin and can still load after that certificate expires.
-
 ## Features
 
 ### Display & window
@@ -115,22 +69,13 @@ certificate pin and can still load after that certificate expires.
 - **NVIDIA Profile (Inspector)**: View and edit driver profile for the current game; apply as administrator
 - **Clip cursor**: Option to clip cursor to game window
 
-## Continuous Integration
+## Support
 
-GitHub Actions builds x64 and x86 on pushes and PRs and uploads the resulting addons as build artifacts. For runs that publish a release, these artifacts are unsigned inputs to the signing job. The signed, loadable addons are attached to the release.
-
-- **Latest**: Every successful push to `main` updates the [Latest](https://github.com/pmnoxx/display-commander/releases/latest) release.
+Need help or found a bug? [Create a GitHub issue](https://github.com/pmnoxx/display-commander/issues/new). Include the game name, your Display Commander and ReShade versions, and what you expected to happen. For bugs, add the steps to reproduce the problem and what happened instead.
 
 ## License
 
 This project is distributed under the terms in [LICENSE](LICENSE). Third-party components and their notices are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
-
-## Credits
-
-- ReShade and its addon SDK
-- Dear ImGui (via ReShade dependencies)
-- NVIDIA NVAPI headers/libs (`external/nvapi`)
-- Additional third-party code under `external/` — see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)
 
 See `CHANGELOG.md` for version history.
 

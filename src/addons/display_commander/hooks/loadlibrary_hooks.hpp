@@ -69,6 +69,8 @@ VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode
 
 // Hook management
 bool InstallLoadLibraryHooks();
+// Removes the loader unload notification (ReShade unload detection) registered by InstallLoadLibraryHooks.
+void UnregisterDllUnloadNotification();
 void UninstallLoadLibraryHooks();
 
 // Module enumeration and tracking

@@ -714,6 +714,7 @@ void OnProcessDetach(HMODULE h_module) {
     exit_handler::OnHandleExit(exit_handler::ExitSource::DLL_PROCESS_DETACH_EVENT, "DLL process detach");
 
     display_commanderhooks::UninstallWindowProcHooks();
+    display_commanderhooks::UnregisterDllUnloadNotification();
 
     display_commanderhooks::UninstallApiHooks();
 

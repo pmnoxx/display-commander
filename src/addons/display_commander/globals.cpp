@@ -1350,13 +1350,14 @@ size_t GetReShadeRuntimeCount() {
     return g_reshade_runtimes.size();
 }
 
+// Called from the loader's DLL unload notification, under the loader lock: keep this light (no diagnostics dump, no
+// log flush).
 void OnReshadeUnload() {
-    process_exit_hooks::LogSectionContextAndDetourDiagnostics();
-    utils::SRWLockExclusive lock(utils::g_reshade_runtimes_lock);
-    g_reshade_runtimes.clear();
-    // g_reshade_module = nullptr;  // module unloaded; avoid using stale handle
-    LogInfo("OnReshadeUnload: Cleared all ReShade runtimes and g_reshade_module");
-    display_commander::logger::FlushLogs();
+    {
+        utils::SRWLockExclusive lock(utils::g_reshade_runtimes_lock);
+        g_reshade_runtimes.clear();
+    }
+    LogInfo("OnReshadeUnload: ReShade module unloaded; cleared all ReShade runtimes");
 }
 
 bool SwapchainTrackingManager::IsLockHeldForDiagnostics() const {

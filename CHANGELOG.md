@@ -29,7 +29,7 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
-## Unreleased (v1.3.0)
+## v1.3.0
 - [new feature] **Report an issue from the main tab** - A new *Support* section has a *Report issue* button that opens a new GitHub issue in your browser.
 
 ## v1.2.0

@@ -34,6 +34,8 @@
 #include "controls/performance_overlay/important_info.hpp"
 #include "../../utils/detour_call_tracker.hpp"
 #include "../../version.hpp"
+#include "../../reshade_module_detection.hpp"
+#include "../../utils/string_utils.hpp"
 
 #include "imgui.h"
 
@@ -53,6 +55,7 @@ EXTERN_C const GUID IID_IDirect3DDevice9 = {
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -66,6 +69,116 @@ EXTERN_C const GUID IID_IDirect3DDevice9 = {
 namespace ui::new_ui {
 
 namespace {
+
+std::string UrlEncode(const std::string& s) {
+    static const char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const unsigned char c : s) {
+        if (std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += kHex[c >> 4];
+            out += kHex[c & 15];
+        }
+    }
+    return out;
+}
+
+// Store SDK loaded in the game (Steam is checked first: Steam games may also load EOS for crossplay).
+const char* DetectGameStore(const std::wstring& exe_path) {
+    if (GetModuleHandleW(L"steam_api64.dll") != nullptr || GetModuleHandleW(L"steam_api.dll") != nullptr
+        || exe_path.find(L"\\steamapps\\") != std::wstring::npos) {
+        return "Steam";
+    }
+    if (GetModuleHandleW(L"Galaxy64.dll") != nullptr || GetModuleHandleW(L"Galaxy.dll") != nullptr) {
+        return "GOG";
+    }
+    if (GetModuleHandleW(L"EOSSDK-Win64-Shipping.dll") != nullptr
+        || GetModuleHandleW(L"EOSSDK-Win32-Shipping.dll") != nullptr) {
+        return "Epic Games Store";
+    }
+    if (exe_path.find(L"\\WindowsApps\\") != std::wstring::npos || exe_path.find(L"\\XboxGames\\") != std::wstring::npos) {
+        return "Microsoft Store / Xbox app";
+    }
+    return "(Steam / GOG / Epic / Microsoft Store / other)";
+}
+
+// GitHub "new issue" link with the title and body filled in: questions for the user, then system info.
+// No paths: they can contain the Windows user name and the issue is public.
+std::string BuildReportIssueUrl() {
+    wchar_t exe_buf[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    const std::wstring exe_path = exe_buf;
+    const std::string exe_name =
+        display_commander::utils::WideToUtf8(exe_path.substr(exe_path.find_last_of(L"\\/") + 1));
+
+    std::string game = exe_name;
+    const HWND hwnd = g_last_swapchain_hwnd.load();
+    wchar_t title_buf[256] = {};
+    // InternalGetWindowText: GetWindowTextW sends WM_GETTEXT and deadlocks when the window thread waits on this one.
+    if (hwnd != nullptr && InternalGetWindowText(hwnd, title_buf, 256) > 0) {
+        game = display_commander::utils::WideToUtf8(title_buf) + " (" + exe_name + ")";
+    }
+
+    std::string windows = "unknown";
+    using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
+    if (const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
+            GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"))) {
+        OSVERSIONINFOEXW os = {};
+        os.dwOSVersionInfoSize = sizeof(os);
+        if (rtl_get_version(&os) == 0) {
+            windows = std::to_string(os.dwMajorVersion) + "." + std::to_string(os.dwMinorVersion) + " build "
+                      + std::to_string(os.dwBuildNumber);
+        }
+    }
+
+    std::string reshade = "unknown";
+    for (const auto& m : g_reshade_debug_info.modules) {
+        if (!m.version.empty() && (reshade == "unknown" || m.handle == g_reshade_module.load())) {
+            reshade = m.version;
+        }
+    }
+
+    const reshade::api::device_api api = g_last_reshade_device_api.load();
+    const uint32_t api_version = g_last_api_version.load();
+    std::string api_text = "unknown";
+    if (api != static_cast<reshade::api::device_api>(0)) {
+        api_text = api_version != 0 ? GetDeviceApiVersionString(api, api_version) : GetDeviceApiString(api);
+    }
+
+    const std::string gpu = display_commander::utils::WideToUtf8(display_commander::dxgi::GetGpuDescription());
+    const int render_w = g_game_render_width.load();
+    const int render_h = g_game_render_height.load();
+
+    std::string body;
+    body += "**What happened?**\n\n\n";
+    body += "**Steps to reproduce**\n1. \n\n";
+    body += "**What did you expect?**\n\n\n";
+    body += "**System**\n";
+    body += "- Game: " + game + "\n";
+    body += "- Store: " + std::string(DetectGameStore(exe_path)) + "\n";
+    body += "- GPU: " + (gpu.empty() ? std::string("unknown") : gpu) + "\n";
+    body += "- Windows: " + windows + "\n";
+#ifdef _WIN64
+    body += "- Display Commander: " DISPLAY_COMMANDER_VERSION_STRING " (64-bit)\n";
+#else
+    body += "- Display Commander: " DISPLAY_COMMANDER_VERSION_STRING " (32-bit)\n";
+#endif
+    body += "- ReShade: " + reshade + "\n";
+    body += "- Graphics API: " + api_text + "\n";
+    if (render_w > 0 && render_h > 0) {
+        body += "- Render resolution: " + std::to_string(render_w) + "x" + std::to_string(render_h) + "\n";
+    }
+    body += "\nPlease attach DisplayCommander.log (the Log button in the main tab opens it) and ReShade.log.\n";
+
+    std::string title_game = exe_name;
+    if (const size_t dot = title_game.find_last_of('.'); dot != std::string::npos) {
+        title_game.resize(dot);
+    }
+    return "https://github.com/pmnoxx/display-commander/issues/new?title=" + UrlEncode(title_game + ": ")
+           + "&body=" + UrlEncode(body);
+}
 
 // Draw NVAPI stats subsection. Whole subsection is disabled when NVAPI is not initialized.
 // (Optional NVAPI overlay stats remain 64-bit build only via is_64_bit().)
@@ -615,11 +728,12 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     if (support_open) {
         imgui.Indent();
         if (imgui.Button(ICON_FK_BUG " Report issue")) {
-            ShellExecuteA(nullptr, "open", "https://github.com/pmnoxx/display-commander/issues/new", nullptr, nullptr,
-                          SW_SHOW);
+            ShellExecuteA(nullptr, "open", BuildReportIssueUrl().c_str(), nullptr, nullptr, SW_SHOW);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Opens a new issue on GitHub in your browser.");
+            imgui.SetTooltipEx(
+                "Opens a new issue on GitHub in your browser, filled in with the game, GPU, Windows and version "
+                "info. Nothing is sent until you submit it there.");
         }
         imgui.Unindent();
     }

@@ -1,6 +1,7 @@
 #include "vram_info.hpp"
 #include "../globals.hpp"
 #include "../utils/srwlock_wrapper.hpp"
+#include <cwchar>
 #include <dxgi1_4.h>
 #include <wrl/client.h>
 
@@ -80,6 +81,32 @@ bool GetVramInfo(uint64_t* out_used_bytes, uint64_t* out_total_bytes) {
     *out_used_bytes = info.CurrentUsage;
     *out_total_bytes = info.Budget;
     return true;
+}
+
+std::wstring GetGpuDescription() {
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter;
+    if (!GetOrCreateVramAdapter(adapter.GetAddressOf())) {
+        return {};
+    }
+    DXGI_ADAPTER_DESC1 desc = {};
+    if (FAILED(adapter->GetDesc1(&desc))) {
+        return {};
+    }
+    std::wstring text = desc.Description;
+    LARGE_INTEGER umd = {};
+    if (SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umd))) {
+        const unsigned a = HIWORD(umd.HighPart), b = LOWORD(umd.HighPart), c = HIWORD(umd.LowPart),
+                       d = LOWORD(umd.LowPart);
+        wchar_t buf[64];
+        if (desc.VendorId == 0x10DE) {  // NVIDIA: 32.0.15.9174 is driver 591.74
+            const unsigned nv = (c % 10) * 10000 + d;
+            swprintf_s(buf, L" (driver %u.%02u)", nv / 100, nv % 100);
+        } else {
+            swprintf_s(buf, L" (driver %u.%u.%u.%u)", a, b, c, d);
+        }
+        text += buf;
+    }
+    return text;
 }
 
 }  // namespace dxgi

@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.6.0
+- [new feature] [experimental] **Flip model upgrade** (issue #3) - A new option under VSync & Tearing (red, off by default, needs a game restart) switches DirectX 10/11 games that use the older presentation method to the modern flip model, for lower latency, VRR and fast alt-tab in borderless windows. Unlike the old "EnableFlipChain" option, it also works in games that draw in sRGB colors, such as Dead Island Definitive Edition, which failed to start with the old option; colors stay correct. The game then runs in a borderless window instead of exclusive fullscreen (exclusive fullscreen showed a black screen after alt-tab). It is shown only for games that need it. Some games may still have problems with it; turn it off if a game misbehaves.
+
 ## v1.5.0
 - [new feature] **Pre-FG FPS limit** (issue #10) - When a game uses DLSS frame generation, the FPS limiter shows a second limit (with its own on/off checkbox, off by default) that caps the game's own (real) frame rate before generated frames are added. For example, 30 with 4x frame generation gives 120 FPS on screen. Once turned on it stays visible and also works while frame generation is off, like a normal FPS limit, so menus and loading screens before frame generation starts are capped too. It works together with the normal FPS limit; the lower of the two wins.
 - [bugfix] **FPS limit is correct with multi frame generation set by another mod** (issue #10) - With MFG Unlock (or a similar mod) forcing 3x-6x, the limiter thought the game ran 2x and the on-screen frame rate ended up far above the limit (for example 180 FPS with a 60 FPS limit at 6x in Crimson Desert). The limit is now kept.

@@ -26,6 +26,7 @@
 #include "utils/timing.hpp"
 #include "utils/version_check.hpp"
 #include "version.hpp"
+#include "debug_pipe.hpp"
 
 // Libraries <ReShade> / <imgui>
 #include <reshade.hpp>
@@ -713,6 +714,7 @@ void OnProcessDetach(HMODULE h_module) {
 
     exit_handler::OnHandleExit(exit_handler::ExitSource::DLL_PROCESS_DETACH_EVENT, "DLL process detach");
 
+    debug_pipe::Stop();
     display_commanderhooks::UninstallWindowProcHooks();
     display_commanderhooks::UnregisterDllUnloadNotification();
 

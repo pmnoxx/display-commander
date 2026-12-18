@@ -1,5 +1,6 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "display_settings_hooks.hpp"
+#include "../../display/display_mode/display_controls_display_mode.hpp"
 #include "../../globals.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
 #include "../../utils.hpp"
@@ -12,6 +13,7 @@
 
 // Libraries <standard C++>
 #include <atomic>
+#include <string>
 
 #include <MinHook.h>
 
@@ -34,6 +36,32 @@ ShowWindow_pfn ShowWindow_Original = nullptr;
 // Hook installation state
 static std::atomic<bool> g_display_settings_hooks_installed{false};
 
+// The user picked a resolution / refresh for this display (spec: display_mode.md, Game mode changes): the game's own
+// mode change there is replaced by the picked mode. CDS_TEST passes through. False: call the original.
+static bool TryDisplayModeOverride(const char* api, LPCWSTR device, DWORD flags, LONG& out_rc) {
+    if ((flags & CDS_TEST) != 0) {
+        return false;
+    }
+    DEVMODEW mode{};
+    bool already_current = false;
+    if (!modules::display_controls::GetGameModeOverride(device, mode, already_current)) {
+        return false;
+    }
+    out_rc = already_current ? DISP_CHANGE_SUCCESSFUL : ChangeDisplaySettingsExW_Direct(device, &mode, nullptr, 0, nullptr);
+    LogInfo("%s replaced by picked mode %lux%lu @ %lu Hz (%s, rc=%ld)", api, mode.dmPelsWidth, mode.dmPelsHeight,
+            mode.dmDisplayFrequency, already_current ? "already current" : "applied", out_rc);
+    return true;
+}
+
+static std::wstring DeviceNameFromA(LPCSTR device) {
+    if (device == nullptr || device[0] == '\0') {
+        return {};
+    }
+    wchar_t wide[64] = {};
+    MultiByteToWideChar(CP_ACP, 0, device, -1, wide, 64);
+    return wide;
+}
+
 // Hook detour functions
 LONG WINAPI ChangeDisplaySettingsA_Detour(DEVMODEA* lpDevMode, DWORD dwFlags) {
     CALL_GUARD(utils::get_now_ns());
@@ -42,6 +70,9 @@ LONG WINAPI ChangeDisplaySettingsA_Detour(DEVMODEA* lpDevMode, DWORD dwFlags) {
     if (ShouldPreventExclusiveFullscreen()) {
         LogInfo("ChangeDisplaySettingsA blocked - fullscreen prevention enabled");
         return DISP_CHANGE_SUCCESSFUL;  // Return success without changing display mode
+    }
+    if (LONG rc = 0; TryDisplayModeOverride("ChangeDisplaySettingsA", nullptr, dwFlags, rc)) {
+        return rc;
     }
 
     return ChangeDisplaySettingsA_Original(lpDevMode, dwFlags);
@@ -54,6 +85,9 @@ LONG WINAPI ChangeDisplaySettingsW_Detour(DEVMODEW* lpDevMode, DWORD dwFlags) {
     if (ShouldPreventExclusiveFullscreen()) {
         LogInfo("ChangeDisplaySettingsW blocked - fullscreen prevention enabled");
         return DISP_CHANGE_SUCCESSFUL;  // Return success without changing display mode
+    }
+    if (LONG rc = 0; TryDisplayModeOverride("ChangeDisplaySettingsW", nullptr, dwFlags, rc)) {
+        return rc;
     }
 
     return ChangeDisplaySettingsW_Original(lpDevMode, dwFlags);
@@ -68,6 +102,11 @@ LONG WINAPI ChangeDisplaySettingsExA_Detour(LPCSTR lpszDeviceName, DEVMODEA* lpD
         LogInfo("ChangeDisplaySettingsExA blocked - fullscreen prevention enabled");
         return DISP_CHANGE_SUCCESSFUL;  // Return success without changing display mode
     }
+    const std::wstring device = DeviceNameFromA(lpszDeviceName);
+    if (LONG rc = 0; TryDisplayModeOverride("ChangeDisplaySettingsExA", device.empty() ? nullptr : device.c_str(),
+                                            dwFlags, rc)) {
+        return rc;
+    }
 
     return ChangeDisplaySettingsExA_Original(lpszDeviceName, lpDevMode, hWnd, dwFlags, lParam);
 }
@@ -80,6 +119,9 @@ LONG WINAPI ChangeDisplaySettingsExW_Detour(LPCWSTR lpszDeviceName, DEVMODEW* lp
     if (ShouldPreventExclusiveFullscreen()) {
         LogInfo("ChangeDisplaySettingsExW blocked - fullscreen prevention enabled");
         return DISP_CHANGE_SUCCESSFUL;  // Return success without changing display mode
+    }
+    if (LONG rc = 0; TryDisplayModeOverride("ChangeDisplaySettingsExW", lpszDeviceName, dwFlags, rc)) {
+        return rc;
     }
 
     return ChangeDisplaySettingsExW_Original(lpszDeviceName, lpDevMode, hWnd, dwFlags, lParam);

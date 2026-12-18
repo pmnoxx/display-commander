@@ -3,6 +3,7 @@
 
 #include "config/display_commander_config.hpp"
 #include "config/override_reshade_settings.hpp"
+#include "display/display_mode/display_controls_query_worker.hpp"
 #include "dll_boot_logging.hpp"
 #include "globals.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
@@ -90,6 +91,9 @@ void DoInitializationWithoutHwndSafe_Late() {
 
     display_cache::g_displayCache.Initialize();
     LogBootInitWithoutHwndStage("Late after display cache");
+    modules::display_controls::g_settings.LoadAll();
+    modules::display_controls::StartQueryWorker();
+    LogBootInitWithoutHwndStage("Late after display mode worker");
     ui::new_ui::InitializeNewUISystem();
     LogBootInitWithoutHwndStage("Late after InitializeNewUISystem");
     StartContinuousMonitoring();

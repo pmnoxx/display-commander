@@ -6,6 +6,7 @@
 #include <sstream>
 #include <vector>
 #include "config/display_commander_config.hpp"
+#include "display/display_mode/display_controls_restore.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "utils/general_utils.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
@@ -49,6 +50,9 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     std::ostringstream exit_message;
     exit_message << "[exit_handler] Detected exit from " << GetExitSourceString(source) << ": " << message;
     LogInfo("%s", exit_message.str().c_str());
+
+    // Put back the display mode / HDR the user picked in Display Commander (the daemon covers a kill or crash).
+    modules::display_controls::NotifyGameClosing();
 
     // Section context + detour diagnostics (same snapshot as crash / unload)
     process_exit_hooks::LogSectionContextAndDetourDiagnostics();

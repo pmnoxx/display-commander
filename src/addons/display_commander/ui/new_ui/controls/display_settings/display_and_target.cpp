@@ -1,5 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "display_settings_internal.hpp"
+#include "display/display_mode/display_controls_query_worker.hpp"
+#include "display/display_mode/display_controls_ui.hpp"
 
 namespace ui::new_ui {
 
@@ -186,6 +188,7 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
                 settings::g_mainTabSettings.target_extended_display_device_id.SetValue(new_device_id);
 
                 LogInfo("Target monitor changed to device ID: %s", new_device_id.c_str());
+                modules::display_controls::NotifyDisplaysChanged();  // rebuild the mode list for the new display
             }
         }
         const bool target_display_combo_hovered = imgui.IsItemHovered();
@@ -215,6 +218,8 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
             imgui.TextColored(ui::colors::TEXT_WARNING, ICON_FK_WARNING
                               "Warning: Moving to another display isn't implemented in this window mode.");
         }
+
+        modules::display_controls::DrawDisplayModeControls(imgui);
     }
 }
 

@@ -8,23 +8,23 @@
 namespace display_commander::mit::deamon {
 
 inline constexpr std::uint32_t kDaemonSharedMagic = 0x44434D4E;  // 'DCMN'
-inline constexpr std::uint32_t kDaemonSharedVersion = 1;
+inline constexpr std::uint32_t kDaemonSharedVersion = 2;
+inline constexpr std::uint32_t kRestoreBlockCapacity = 1024;
 
-#pragma pack(push, 1)
+// Shared by 32-bit and 64-bit builds (games read each other's block): fixed-size fields only.
+// The game writes the inactive buffer, then flips `active`, so the daemon never reads a half-written block.
 struct DaemonSharedState {
     std::uint32_t magic;
     std::uint32_t version;
     std::uint32_t size;
-    char screen_id[128];
-    std::int32_t screen_size_width;
-    std::int32_t screen_size_height;
-    bool restore_resolution;
-    bool restore_hdr;
+    volatile long active;               // 0 or 1: the buffer with the latest publish
+    std::uint32_t buffer_size[2];       // bytes published in each buffer (0 = nothing to restore)
+    unsigned char buffer[2][kRestoreBlockCapacity];
 };
-#pragma pack(pop)
 
-static_assert(sizeof(DaemonSharedState) == 150, "DaemonSharedState size must stay stable for shared memory");
+static_assert(sizeof(DaemonSharedState) == 24 + 2 * kRestoreBlockCapacity,
+              "DaemonSharedState size must stay stable for shared memory");
 
-inline constexpr wchar_t kDaemonMappingNamePrefix[] = L"Local\\DisplayCommander_Daemon_";
+inline constexpr wchar_t kDaemonMappingNamePrefix[] = L"Local\\DisplayCommander_Daemon_v2_";
 
 }  // namespace display_commander::mit::deamon

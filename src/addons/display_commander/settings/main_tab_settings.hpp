@@ -39,6 +39,9 @@ class MainTabSettings {
     ui::new_ui::ComboSetting fps_limiter_mode;
     ui::new_ui::FloatSetting fps_limit;
     ui::new_ui::FloatSetting fps_limit_background;
+    /** Cap on real (rendered) frames while frame generation is active; 0 = off. */
+    ui::new_ui::FloatSetting fps_limit_pre_fg;
+    ui::new_ui::BoolSetting fps_limit_pre_fg_enabled;
     /** When true, cap FPS to fps_limit_background when window is in background. When false, use same limit as
      * foreground. Default off. */
     ui::new_ui::BoolSetting background_fps_enabled;

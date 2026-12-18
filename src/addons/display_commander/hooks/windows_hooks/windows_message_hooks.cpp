@@ -169,6 +169,7 @@ static void RecordAppliedClipLocked(BOOL applied, const RECT* requested) {
 
 // Hook statistics array
 std::array<HookCallStats, HOOK_COUNT> g_hook_stats;
+std::array<std::atomic<bool>, 256> g_injected_keys_down{};
 
 // Hook information array (hook_index in each entry must equal its array position)
 constexpr std::array<HookInfo, HOOK_COUNT> g_hook_info = {{
@@ -815,6 +816,10 @@ BOOL WINAPI GetKeyboardState_Detour(PBYTE lpKeyState) {
             LogInfo("Cleared keyboard state for input blocking");
         }
     }
+    if (result) {
+        for (int vk = 0; vk < 256; ++vk)
+            if (g_injected_keys_down[vk].load(std::memory_order_relaxed)) lpKeyState[vk] |= 0x80;
+    }
     // Exclusive key groups: Clear keys that should be suppressed
     if (result && lpKeyState != nullptr) {
         for (int vKey = 0; vKey < 256; ++vKey) {
@@ -1071,6 +1076,8 @@ SHORT WINAPI GetKeyState_Detour(int vKey) {
     CALL_GUARD_NO_TS();
     // Track total calls
     g_hook_stats[HOOK_GetKeyState].increment_total();
+    if (vKey >= 0 && vKey < 256 && g_injected_keys_down[vKey].load(std::memory_order_relaxed))
+        return static_cast<SHORT>(0x8000);
 
     // Exclusive key groups: Check if key should be suppressed
     if (exclusive_key_groups::ShouldSuppressKey(vKey)) {
@@ -1116,6 +1123,8 @@ SHORT WINAPI GetAsyncKeyState_Detour(int vKey) {
     CALL_GUARD_NO_TS();
     // Track total calls
     g_hook_stats[HOOK_GetAsyncKeyState].increment_total();
+    if (vKey >= 0 && vKey < 256 && g_injected_keys_down[vKey].load(std::memory_order_relaxed))
+        return static_cast<SHORT>(0x8000);
 
     // Exclusive key groups: Check if key should be suppressed
     if (exclusive_key_groups::ShouldSuppressKey(vKey)) {

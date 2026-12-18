@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.9.0
+- [new feature] [ui] **Suggest a feature from the main tab** - The *Support* section now has a *Suggest a feature* button next to *Report issue*. It opens a new GitHub feature request in your browser with a few questions and your game, GPU, Windows and version info filled in. Nothing is sent until you submit it there.
+
 ## v1.8.0
 - [new feature] **Change resolution, refresh rate and HDR per game** - Display Settings now has **Resolution**, **Refresh rate** and **HDR (Windows)** next to Target Display. A change asks "Keep?" and goes back by itself after 30 seconds if you do not accept, so a mode your monitor cannot show fixes itself. Accepted choices are saved per game and applied every time the game starts. When the game closes, even if it crashes or is killed, your desktop resolution, refresh rate and HDR are put back as they were. If the game itself asks Windows for a different resolution, it gets the one you picked.
 

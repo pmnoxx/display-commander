@@ -41,6 +41,9 @@ option(DC_EXTERNAL_MODULES "Enable private external modules from external/displa
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Static CRT: games like Like a Dragon: Gaiden ship no VC++ redist, and a missing MSVCP140*.dll fails the add-on load with error 126 (issue #13).
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Enable C for third-party C sources (MinHook)
 enable_language(C)
 

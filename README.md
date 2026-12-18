@@ -66,7 +66,7 @@ Need help or found a bug? [Create a GitHub issue](https://github.com/pmnoxx/disp
 
 ## License
 
-This project is distributed under the terms in [LICENSE](LICENSE).
+Display Commander is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 
 See [CHANGELOG.md](CHANGELOG.md) for version history.
 

@@ -4,8 +4,10 @@ on:
   push:
     branches: [ main, master ]
     tags: [ 'v*' ]
+    paths-ignore: [ '**.md', 'docs/**', 'LICENSE', 'THIRD_PARTY_NOTICES.txt' ]
   pull_request:
     branches: [ main, master ]
+    paths-ignore: [ '**.md', 'docs/**', 'LICENSE', 'THIRD_PARTY_NOTICES.txt' ]
   workflow_dispatch:
 
 permissions:
@@ -88,10 +90,39 @@ jobs:
           path: ${{ steps.collect.outputs.artifact_dir }}/*
           if-no-files-found: error
 
+  # Main pushes publish the Latest release only when the version in CMakeLists.txt differs from the one
+  # Latest already has; tags and manual runs always publish.
+  version_check:
+    name: Version check
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Compare with Latest release
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep -E 'set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ' src/addons/display_commander/CMakeLists.txt | sed 's/.* \([0-9]*\))$/\1/' | paste -sd.)
+          released=$(gh release view latest -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null | sed -n 's/.*Version in binaries\*\*: \([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p')
+          echo "version=$ver latest=$released event=$GITHUB_EVENT_NAME ref=$GITHUB_REF"
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && [ "$ver" = "$released" ]; then
+            echo "::notice::Version $ver is already released as Latest; skipping release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
     name: Release
-    needs: [ build ]
-    if: vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX != '' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [ build, version_check ]
+    if: vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX != '' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.version_check.outputs.release == 'true'
     runs-on: windows-latest
     environment: display-commander-signing
     permissions:

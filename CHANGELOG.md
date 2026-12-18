@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.3.1
+- [improvement] **Report issue fills in the report for you** - The new GitHub issue opens with the game, store, graphics card and driver, Windows, Display Commander and ReShade versions already filled in, plus short questions to answer. Nothing is sent until you submit it.
+
 ## v1.3.0
 - [new feature] **Report an issue from the main tab** - A new *Support* section has a *Report issue* button that opens a new GitHub issue in your browser.
 

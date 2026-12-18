@@ -51,6 +51,58 @@ bool IsInjectedReflexEnabled() { return settings::g_mainTabSettings.inject_refle
 
 std::atomic<bool> g_initialized_with_hwnd{false};
 
+// ============================================================================
+// Flip model upgrade (Experimental "FlipModelUpgrade")
+// ============================================================================
+// Flip swapchains reject sRGB formats, so an sRGB swapchain is created UNORM and the game's default render-target
+// views on its back buffers get the sRGB format back (D3D allows sRGB RTVs on flip back buffers).
+namespace {
+// Set by create_swapchain, consumed by the init_swapchain that follows: -1 = swapchain not upgraded,
+// else the sRGB view format to restore (0 = none).
+std::atomic<int64_t> g_flip_upgrade_pending{-1};
+std::atomic<uint32_t> g_flip_upgrade_srgb_format{0};
+// Window whose swapchain is in ResizeBuffers (destroy_swapchain with resize until init_swapchain).
+std::atomic<void*> g_flip_upgrade_resizing_hwnd{nullptr};
+// shortcut: one upgraded swapchain's first 4 buffers; track per swapchain if a game needs several sRGB ones.
+std::atomic<uint64_t> g_flip_upgrade_back_buffers[4] = {};
+// Window of the upgraded swapchain: it stays out of exclusive fullscreen.
+std::atomic<void*> g_flip_upgraded_hwnd{nullptr};
+}  // namespace
+
+// The game expects blit-model exclusive fullscreen; an upgraded flip swapchain there showed a black screen once the
+// window lost focus (Dead Island DE). Keep it a borderless flip window. Fires from the first call, before DC's
+// SetFullscreenState vtable hook exists.
+bool OnSetFullscreenStateFlipUpgrade(reshade::api::swapchain* swapchain, bool fullscreen, void* /*hmonitor*/) {
+    if (!fullscreen || swapchain == nullptr || swapchain->get_hwnd() == nullptr
+        || swapchain->get_hwnd() != g_flip_upgraded_hwnd.load()) {
+        return false;
+    }
+    static std::atomic<bool> s_logged{false};
+    if (!s_logged.exchange(true)) LogInfo("DXGI FLIP UPGRADE: exclusive fullscreen blocked, staying borderless");
+    return true;
+}
+
+bool OnCreateResourceViewFlipUpgrade(reshade::api::device* /*device*/, reshade::api::resource resource,
+                                     reshade::api::resource_usage usage, reshade::api::resource_view_desc& desc) {
+    const auto srgb = static_cast<reshade::api::format>(g_flip_upgrade_srgb_format.load(std::memory_order_relaxed));
+    if (srgb == reshade::api::format::unknown || usage != reshade::api::resource_usage::render_target
+        || desc.format != reshade::api::format::unknown || resource.handle == 0) {
+        return false;
+    }
+    for (const auto& bb : g_flip_upgrade_back_buffers) {
+        if (bb.load(std::memory_order_relaxed) != resource.handle) continue;
+        if (desc.type == reshade::api::resource_view_type::unknown) {
+            desc = reshade::api::resource_view_desc(reshade::api::resource_view_type::texture_2d, srgb, 0, 1, 0, 1);
+        } else {
+            desc.format = srgb;
+        }
+        LogInfo("DXGI FLIP UPGRADE: sRGB render target view (format %u) on back buffer 0x%llx",
+                static_cast<uint32_t>(srgb), static_cast<unsigned long long>(resource.handle));
+        return true;
+    }
+    return false;
+}
+
 void OnInitDevice(reshade::api::device* device) {
     CALL_GUARD_NO_TS();
     LogInfo("OnInitDevice: device: %p", device);
@@ -511,6 +563,69 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
             modified = true;
         }
 
+        g_flip_upgrade_pending.store(-1);
+        if (settings::g_experimentalTabSettings.flip_model_upgrade.GetValue()) {
+            // ResizeBuffers cannot change the swap effect: ReShade takes the desc from the live swapchain.
+            const bool is_resize = hwnd != nullptr && g_flip_upgrade_resizing_hwnd.load() == hwnd;
+            bool is_flip = desc.present_mode == DXGI_SWAP_EFFECT_FLIP_DISCARD
+                           || desc.present_mode == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+            if (!is_flip && !is_resize) {
+                // Only one flip swapchain per window: leave a second swapchain on a window that has one alone.
+                struct Ctx {
+                    void* hwnd;
+                    bool found;
+                } ctx{hwnd, false};
+                EnumerateReShadeRuntimes(
+                    [](size_t, reshade::api::effect_runtime* rt, void* user_data) {
+                        auto* c = static_cast<Ctx*>(user_data);
+                        if (rt != nullptr && rt->get_hwnd() == c->hwnd) c->found = true;
+                        return c->found;
+                    },
+                    &ctx);
+                const char* skip = nullptr;
+                if (hwnd == nullptr) {
+                    skip = "no window";
+                } else if (ctx.found) {
+                    skip = "window already has a swapchain";
+                } else if (desc.back_buffer.texture.samples > 1) {
+                    skip = "MSAA back buffer";  // flip model has no multisampled back buffers
+                } else if ((desc.present_flags & DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE) != 0) {
+                    skip = "GDI-compatible swapchain";
+                } else if (desc.back_buffer.texture.width < 640) {
+                    skip = "back buffer narrower than 640 (launcher / splash)";
+                }
+                if (skip != nullptr) {
+                    LogWarn("DXGI FLIP UPGRADE skipped: %s (present mode %u)", skip, desc.present_mode);
+                } else {
+                    LogInfo("DXGI FLIP UPGRADE: present mode %u -> FLIP_DISCARD", desc.present_mode);
+                    desc.present_mode = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+                    desc.fullscreen_state = false;
+                    g_flip_upgraded_hwnd.store(hwnd);
+                    g_flip_upgrade_pending.store(0);
+                    is_flip = true;
+                    modified = true;
+                }
+            }
+            if (is_flip) {
+                // Flip model needs 2+ buffers; on resize ReShade passes the game's original (blt) count.
+                if (desc.back_buffer_count < 2) {
+                    LogInfo("DXGI FLIP UPGRADE: back buffers %u -> 2", desc.back_buffer_count);
+                    desc.back_buffer_count = 2;
+                    modified = true;
+                }
+                // Flip model has no sRGB back buffers; on resize ReShade passes the game's original format again.
+                const reshade::api::format fmt = desc.back_buffer.texture.format;
+                const reshade::api::format unorm = reshade::api::format_to_default_typed(fmt, 0);
+                if (unorm != fmt) {
+                    LogInfo("DXGI FLIP UPGRADE: back buffer format %u -> %u, game views get sRGB back",
+                            static_cast<uint32_t>(fmt), static_cast<uint32_t>(unorm));
+                    desc.back_buffer.texture.format = unorm;
+                    g_flip_upgrade_pending.store(static_cast<int64_t>(fmt));
+                    modified = true;
+                }
+            }
+        }
+
         // Log sync interval and present flags with detailed explanation
         {
             std::ostringstream oss;
@@ -696,8 +811,7 @@ bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapch
 
 void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize) {
     CALL_GUARD_NO_TS();
-    (void)resize;
-    (void)swapchain;
+    if (resize && swapchain != nullptr) g_flip_upgrade_resizing_hwnd.store(swapchain->get_hwnd());
 }
 
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
@@ -706,9 +820,17 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
         LogDebug("OnInitSwapchain: swapchain is null");
         return;
     }
+    g_flip_upgrade_resizing_hwnd.store(nullptr);
     HWND hwnd = static_cast<HWND>(swapchain->get_hwnd());
     if (hwnd == nullptr) {
         return;
+    }
+    if (const int64_t srgb = g_flip_upgrade_pending.exchange(-1); srgb >= 0) {
+        const uint32_t count = swapchain->get_back_buffer_count();
+        for (uint32_t i = 0; i < 4; ++i) {
+            g_flip_upgrade_back_buffers[i].store(i < count ? swapchain->get_back_buffer(i).handle : 0);
+        }
+        g_flip_upgrade_srgb_format.store(static_cast<uint32_t>(srgb));
     }
     {
         static int log_count = 0;

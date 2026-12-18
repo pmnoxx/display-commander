@@ -48,6 +48,9 @@ class ExperimentalTabSettings {
     // QPC enabled modules (comma-separated list of module names)
     StringSetting qpc_enabled_modules;
 
+    // DXGI: create DISCARD/SEQUENTIAL (blit model) swapchains as FLIP_DISCARD. Risky, off by default.
+    BoolSetting flip_model_upgrade;
+
     // DirectInput hook suppression settings
     BoolSetting suppress_dinput_hooks;
 

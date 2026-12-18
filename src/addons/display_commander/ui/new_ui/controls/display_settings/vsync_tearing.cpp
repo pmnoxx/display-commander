@@ -64,6 +64,28 @@ static void DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(display_comma
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx("Prevents tearing by clearing DXGI tearing flags and preferring sync.");
             }
+            bool flip_upgrade = settings::g_experimentalTabSettings.flip_model_upgrade.GetValue();
+            const bool is_flip = desc_ptr_cb && (desc_ptr_cb->present_mode == DXGI_SWAP_EFFECT_FLIP_DISCARD
+                                                 || desc_ptr_cb->present_mode == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL);
+            // Only offered to games on the old (blit) model; stays visible while on so it can be turned off.
+            if (flip_upgrade || !is_flip) {
+                imgui.SameLine();
+                imgui.PushStyleColor(ImGuiCol_Text, ui::colors::TEXT_ERROR);
+                const bool changed = imgui.Checkbox("Flip model upgrade", &flip_upgrade);
+                imgui.PopStyleColor();
+                if (changed) {
+                    settings::g_experimentalTabSettings.flip_model_upgrade.SetValue(flip_upgrade);
+                    s_restart_needed_vsync_tearing.store(true);
+                    LogInfo("Flip model upgrade %s (restart required)", flip_upgrade ? "enabled" : "disabled");
+                }
+                if (imgui.IsItemHovered()) {
+                    imgui.SetTooltipEx(
+                        "Risky. Creates the game's DISCARD/SEQUENTIAL swapchain as FLIP_DISCARD (flip model): lower "
+                        "latency, VRR and independent flip in borderless windows. sRGB back buffers are created "
+                        "UNORM and the game's views get sRGB back. Keeps the game out of exclusive fullscreen. Some games crash or show wrong colors. Requires "
+                        "game restart.");
+                }
+            }
         } else if (desc_ptr_cb) {
             imgui.TextColored(ui::colors::TEXT_DIMMED, "Present mode: %s",
                               GetPresentModeNameNonDxgi(static_cast<int>(current_api_pt), desc_ptr_cb->present_mode));

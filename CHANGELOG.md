@@ -1,5 +1,7 @@
 **When releasing:** the version is stored in one place only. Update `src/addons/display_commander/CMakeLists.txt` (`DISPLAY_COMMANDER_VERSION_MAJOR`/`MINOR`/`PATCH`). CMake passes these into the build; `version.hpp` uses them and derives the version string. Do not edit `version.hpp` for version numbers. See `VERSION_BUMPING.md` for the bump script.
 
+**What to write:** only changes an end user notices, in plain, non-technical words (what was broken or new, in which games, what they see now). Leave out internal changes, code details and API names.
+
 **Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
 
 Known issues:
@@ -28,9 +30,8 @@ Planned:
 - Show override from NPI for DLSS presets. @adap
 
 ## v1.1.0
-- [bugfix] [compatibility] **Unreal Engine 3 games started windowed now fill the screen in Borderless fullscreen** (issue #14: Dishonored, Styx: Master of Shadows, Deadfall Adventures) - These games size their window with `AdjustWindowRect(Ex)` using the original bordered style, so the picture was rendered at a smaller size inside a fullscreen borderless window. With any window mode other than *No changes*, those calls from the game's window thread now see the borderless style, and the game renders at the full window size.
-- [bugfix] [critical] **Path of Exile 2: crash or hang after alt-tab / fullscreen switches** - The game recreates its D3D11 device on some fullscreen switches; Reflex kept using the old, freed device. Reflex now follows the current device.
-- [bugfix] [compatibility] **ReShade unload detection** - Display Commander now notices ReShade being unloaded from Windows' DLL unload notification. Before, any `FreeLibrary` call on the ReShade DLL (even one that only dropped an extra reference, e.g. by another tool) made it forget the active ReShade runtimes.
+- [bugfix] **Borderless fullscreen in games started windowed** (issue #14: Dishonored, Styx: Master of Shadows, Deadfall Adventures and other Unreal Engine 3 games) - The game now fills the screen at full resolution instead of showing a smaller picture inside the fullscreen window.
+- [bugfix] [critical] **Path of Exile 2: crash or freeze after alt-tab or switching fullscreen** - Fixed.
 
 ## v1.0.10
 - [bugfix] [compatibility] **RenoDX and other add-ons with Display Commander as a proxy DLL** - Since v1.0.9 the proxy exports `ReShadeRegisterAddon` / `ReShadeUnregisterAddon` (for MFG Unlocker). Add-ons built with ReShade's standard header (e.g. RenoDX) pick the first loaded DLL with those two exports as "ReShade" and look up every other ReShade function there, so with Display Commander loaded first they failed to register. The proxy now exports and forwards the whole ReShade add-on API (events, overlays, config, log, ImGui table, effect runtime), plus `DXGIDisableVBlankVirtualization`, which RenoDX checks before it can set the HDR color space of a Vulkan swapchain.

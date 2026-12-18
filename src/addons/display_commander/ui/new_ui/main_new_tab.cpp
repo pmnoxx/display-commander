@@ -104,9 +104,11 @@ const char* DetectGameStore(const std::wstring& exe_path) {
     return "(Steam / GOG / Epic / Microsoft Store / other)";
 }
 
-// GitHub "new issue" link with the title and body filled in: questions for the user, then system info.
-// No paths: they can contain the Windows user name and the issue is public.
-std::string BuildReportIssueUrl() {
+}  // anonymous namespace
+
+// GitHub "new issue" link with the title and body filled in: questions for the user (bug report or feature
+// request), then system info. No paths: they can contain the Windows user name and the issue is public.
+std::string BuildIssueUrl(bool feature_request) {
     wchar_t exe_buf[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
     const std::wstring exe_path = exe_buf;
@@ -152,9 +154,15 @@ std::string BuildReportIssueUrl() {
     const int render_h = g_game_render_height.load();
 
     std::string body;
-    body += "**What happened?**\n\n\n";
-    body += "**Steps to reproduce**\n1. \n\n";
-    body += "**What did you expect?**\n\n\n";
+    if (feature_request) {
+        body += "**What would you like Display Commander to do?**\n\n\n";
+        body += "**Which games would it help, and how?**\n\n\n";
+        body += "**Anything else?** (how you work around it today, other tools that do it, screenshots)\n\n\n";
+    } else {
+        body += "**What happened?**\n\n\n";
+        body += "**Steps to reproduce**\n1. \n\n";
+        body += "**What did you expect?**\n\n\n";
+    }
     body += "**System**\n";
     body += "- Game: " + game + "\n";
     body += "- Store: " + std::string(DetectGameStore(exe_path)) + "\n";
@@ -170,15 +178,20 @@ std::string BuildReportIssueUrl() {
     if (render_w > 0 && render_h > 0) {
         body += "- Render resolution: " + std::to_string(render_w) + "x" + std::to_string(render_h) + "\n";
     }
-    body += "\nPlease attach DisplayCommander.log (the Log button in the main tab opens it) and ReShade.log.\n";
+    if (!feature_request) {
+        body += "\nPlease attach DisplayCommander.log (the Log button in the main tab opens it) and ReShade.log.\n";
+    }
 
     std::string title_game = exe_name;
     if (const size_t dot = title_game.find_last_of('.'); dot != std::string::npos) {
         title_game.resize(dot);
     }
-    return "https://github.com/pmnoxx/display-commander/issues/new?title=" + UrlEncode(title_game + ": ")
+    const std::string title = feature_request ? std::string("Feature request: ") : title_game + ": ";
+    return "https://github.com/pmnoxx/display-commander/issues/new?title=" + UrlEncode(title)
            + "&body=" + UrlEncode(body);
 }
+
+namespace {
 
 // Draw NVAPI stats subsection. Whole subsection is disabled when NVAPI is not initialized.
 // (Optional NVAPI overlay stats remain 64-bit build only via is_64_bit().)
@@ -728,12 +741,21 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     if (support_open) {
         imgui.Indent();
         if (imgui.Button(ICON_FK_BUG " Report issue")) {
-            ShellExecuteA(nullptr, "open", BuildReportIssueUrl().c_str(), nullptr, nullptr, SW_SHOW);
+            ShellExecuteA(nullptr, "open", BuildIssueUrl(false).c_str(), nullptr, nullptr, SW_SHOW);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
                 "Opens a new issue on GitHub in your browser, filled in with the game, GPU, Windows and version "
                 "info. Nothing is sent until you submit it there.");
+        }
+        imgui.SameLine();
+        if (imgui.Button(ICON_FK_PENCIL " Suggest a feature")) {
+            ShellExecuteA(nullptr, "open", BuildIssueUrl(true).c_str(), nullptr, nullptr, SW_SHOW);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Opens a new feature request on GitHub in your browser, filled in with the game, GPU, Windows and "
+                "version info. Nothing is sent until you submit it there.");
         }
         imgui.Unindent();
     }

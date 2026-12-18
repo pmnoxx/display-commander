@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.4.0
+- [bugfix] [critical] **Display Commander now loads on PCs without the Microsoft Visual C++ runtime** (issue #13) - In games that do not install it, such as Like a Dragon: Gaiden, Display Commander failed to load and wrote no log (ReShade.log showed "error code 126"). It no longer needs the runtime installed.
+
 ## v1.3.1
 - [improvement] **Report issue fills in the report for you** - The new GitHub issue opens with the game, store, graphics card and driver, Windows, Display Commander and ReShade versions already filled in, plus short questions to answer. Nothing is sent until you submit it.
 

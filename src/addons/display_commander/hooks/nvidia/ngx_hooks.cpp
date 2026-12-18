@@ -1433,6 +1433,15 @@ static void UpdateDLSSGEnableInterpFromEvaluate(const NVSDK_NGX_Handle* InFeatur
                                               &enable_interp))) {
         g_ngx_parameters.update_int("DLSSG.EnableInterp", enable_interp);
     }
+
+    // The count the provider really gets: slDLSSGSetOptions reports the game's value, but add-ons (MFG Unlock)
+    // override it afterwards, so the last-written DLSSG.MultiFrameCount can be stale.
+    unsigned int multi_frame_count = 0;
+    if (NVSDK_NGX_Parameter_GetUI_Original != nullptr
+        && NVSDK_NGX_SUCCEED(NVSDK_NGX_Parameter_GetUI_Original(const_cast<NVSDK_NGX_Parameter*>(InParameters),
+                                                                "DLSSG.MultiFrameCount", &multi_frame_count))) {
+        g_ngx_parameters.update_uint("DLSSG.MultiFrameCount.Evaluate", multi_frame_count);
+    }
 }
 
 // D3D12 CreateFeature detour — 4 param slots; const InParameters matches NGX_SNIPPET_BUILD; #else uses non-const* (same

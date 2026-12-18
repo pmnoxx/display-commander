@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## Unreleased
+- [bugfix] [hooks] **Possible freeze with input blocking or "continue rendering in background"** - When Display Commander hid a window message from a game that only peeks at its message queue, the game could freeze. Hidden messages are now removed from the queue.
+
 ## v1.7.0
 - [new feature] [experimental] **Flip model upgrade for DirectX 9 games** - The **Flip model upgrade** option (VSync & Tearing, red, off by default, needs a game restart) now also works in DirectX 9 games, such as Dead Island: the game switches to the modern flip model for lower latency, VRR and fast alt-tab, and runs in a borderless window instead of exclusive fullscreen. Some games may have problems with it; turn it off if a game misbehaves.
 - [ui] **DirectX 9 games no longer show options that do nothing there** - Reflex (the FPS limiter mode choice and its warning, Inject Reflex), DLSS Control, Show latency and Animation error are hidden in DirectX 9 games, and VSync & Tearing no longer shows a meaningless "Present mode: Other" line.

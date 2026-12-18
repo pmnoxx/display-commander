@@ -575,6 +575,20 @@ BOOL WINAPI GetMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
     }
 }
 
+// PeekMessage: true when the app must not see this message (DC handled it, exclusive key group, input blocking).
+static bool IsPeekedMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
+    if (IsWindowFromCurrentProcess(msg->hwnd)
+        && ProcessWindowMessage(msg->hwnd, msg->message, msg->wParam, msg->lParam)) {
+        return true;
+    }
+    if ((msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN)
+        && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(msg->wParam))) {
+        exclusive_key_groups::MarkKeyDown(static_cast<int>(msg->wParam));
+        return true;
+    }
+    return ShouldSuppressMessage(filter_hwnd, msg->message) || GetDebugSuppressAllGetMessage();
+}
+
 // Hooked PeekMessageA function
 // Loop until we get a message we do not suppress (or no message), so the app never sees suppressed messages.
 BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax, UINT wRemoveMsg) {
@@ -593,19 +607,16 @@ BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
 
         DETOUR_SET_CONTEXT_AT(584, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsWindowFromCurrentProcess(lpMsg->hwnd)
-            && ProcessWindowMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam)) {
-            continue;
-        }
-        if ((lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN)
-            && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(lpMsg->wParam))) {
-            exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
-            continue;
-        }
-        if (ShouldSuppressMessage(hWnd, lpMsg->message)) {
-            continue;
-        }
-        if (GetDebugSuppressAllGetMessage()) {
+        if (IsPeekedMessageSuppressed(hWnd, lpMsg)) {
+            // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.
+            if ((wRemoveMsg & PM_REMOVE) == 0) {
+                MSG dropped;
+                if (PeekMessageA_Original) {
+                    PeekMessageA_Original(&dropped, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg | PM_REMOVE);
+                } else {
+                    PeekMessageA(&dropped, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg | PM_REMOVE);
+                }
+            }
             continue;
         }
 
@@ -644,19 +655,16 @@ BOOL WINAPI PeekMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
 
         DETOUR_SET_CONTEXT_AT(647, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsWindowFromCurrentProcess(lpMsg->hwnd)
-            && ProcessWindowMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam)) {
-            continue;
-        }
-        if ((lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN)
-            && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(lpMsg->wParam))) {
-            exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
-            continue;
-        }
-        if (ShouldSuppressMessage(hWnd, lpMsg->message)) {
-            continue;
-        }
-        if (GetDebugSuppressAllGetMessage()) {
+        if (IsPeekedMessageSuppressed(hWnd, lpMsg)) {
+            // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.
+            if ((wRemoveMsg & PM_REMOVE) == 0) {
+                MSG dropped;
+                if (PeekMessageW_Original) {
+                    PeekMessageW_Original(&dropped, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg | PM_REMOVE);
+                } else {
+                    PeekMessageW(&dropped, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg | PM_REMOVE);
+                }
+            }
             continue;
         }
 

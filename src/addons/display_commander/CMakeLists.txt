@@ -19,6 +19,15 @@ file(GLOB_RECURSE DISPLAY_COMMANDER_SOURCES
 list(FILTER DISPLAY_COMMANDER_SOURCES EXCLUDE REGEX ".*/config/override_reshade_settings_stub\\.cpp$")
 list(FILTER DISPLAY_COMMANDER_SOURCES EXCLUDE REGEX ".*/config/audio_draw_main_tab_inline_lite_stub\\.cpp$")
 
+# Debug pipe: private repo, built only when checked out (local QA builds); otherwise the no-op stub.
+set(_dc_debug_pipe_src_dir "${_dc_repo_root}/external-private/display-commander-private/src/debug_pipe_public")
+if(EXISTS "${_dc_debug_pipe_src_dir}")
+  file(GLOB _dc_debug_pipe_sources CONFIGURE_DEPENDS "${_dc_debug_pipe_src_dir}/*.cpp")
+  list(REMOVE_ITEM DISPLAY_COMMANDER_SOURCES "${CMAKE_CURRENT_LIST_DIR}/debug_pipe_stub.cpp")
+  list(APPEND DISPLAY_COMMANDER_SOURCES ${_dc_debug_pipe_sources})
+  message(STATUS "Display Commander: debug pipe from ${_dc_debug_pipe_src_dir}")
+endif()
+
 if(DC_EXTERNAL_MODULES)
   set(_dc_external_modules_src_dir "${_dc_external_modules_root}/src/nmodules")
   if(NOT EXISTS "${_dc_external_modules_src_dir}")
@@ -130,6 +139,7 @@ target_include_directories(zzz_display_commander SYSTEM PRIVATE
   $<BUILD_INTERFACE:${_dc_repo_root}/external/nvapi>
   $<BUILD_INTERFACE:${_dc_repo_root}/external/minhook/include>
   $<BUILD_INTERFACE:${_dc_repo_root}/external/vulkan-headers/include>
+  $<BUILD_INTERFACE:${_dc_repo_root}/external/reshade/deps/stb>
 )
 if(MSVC)
   # Single /arch flag: MSVC does not allow multiple /arch options (x86 build was failing with /arch:SSE2 /arch:AVX /arch:AVX2).

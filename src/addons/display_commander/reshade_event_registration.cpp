@@ -1,6 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "reshade_event_registration.hpp"
 
+#include "debug_pipe.hpp"
 #include "reshade_addon_handlers.hpp"
 #include "swapchain_events.hpp"
 #include "ui/new_ui/controls/performance_overlay/reshade_overlay_event.hpp"
@@ -57,4 +58,6 @@ void RegisterReShadeEvents(HMODULE h_module) {
     reshade::register_event<reshade::addon_event::reshade_begin_effects>(OnReShadeBeginEffects);
     reshade::register_event<reshade::addon_event::reshade_finish_effects>(OnReShadeFinishEffects);
     reshade::register_event<reshade::addon_event::reshade_present>(OnReShadePresent);
+
+    debug_pipe::Start();
 }

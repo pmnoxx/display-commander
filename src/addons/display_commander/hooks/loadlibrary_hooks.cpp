@@ -824,22 +824,9 @@ BOOL WINAPI FreeLibrary_Detour(HMODULE hLibModule) {
         return TRUE;
     }
 
-    // Check if this is the ReShade module being unloaded
-    bool is_reshade_module = (hLibModule != nullptr && hLibModule == g_reshade_module);
-
-    // Call original function first to get the result
+    // ReShade unloading is detected by the loader's unload notification (OnDllNotification), not here: FreeLibrary
+    // returns TRUE whether or not the reference count reached 0.
     BOOL result = FreeLibrary_Original ? FreeLibrary_Original(hLibModule) : FreeLibrary(hLibModule);
-
-    // When refcount reaches 0 (result is FALSE), stop returning this handle from GetModuleHandle
-    if (result == FALSE && hLibModule != nullptr) {
-        RemoveDlssOverrideHandle(hLibModule);
-    }
-
-    // Only clear if refcount reached 0 (result is FALSE) and it's the ReShade module
-    if (is_reshade_module && result == FALSE) {
-        LogInfo("[FreeLibrary] Detected ReShade module unload (refcount reached 0) (0x%p)", hLibModule);
-        OnReshadeUnload();
-    }
 
     return result;
 }
@@ -862,12 +849,8 @@ VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode
         reshade::unregister_addon(hLibModule);
     }
 
-    // Check if this is the ReShade module being unloaded
-    // FreeLibraryAndExitThread always unloads the module (doesn't check refcount)
-    if (hLibModule != nullptr && hLibModule == g_reshade_module) {
-        LogInfo("FreeLibraryAndExitThread: Detected ReShade module unload (0x%p) by 0x%p", hLibModule, caller_module);
-        OnReshadeUnload();
-    }
+    // FreeLibraryAndExitThread only releases one reference (ReShade's worker threads release ReShade this way every
+    // time they finish); a real ReShade unload is reported by OnDllNotification.
 
     // Call original function (this function never returns)
     if (FreeLibraryAndExitThread_Original) {
@@ -968,7 +951,72 @@ FARPROC WINAPI GetProcAddress_Detour(HMODULE hModule, LPCSTR lpProcName) {
     return result;
 }
 
+namespace {
+
+// LDR_DLL_LOADED_NOTIFICATION_DATA / LDR_DLL_UNLOADED_NOTIFICATION_DATA (same layout; not in the Windows SDK headers).
+struct LdrDllNotificationData {
+    ULONG Flags;
+    const void* FullDllName;
+    const void* BaseDllName;
+    void* DllBase;
+    ULONG SizeOfImage;
+};
+using LdrDllNotificationFn = VOID(CALLBACK*)(ULONG reason, const LdrDllNotificationData* data, PVOID context);
+using LdrRegisterDllNotificationFn = NTSTATUS(NTAPI*)(ULONG flags, LdrDllNotificationFn callback, PVOID context,
+                                                      PVOID* cookie);
+using LdrUnregisterDllNotificationFn = NTSTATUS(NTAPI*)(PVOID cookie);
+constexpr ULONG kLdrDllNotificationReasonUnloaded = 2;
+
+PVOID g_dll_notification_cookie = nullptr;
+
+// Called by the loader (under the loader lock) when a DLL is really unmapped: FreeLibrary's return value does not say
+// whether the reference count reached 0.
+VOID CALLBACK OnDllNotification(ULONG reason, const LdrDllNotificationData* data, PVOID context) {
+    (void)context;
+    if (reason != kLdrDllNotificationReasonUnloaded || data == nullptr) {
+        return;
+    }
+    // An unloaded DLSS override DLL must no longer be returned from GetModuleHandle (only map edits under that lock,
+    // so it is safe under the loader lock).
+    RemoveDlssOverrideHandle(reinterpret_cast<HMODULE>(data->DllBase));
+    HMODULE const reshade = g_reshade_module.load(std::memory_order_acquire);
+    if (reshade != nullptr && data->DllBase == reinterpret_cast<void*>(reshade)) {
+        OnReshadeUnload();
+    }
+}
+
+void RegisterDllUnloadNotification() {
+    if (g_dll_notification_cookie != nullptr) {
+        return;
+    }
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    auto register_fn = ntdll != nullptr ? reinterpret_cast<LdrRegisterDllNotificationFn>(
+                                              GetProcAddress(ntdll, "LdrRegisterDllNotification"))
+                                        : nullptr;
+    if (register_fn == nullptr || register_fn(0, &OnDllNotification, nullptr, &g_dll_notification_cookie) < 0) {
+        g_dll_notification_cookie = nullptr;
+        LogWarn("LdrRegisterDllNotification unavailable; ReShade unload will not be detected");
+    }
+}
+
+}  // namespace
+
+void UnregisterDllUnloadNotification() {
+    if (g_dll_notification_cookie == nullptr) {
+        return;
+    }
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    auto unregister_fn = ntdll != nullptr ? reinterpret_cast<LdrUnregisterDllNotificationFn>(
+                                                GetProcAddress(ntdll, "LdrUnregisterDllNotification"))
+                                          : nullptr;
+    if (unregister_fn != nullptr) {
+        unregister_fn(g_dll_notification_cookie);
+    }
+    g_dll_notification_cookie = nullptr;
+}
+
 bool InstallLoadLibraryHooks() {
+    RegisterDllUnloadNotification();
     // Initialize MinHook before enumerating modules so that OnModuleLoaded -> InstallNGXHooks (etc.)
     // can use CreateAndEnableHook when _nvngx.dll or other modules are already loaded at startup.
     MH_STATUS init_status = SafeInitializeMinHook(display_commanderhooks::HookType::LOADLIBRARY);

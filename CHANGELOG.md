@@ -29,6 +29,10 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.5.0
+- [new feature] **Pre-FG FPS limit** (issue #10) - When a game uses DLSS frame generation, the FPS limiter shows a second limit (with its own on/off checkbox, off by default) that caps the game's own (real) frame rate before generated frames are added. For example, 30 with 4x frame generation gives 120 FPS on screen. Once turned on it stays visible and also works while frame generation is off, like a normal FPS limit, so menus and loading screens before frame generation starts are capped too. It works together with the normal FPS limit; the lower of the two wins.
+- [bugfix] **FPS limit is correct with multi frame generation set by another mod** (issue #10) - With MFG Unlock (or a similar mod) forcing 3x-6x, the limiter thought the game ran 2x and the on-screen frame rate ended up far above the limit (for example 180 FPS with a 60 FPS limit at 6x in Crimson Desert). The limit is now kept.
+
 ## v1.4.0
 - [bugfix] [critical] **Display Commander now loads on PCs without the Microsoft Visual C++ runtime** (issue #13) - In games that do not install it, such as Like a Dragon: Gaiden, Display Commander failed to load and wrote no log (ReShade.log showed "error code 126"). It no longer needs the runtime installed.
 

@@ -104,6 +104,7 @@ void HandleReflexAutoConfigure() {
 }
 
 bool IsAppInBackground() {
+    if (const int spoof = g_debug_focus_spoof.load(std::memory_order_relaxed); spoof != 0) return spoof == 2;
     HWND current_foreground_hwnd = display_commanderhooks::GetForegroundWindow_Direct();
     DWORD current_pid = GetCurrentProcessId();
     DWORD foreground_pid = 0;

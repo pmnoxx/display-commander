@@ -972,7 +972,12 @@ void ProcessHotkeys() {
     HWND game_hwnd = g_last_swapchain_hwnd.load();
     HWND foreground_hwnd = HotkeyForegroundWindow();
     bool is_game_in_foreground = (game_hwnd != nullptr && foreground_hwnd == game_hwnd);
-    bool is_ui_open = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
+    // Keys are read globally (GetAsyncKeyState): an open DC window counts only while this process has the foreground,
+    // or a background game would act on keys meant for the game in front.
+    DWORD foreground_pid = 0;
+    if (foreground_hwnd != nullptr) GetWindowThreadProcessId(foreground_hwnd, &foreground_pid);
+    bool is_ui_open = settings::g_mainTabSettings.show_display_commander_ui.GetValue()
+                      && foreground_pid == GetCurrentProcessId();
     bool allow_hotkeys = is_game_in_foreground || is_ui_open;
 
     // Update debug info

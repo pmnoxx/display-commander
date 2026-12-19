@@ -384,7 +384,39 @@ void ProcessAttach_DetectEntryPoint(HMODULE h_module, std::wstring& entry_point)
     }
 }
 
-bool ProcessAttach_TryLoadReShadeWhenNotLoaded(HMODULE /*h_module*/) {
+// ReShade skips a LoadLibrary call made while another thread is inside one. Our threads all start (and load a system DLL)
+// when DllMain returns, just as the game loads dxgi/d3d11, so ReShade missed the game's device and swap chain. DLLs that
+// are loaded before ReShade get their hooks at once. Call right before loading ReShade.
+// shortcut: with another mod's wrapper in the game folder nothing is preloaded (the system DLL would take its place), so
+// the race stays there; preload per DLL if that shows up.
+void PreloadSystemGraphicsDlls(HMODULE h_module) {
+    WCHAR exe_path[MAX_PATH] = {0};
+    WCHAR own_path[MAX_PATH] = {0};
+    WCHAR system_dir[MAX_PATH] = {0};
+    if (GetModuleFileNameW(nullptr, exe_path, MAX_PATH) == 0 || GetModuleFileNameW(h_module, own_path, MAX_PATH) == 0
+        || GetSystemDirectoryW(system_dir, MAX_PATH) == 0) {
+        return;
+    }
+    const std::filesystem::path game_directory = std::filesystem::path(exe_path).parent_path();
+    // dxgi first: d3d11 imports it and would otherwise take the one in the game folder.
+    constexpr const wchar_t* kNames[] = {L"dxgi.dll", L"d3d11.dll", L"d3d12.dll", L"d3d9.dll", L"opengl32.dll"};
+    for (const wchar_t* name : kNames) {
+        const std::filesystem::path local = game_directory / name;
+        std::error_code ec;
+        if (!std::filesystem::exists(local, ec) || _wcsicmp(local.c_str(), own_path) == 0) continue;
+        if (_wcsicmp(GetFileProductNameW(local.wstring()).c_str(), L"ReShade") == 0) continue;
+        LogInfo("[reshade] %ls in the game folder is not ReShade: system graphics DLLs are not preloaded", name);
+        return;
+    }
+    for (const wchar_t* name : kNames) {
+        const std::wstring path = std::wstring(system_dir) + L"\\" + name;
+        if (display_commanderhooks::LoadLibraryW_Direct(path.c_str()) == nullptr) {
+            LogWarn("[reshade] Could not preload %ls (error %lu)", path.c_str(), GetLastError());
+        }
+    }
+}
+
+bool ProcessAttach_TryLoadReShadeWhenNotLoaded(HMODULE h_module) {
     OutputDebugStringA("ReShade not loaded");
     settings::g_hook_suppression_settings.LoadAll();
     // ReShade installed as a Vulkan implicit layer: load the layer's own DLL instead of our copy. The Vulkan loader
@@ -403,6 +435,7 @@ bool ProcessAttach_TryLoadReShadeWhenNotLoaded(HMODULE /*h_module*/) {
             SetEnvironmentVariableW(L"RESHADE_DISABLE_LOADING_CHECK", L"1");
             display_commanderhooks::InstallLoadLibraryHooks();
             display_commanderhooks::g_hooked_before_reshade.store(true);
+            PreloadSystemGraphicsDlls(h_module);
             if (HMODULE layer_module = display_commanderhooks::LoadLibraryW_Direct(layer.library_path.c_str());
                 layer_module != nullptr) {
                 HMODULE expected = nullptr;
@@ -449,6 +482,7 @@ bool ProcessAttach_TryLoadReShadeWhenNotLoaded(HMODULE /*h_module*/) {
     SetEnvironmentVariableW(L"RESHADE_DISABLE_LOADING_CHECK", L"1");
     display_commanderhooks::InstallLoadLibraryHooks();
     display_commanderhooks::g_hooked_before_reshade.store(true);
+    PreloadSystemGraphicsDlls(h_module);
     HMODULE reshade_module = display_commanderhooks::LoadLibraryW_Direct(reshade_path.c_str());
     if (reshade_module != nullptr) {
         HMODULE expected = nullptr;

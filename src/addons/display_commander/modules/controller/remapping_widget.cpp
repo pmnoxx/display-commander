@@ -286,17 +286,11 @@ void RemappingWidget::DrawRemapEntry(display_commander::ui::IImGuiWrapper& imgui
     imgui.TableNextColumn();
     bool enabled = remap.enabled;
     if (imgui.Checkbox(("##Enabled" + std::to_string(index)).c_str(), &enabled)) {
-        // Update enabled state - need to preserve remap type
-        auto& remapper = input_remapping::InputRemapper::get_instance();
-        if (remap.remap_type == input_remapping::RemapType::Keyboard) {
-            remapper.update_remap_keyboard(remap.gamepad_button, remap.keyboard_vk, remap.keyboard_name,
-                                           remap.input_method, remap.hold_mode, remap.chord_mode);
-        } else if (remap.remap_type == input_remapping::RemapType::Gamepad) {
-            remapper.update_remap_gamepad(remap.gamepad_button, remap.gamepad_target_button, remap.hold_mode,
-                                          remap.chord_mode);
-        } else if (remap.remap_type == input_remapping::RemapType::Action) {
-            remapper.update_remap_action(remap.gamepad_button, remap.action_name, remap.hold_mode, remap.chord_mode);
-        }
+        // No longer a default chord, or the next start would switch it on again.
+        auto changed = remap;
+        changed.enabled = enabled;
+        changed.is_default_chord = false;
+        input_remapping::InputRemapper::get_instance().add_button_remap(changed);
         LogInfo("RemappingWidget::DrawRemapEntry() - Toggled remap %d enabled state", index);
     }
 

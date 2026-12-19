@@ -227,6 +227,13 @@ static bool IsModifierVKey(int vk) {
     return vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN;
 }
 
+// The window hotkeys take as the foreground one: the real one, or what the debug pipe fakes ("host focus").
+static HWND HotkeyForegroundWindow() {
+    const int spoof = g_debug_focus_spoof.load(std::memory_order_relaxed);
+    if (spoof == 0) return display_commanderhooks::GetForegroundWindow_Direct();
+    return spoof == 1 ? g_last_swapchain_hwnd.load() : nullptr;
+}
+
 // Returns true if the current keyboard state (key just pressed + modifiers) matches the given parsed hotkey.
 static bool HotkeyMatchesCurrentState(const ParsedHotkey& p) {
     if (!p.IsValid()) return false;
@@ -372,7 +379,7 @@ void InitializeHotkeyDefinitions() {
          []() {
              HWND game_hwnd = g_last_swapchain_hwnd.load();
              if (!game_hwnd) return;
-             if (display_commanderhooks::GetForegroundWindow_Direct() != game_hwnd) return;
+             if (HotkeyForegroundWindow() != game_hwnd) return;
              if (display_commanderhooks::WindowHasBorder(game_hwnd)) return;
              LogInfo("Hotkey Win+Down: minimizing game window HWND 0x%p", game_hwnd);
              ShowWindow_Direct(game_hwnd, SW_MINIMIZE);
@@ -383,7 +390,7 @@ void InitializeHotkeyDefinitions() {
              HWND game_hwnd = g_last_swapchain_hwnd.load();
              if (!game_hwnd) return;
              if (display_commanderhooks::WindowHasBorder(game_hwnd)) return;
-             HWND fg = display_commanderhooks::GetForegroundWindow_Direct();
+             HWND fg = HotkeyForegroundWindow();
              bool is_fg = (fg == game_hwnd);
              int grace_sec = settings::g_advancedTabSettings.win_up_grace_seconds.GetValue();
              LONGLONG now_ns = utils::get_now_ns();
@@ -398,7 +405,7 @@ void InitializeHotkeyDefinitions() {
         {"win_left", "Win+Left (Previous display)", "win left",
          "Set target display to previous monitor. Only when game is in foreground.",
          []() {
-             if (display_commanderhooks::GetForegroundWindow_Direct() != g_last_swapchain_hwnd.load()) return;
+             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
              if (!display_cache::g_displayCache.IsInitialized()) return;
              HWND game_hwnd = g_last_swapchain_hwnd.load();
              std::string current_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
@@ -426,7 +433,7 @@ void InitializeHotkeyDefinitions() {
         {"win_right", "Win+Right (Next display)", "win right",
          "Set target display to next monitor. Only when game is in foreground.",
          []() {
-             if (display_commanderhooks::GetForegroundWindow_Direct() != g_last_swapchain_hwnd.load()) return;
+             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
              if (!display_cache::g_displayCache.IsInitialized()) return;
              HWND game_hwnd = g_last_swapchain_hwnd.load();
              std::string current_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
@@ -454,7 +461,7 @@ void InitializeHotkeyDefinitions() {
         {"move_to_primary", "Move to primary monitor", "numpad+",
          "Set target display to primary monitor. Only when game is in foreground.",
          []() {
-             if (display_commanderhooks::GetForegroundWindow_Direct() != g_last_swapchain_hwnd.load()) return;
+             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
              if (!display_cache::g_displayCache.IsInitialized()) return;
              auto display_info = display_cache::g_displayCache.GetDisplayInfoForUI();
              std::string primary_id;
@@ -479,7 +486,7 @@ void InitializeHotkeyDefinitions() {
          }},
         {"move_to_secondary", "Move to secondary monitor", "numpad-",
          "Set target display to the first non-primary monitor. Only when game is in foreground.", []() {
-             if (display_commanderhooks::GetForegroundWindow_Direct() != g_last_swapchain_hwnd.load()) return;
+             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
              if (!display_cache::g_displayCache.IsInitialized()) return;
              auto display_info = display_cache::g_displayCache.GetDisplayInfoForUI();
              std::string secondary_id;
@@ -963,7 +970,7 @@ void ProcessHotkeys() {
 
     // Handle keyboard shortcuts when game is in foreground or overlay UI is open
     HWND game_hwnd = g_last_swapchain_hwnd.load();
-    HWND foreground_hwnd = display_commanderhooks::GetForegroundWindow_Direct();
+    HWND foreground_hwnd = HotkeyForegroundWindow();
     bool is_game_in_foreground = (game_hwnd != nullptr && foreground_hwnd == game_hwnd);
     bool is_ui_open = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
     bool allow_hotkeys = is_game_in_foreground || is_ui_open;

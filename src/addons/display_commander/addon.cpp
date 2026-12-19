@@ -47,6 +47,15 @@ bool FinishAddonRegistration(HMODULE addon_module, HMODULE reshade_module, bool 
             g_reshade_module.store(reshade_module, std::memory_order_release);
         }
     }
+    // ReShade hooked user32 before us, so our "original" functions run through its code. Fallout unloads ReShade while it
+    // closes, and the monitoring thread then crashed in GetAsyncKeyState. We stay loaded, so ReShade must too.
+    if (HMODULE reshade = g_reshade_module.load(std::memory_order_acquire); reshade != nullptr && g_module_pinned.load()) {
+        HMODULE pinned = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                reinterpret_cast<LPCWSTR>(reshade), &pinned)) {
+            LogWarn("Failed to pin ReShade: 0x%p, Error: %lu", reshade, GetLastError());
+        }
+    }
     LogInfo("[AddonInit] Stored ReShade module handle: 0x%p", g_reshade_module.load(std::memory_order_acquire));
 
     bool ok = false;

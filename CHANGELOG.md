@@ -34,6 +34,7 @@ Planned:
 - [bugfix] **DLSS quality override** - It no longer switches DLSS on in games where you turned DLSS off (Pragmata).
 - [bugfix] [settings] **Shared settings files** - Saving hotkeys, controller shortcuts or global overrides could lose the file, or undo changes made in another running game or by hand. Drop-down settings in default_settings.toml were ignored; they are now used.
 - [ui] **Reflex choices that do nothing are hidden or explained** - DirectX 9 and OpenGL games no longer offer Inject Reflex, and the Reflex limiter mode tells you when the game does not use Reflex.
+- [removal] **opengl32.dll is no longer listed as a file name for Display Commander** - It stopped working in an earlier version. For OpenGL games, use winmm.dll or install it as a ReShade add-on.
 
 ## v1.13.0
 - [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.

@@ -1,5 +1,6 @@
 #include "api_hooks.hpp"
 #include <MinHook.h>
+#include <intrin.h>
 #include <cwchar>
 #include "../../process_exit_hooks.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
@@ -36,6 +37,7 @@ SetWindowLongPtrA_pfn SetWindowLongPtrA_Original = nullptr;
 SetWindowPos_pfn SetWindowPos_Original = nullptr;
 AdjustWindowRect_pfn AdjustWindowRect_Original = nullptr;
 AdjustWindowRectEx_pfn AdjustWindowRectEx_Original = nullptr;
+GetClientRect_pfn GetClientRect_Original = nullptr;
 CreateWindowExW_pfn CreateWindowExW_Original = nullptr;
 SetCursor_pfn SetCursor_Original = nullptr;
 ShowCursor_pfn ShowCursor_Original = nullptr;
@@ -319,6 +321,34 @@ BOOL WINAPI AdjustWindowRectEx_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu, 
     ModifyAdjustWindowRectStyle(dwStyle, dwExStyle);
     return AdjustWindowRectEx_Original ? AdjustWindowRectEx_Original(lpRect, dwStyle, bMenu, dwExStyle)
                                        : AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle);
+}
+
+// ReShade draws its overlay and effects on D3D9 only when the presented rectangle equals the window's client area
+// (Direct3DSwapChain9::is_presenting_entire_surface). A game that renders its whole picture at another size into the
+// window Display Commander enlarged (UE3: at most the desktop work area) lost the overlay. The add-on present event runs
+// right before that check, on the same thread: report the presented rectangle to that one call.
+static thread_local HWND t_reshade_client_hwnd = nullptr;
+static thread_local RECT t_reshade_client_rect{};
+
+void ReportClientRectToReShadeOnce(HWND hwnd, const RECT& rect) {
+    t_reshade_client_hwnd = hwnd;
+    t_reshade_client_rect = rect;
+}
+
+BOOL WINAPI GetClientRect_Detour(HWND hWnd, LPRECT lpRect) {
+    if (t_reshade_client_hwnd != nullptr && hWnd == t_reshade_client_hwnd && lpRect != nullptr) {
+        HMODULE caller = nullptr;
+        if (GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                static_cast<LPCWSTR>(_ReturnAddress()), &caller)
+                != FALSE
+            && caller == g_reshade_module.load()) {
+            t_reshade_client_hwnd = nullptr;
+            *lpRect = t_reshade_client_rect;
+            return TRUE;
+        }
+    }
+    return GetClientRect_Original ? GetClientRect_Original(hWnd, lpRect) : GetClientRect(hWnd, lpRect);
 }
 
 // Hooked SetWindowLongPtrW function
@@ -620,6 +650,11 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable AdjustWindowRectEx hook");
     }
 
+    if (!CreateAndEnableHook(GetClientRect, GetClientRect_Detour, reinterpret_cast<LPVOID*>(&GetClientRect_Original),
+                             "GetClientRect")) {
+        LogError("Failed to create and enable GetClientRect hook");
+    }
+
     // Hook SetWindowPos
     if (!CreateAndEnableHook(SetWindowPos, SetWindowPos_Detour, reinterpret_cast<LPVOID*>(&SetWindowPos_Original),
                              "SetWindowPos")) {
@@ -754,6 +789,7 @@ void UninstallApiHooks() {
     MH_RemoveHook(SetWindowLongW);
     MH_RemoveHook(SetWindowLongPtrA);
     MH_RemoveHook(SetWindowPos);
+    MH_RemoveHook(GetClientRect);
     MH_RemoveHook(CreateWindowExW);
     MH_RemoveHook(SetCursor);
     MH_RemoveHook(ShowCursor);
@@ -775,6 +811,7 @@ void UninstallApiHooks() {
     SetWindowPos_Original = nullptr;
     AdjustWindowRect_Original = nullptr;
     AdjustWindowRectEx_Original = nullptr;
+    GetClientRect_Original = nullptr;
     CreateWindowExW_Original = nullptr;
     SetCursor_Original = nullptr;
     ShowCursor_Original = nullptr;

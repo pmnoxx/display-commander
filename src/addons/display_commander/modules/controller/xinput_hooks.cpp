@@ -319,9 +319,10 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
     if (pState == nullptr) {
         return result;
     }
-    // Injected buttons (debug pipe `host pad`) on pad 0 with no real pad: report a connected idle pad.
+    // Injected input (debug pipe `host pad`) on pad 0 with no real pad: report a connected idle pad.
     if (result != ERROR_SUCCESS && dwUserIndex == 0 && shared_state
-        && shared_state->override_state.buttons_pressed_mask.load() != 0) {
+        && (shared_state->override_state.buttons_pressed_mask.load() != 0
+            || !std::isinf(shared_state->override_state.left_stick_x.load()))) {
         *pState = {};
         result = ERROR_SUCCESS;
     }

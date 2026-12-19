@@ -4,6 +4,7 @@
 #include <mmdeviceapi.h>
 #include <mmreg.h>
 #include <propvarutil.h>
+#include <set>
 #include <sstream>
 #include <thread>
 #include "addon.hpp"
@@ -11,6 +12,7 @@
 #include "settings/main_tab_settings.hpp"
 #include "utils.hpp"
 #include "utils/logging.hpp"
+#include "utils/srwlock_wrapper.hpp"
 #include "utils/timing.hpp"
 #include "audio_device_policy.hpp"
 
@@ -253,7 +255,22 @@ bool SetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow, const std::wst
 
 namespace {
 
-bool AccessMuteForCurrentProcess(bool mute, bool* muted_out) {
+// Instance ids of the sessions Display Commander muted. One the user unmutes in the Windows volume mixer stays in here,
+// so MuteNewSessions leaves it unmuted.
+SRWLOCK g_muted_sessions_lock = SRWLOCK_INIT;
+std::set<std::wstring> g_muted_sessions;
+bool g_sessions_muted = false;
+
+std::wstring GetSessionInstanceId(IAudioSessionControl2* session) {
+    LPWSTR id = nullptr;
+    if (FAILED(session->GetSessionInstanceIdentifier(&id)) || id == nullptr) return {};
+    std::wstring result(id);
+    CoTaskMemFree(id);
+    return result;
+}
+
+// only_new: skip the sessions in g_muted_sessions. Callers that set the mute hold g_muted_sessions_lock.
+bool AccessMuteForCurrentProcess(bool mute, bool* muted_out, bool only_new = false) {
     const DWORD target_pid = GetCurrentProcessId();
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool did_init = SUCCEEDED(hr);
@@ -305,10 +322,16 @@ bool AccessMuteForCurrentProcess(bool mute, bool* muted_out) {
                             } else {
                                 failed = true;
                             }
-                        } else if (SUCCEEDED(simple_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
-                            success = true;
                         } else {
-                            failed = true;
+                            const std::wstring id = GetSessionInstanceId(session_control2.Get());
+                            if (only_new && g_muted_sessions.contains(id)) {
+                                // Muted before.
+                            } else if (SUCCEEDED(simple_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
+                                success = true;
+                                if (mute) g_muted_sessions.insert(id);
+                            } else {
+                                failed = true;
+                            }
                         }
                     } else {
                         failed = true;
@@ -341,7 +364,13 @@ bool GetMuteForCurrentProcess(bool* muted_out) {
 }
 
 bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
-    const bool success = AccessMuteForCurrentProcess(mute, nullptr);
+    bool success = false;
+    {
+        utils::SRWLockExclusive lock(g_muted_sessions_lock);
+        g_muted_sessions.clear();
+        success = AccessMuteForCurrentProcess(mute, nullptr);
+        g_sessions_muted = mute && success;
+    }
     std::ostringstream oss;
     oss << "BackgroundMute apply mute=" << (mute ? "1" : "0") << " success=" << (success ? "1" : "0");
     LogInfo(oss.str().c_str());
@@ -724,6 +753,14 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id) {
     return ok;
 }
 
+// Mutes sessions the game opened after the mute was applied (Crimson Desert opens its second one later).
+static void MuteNewSessions() {
+    utils::SRWLockExclusive lock(g_muted_sessions_lock);
+    if (g_sessions_muted && AccessMuteForCurrentProcess(true, nullptr, true)) {
+        LogInfo("BackgroundMute: muted a new audio session");
+    }
+}
+
 void RunBackgroundAudioMonitor() {
     // Wait for continuous monitoring to be ready before starting audio management
     while (!g_shutdown.load() && !g_monitoring_thread_running.load()) {
@@ -783,6 +820,8 @@ void RunBackgroundAudioMonitor() {
                 g_muted_applied.store(want_mute);
                 mute_state_initialized = true;
             }
+        } else if (want_mute) {
+            MuteNewSessions();
         }
 
         // Background FPS limit handling moved to fps_limiter module

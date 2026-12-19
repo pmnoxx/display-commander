@@ -1,5 +1,6 @@
 #include "api_hooks.hpp"
 #include <MinHook.h>
+#include <intrin.h>
 #include <cwchar>
 #include "../../process_exit_hooks.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
@@ -36,6 +37,7 @@ SetWindowLongPtrA_pfn SetWindowLongPtrA_Original = nullptr;
 SetWindowPos_pfn SetWindowPos_Original = nullptr;
 AdjustWindowRect_pfn AdjustWindowRect_Original = nullptr;
 AdjustWindowRectEx_pfn AdjustWindowRectEx_Original = nullptr;
+GetClientRect_pfn GetClientRect_Original = nullptr;
 CreateWindowExW_pfn CreateWindowExW_Original = nullptr;
 SetCursor_pfn SetCursor_Original = nullptr;
 ShowCursor_pfn ShowCursor_Original = nullptr;
@@ -285,6 +287,13 @@ EXECUTION_STATE WINAPI SetThreadExecutionState_Detour(EXECUTION_STATE esFlags) {
                                             : SetThreadExecutionState(esFlags);
 }
 
+// Window modes in which ApplyWindowChange sets the window size (same condition as in check_is_background).
+static bool DisplayCommanderSizesWindow() {
+    const int mode = settings::g_mainTabSettings.window_mode.GetValue();
+    return (mode == static_cast<int>(WindowMode::kFullscreen) || mode == static_cast<int>(WindowMode::kAspectRatio))
+           && !settings::g_advancedTabSettings.suppress_window_changes.GetValue();
+}
+
 // AdjustWindowRect(Ex) from the game window's thread: report borders for the style the SetWindowLong* hooks enforce,
 // not the game's own. Otherwise a game that sizes its viewport as window size minus AdjustWindowRect borders loses the
 // stripped caption from its viewport (Styx / UE3 started windowed: 3768x2120 in a 3840x2160 borderless window).
@@ -312,6 +321,34 @@ BOOL WINAPI AdjustWindowRectEx_Detour(LPRECT lpRect, DWORD dwStyle, BOOL bMenu, 
     ModifyAdjustWindowRectStyle(dwStyle, dwExStyle);
     return AdjustWindowRectEx_Original ? AdjustWindowRectEx_Original(lpRect, dwStyle, bMenu, dwExStyle)
                                        : AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle);
+}
+
+// ReShade draws its overlay and effects on D3D9 only when the presented rectangle equals the window's client area
+// (Direct3DSwapChain9::is_presenting_entire_surface). A game that renders its whole picture at another size into the
+// window Display Commander enlarged (UE3: at most the desktop work area) lost the overlay. The add-on present event runs
+// right before that check, on the same thread: report the presented rectangle to that one call.
+static thread_local HWND t_reshade_client_hwnd = nullptr;
+static thread_local RECT t_reshade_client_rect{};
+
+void ReportClientRectToReShadeOnce(HWND hwnd, const RECT& rect) {
+    t_reshade_client_hwnd = hwnd;
+    t_reshade_client_rect = rect;
+}
+
+BOOL WINAPI GetClientRect_Detour(HWND hWnd, LPRECT lpRect) {
+    if (t_reshade_client_hwnd != nullptr && hWnd == t_reshade_client_hwnd && lpRect != nullptr) {
+        HMODULE caller = nullptr;
+        if (GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                static_cast<LPCWSTR>(_ReturnAddress()), &caller)
+                != FALSE
+            && caller == g_reshade_module.load()) {
+            t_reshade_client_hwnd = nullptr;
+            *lpRect = t_reshade_client_rect;
+            return TRUE;
+        }
+    }
+    return GetClientRect_Original ? GetClientRect_Original(hWnd, lpRect) : GetClientRect(hWnd, lpRect);
 }
 
 // Hooked SetWindowLongPtrW function
@@ -375,7 +412,18 @@ BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, i
         hWndInsertAfter = HWND_NOTOPMOST;
     }
 
-    // Call original function with unmodified parameters
+    // The window is where ApplyWindowChange put it: a move or resize by the game would only be undone again (flicker).
+    // ApplyWindowChange's own calls get through, it only calls when the window is not at the target.
+    if (hWnd == g_last_swapchain_hwnd.load() && DisplayCommanderSizesWindow()) {
+        const auto state = g_window_state.load();
+        RECT rect{};
+        if (state != nullptr && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
+            && rect.top == state->target_y && rect.right - rect.left == state->target_w
+            && rect.bottom - rect.top == state->target_h) {
+            uFlags |= SWP_NOMOVE | SWP_NOSIZE;
+        }
+    }
+
     return SetWindowPos_Original ? SetWindowPos_Original(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags)
                                  : SetWindowPos(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags);
 }
@@ -581,6 +629,7 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable SetWindowLongA hook");
     }
 
+#ifdef _WIN64  // 32-bit: SetWindowLongPtrW/A are macros for SetWindowLongW/A, already hooked above
     // Hook SetWindowLongW
     if (!CreateAndEnableHook(SetWindowLongW, SetWindowLongW_Detour, reinterpret_cast<LPVOID*>(&SetWindowLongW_Original),
                              "SetWindowLongW")) {
@@ -592,6 +641,7 @@ bool InstallWindowsApiHooks() {
                              reinterpret_cast<LPVOID*>(&SetWindowLongPtrA_Original), "SetWindowLongPtrA")) {
         LogError("Failed to create and enable SetWindowLongPtrA hook");
     }
+#endif
 
     if (!CreateAndEnableHook(AdjustWindowRect, AdjustWindowRect_Detour,
                              reinterpret_cast<LPVOID*>(&AdjustWindowRect_Original), "AdjustWindowRect")) {
@@ -600,6 +650,11 @@ bool InstallWindowsApiHooks() {
     if (!CreateAndEnableHook(AdjustWindowRectEx, AdjustWindowRectEx_Detour,
                              reinterpret_cast<LPVOID*>(&AdjustWindowRectEx_Original), "AdjustWindowRectEx")) {
         LogError("Failed to create and enable AdjustWindowRectEx hook");
+    }
+
+    if (!CreateAndEnableHook(GetClientRect, GetClientRect_Detour, reinterpret_cast<LPVOID*>(&GetClientRect_Original),
+                             "GetClientRect")) {
+        LogError("Failed to create and enable GetClientRect hook");
     }
 
     // Hook SetWindowPos
@@ -736,6 +791,7 @@ void UninstallApiHooks() {
     MH_RemoveHook(SetWindowLongW);
     MH_RemoveHook(SetWindowLongPtrA);
     MH_RemoveHook(SetWindowPos);
+    MH_RemoveHook(GetClientRect);
     MH_RemoveHook(CreateWindowExW);
     MH_RemoveHook(SetCursor);
     MH_RemoveHook(ShowCursor);
@@ -757,6 +813,7 @@ void UninstallApiHooks() {
     SetWindowPos_Original = nullptr;
     AdjustWindowRect_Original = nullptr;
     AdjustWindowRectEx_Original = nullptr;
+    GetClientRect_Original = nullptr;
     CreateWindowExW_Original = nullptr;
     SetCursor_Original = nullptr;
     ShowCursor_Original = nullptr;

@@ -1,6 +1,7 @@
 #include "config/display_commander_config.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "globals.hpp"
+#include "hooks/windows_hooks/api_hooks.hpp"
 #include "hooks/dxgi/dxgi_gpu_completion.hpp"
 #include "hooks/dxgi/dxgi_present_hooks.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
@@ -1542,11 +1543,25 @@ void AutoSetColorSpace(reshade::api::swapchain* swapchain, IDXGISwapChain* dxgi_
 }
 // Update composition state after presents (required for valid stats)
 void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::api::swapchain* swapchain,
-                           const reshade::api::rect* /*source_rect*/, const reshade::api::rect* /*dest_rect*/,
+                           const reshade::api::rect* source_rect, const reshade::api::rect* /*dest_rect*/,
                            uint32_t /*dirty_rect_count*/, const reshade::api::rect* /*dirty_rects*/) {
     auto api = swapchain->get_device()->get_api();
     command_queue->flush_immediate_command_list();
     CALL_GUARD_NO_TS();
+    if (api == reshade::api::device_api::d3d9 && source_rect != nullptr && source_rect->left == 0
+        && source_rect->top == 0) {
+        const HWND window = static_cast<HWND>(swapchain->get_hwnd());
+        RECT client{};
+        if (GetClientRect(window, &client) != FALSE
+            && (client.right != source_rect->right || client.bottom != source_rect->bottom)) {
+            const auto desc = swapchain->get_device()->get_resource_desc(swapchain->get_current_back_buffer());
+            if (static_cast<int32_t>(desc.texture.width) == source_rect->right
+                && static_cast<int32_t>(desc.texture.height) == source_rect->bottom) {
+                display_commanderhooks::ReportClientRectToReShadeOnce(
+                    window, {0, 0, source_rect->right, source_rect->bottom});
+            }
+        }
+    }
     if (perf_measurement::IsSuppressionEnabled()
         && perf_measurement::IsMetricSuppressed(perf_measurement::Metric::OnPresentUpdateBefore)) {
         return;
@@ -1676,7 +1691,11 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
     }
 
     const FpsLimiterCallSite frame_loc = GetChosenFrameTimeLocation();
+    // Sites with their own RecordFrameTime call record there; recording here too would count each frame twice.
     if (frame_loc != FpsLimiterCallSite::dxgi_swapchain1 && frame_loc != FpsLimiterCallSite::dxgi_swapchain
+        && frame_loc != FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy
+        && frame_loc != FpsLimiterCallSite::dxgi_swapchain_streamline_proxy
+        && frame_loc != FpsLimiterCallSite::opengl_swapbuffers && frame_loc != FpsLimiterCallSite::vk_queue_present_khr
         && frame_loc != FpsLimiterCallSite::dx9_present && frame_loc != FpsLimiterCallSite::dx9_presentex) {
         RecordFrameTime(FrameTimeMode::kPresent);
     }

@@ -896,7 +896,16 @@ bool ConsumeReShadeBlockedThisFrame() {
     return s_reshade_overlay_open.load(std::memory_order_relaxed) || drawn;
 }
 
+// Real foreground window, not g_app_in_background: that one lags a monitoring tick and the debug pipe can fake it, and
+// the cursor belongs to whatever program the user is really in.
+static bool GameOwnsRealForeground() {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow_Direct(), &pid);
+    return pid == GetCurrentProcessId();
+}
+
 void ApplyCursorLock(bool app_in_background) {
+    app_in_background = app_in_background || !GameOwnsRealForeground();
     if (settings::g_mainTabSettings.clip_cursor_enabled.GetValue()) {
         if (app_in_background) {
             ReleaseOwnedClipCursor();
@@ -996,6 +1005,12 @@ BOOL WINAPI ClipCursor_Detour(const RECT* lpRect) {
         ReleaseOwnedClipCursor();
         return TRUE;
     }
+    // With Continue Rendering the game believes it still has focus and keeps clipping (Styx). The rectangle is remembered
+    // above and applied on focus regain (ApplyCursorLock).
+    if (lpRect != nullptr && !GameOwnsRealForeground()) {
+        ReleaseOwnedClipCursor();
+        return TRUE;
+    }
     g_hook_stats[HOOK_ClipCursor].increment_unsuppressed();
     // Call original function
     AcquireSRWLockExclusive(&s_clip_lock);
@@ -1060,8 +1075,8 @@ BOOL WINAPI SetCursorPos_Detour(int X, int Y) {
         return TRUE;  // Block the cursor position change
     }
 
-    // If mouse input blocking is enabled, block cursor position changes
-    if (ShouldBlockMouseInput()) {
+    // Blocked input, or a background game that believes it has focus (Continue Rendering): leave the cursor alone
+    if (ShouldBlockMouseInput() || !GameOwnsRealForeground()) {
         return TRUE;  // Block the cursor position change
     } else {
         g_hook_stats[HOOK_SetCursorPos].increment_unsuppressed();

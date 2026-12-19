@@ -708,6 +708,8 @@ void OnProcessDetach(HMODULE h_module) {
     LogBootDllMainStage("DLL_PROCESS_DETACH: entered");
     if (g_reshade_module == nullptr) {
         LogBootDllMainStage("DLL_PROCESS_DETACH: early return (ReShade module was never set)");
+        // ReShade unloaded before the game exited: a still joinable std::thread global would call abort() at exit.
+        StopContinuousMonitoring();
         return;
     }
     LogInfo("DLL_PROCESS_DETACH: DLL process detach");

@@ -10,8 +10,6 @@ Component                          | Location / source              | License
 -----------------------------------|--------------------------------|------------------
 ReShade (fork, addon host + deps)  | external/reshade             | BSD-3-Clause
 MinHook                            | external/minhook             | BSD-2-Clause (see file for HDE credits)
-LIEF (official builds' signature verifier) | https://github.com/lief-project/LIEF/tree/1.0.0 | Apache-2.0
-Mbed TLS and TF-PSA-Crypto (via LIEF) | https://github.com/Mbed-TLS/mbedtls | Apache-2.0
 
 
 -------------------------------------------------------------------------------

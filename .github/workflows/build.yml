@@ -13,9 +13,6 @@ on:
 permissions:
   contents: read
 
-env:
-  DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX: ${{ vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX }}
-
 jobs:
   build:
     name: Build (${{ matrix.arch }})
@@ -49,18 +46,8 @@ jobs:
 
       - name: Configure
         shell: bash
-        env:
-          RELEASE_REF: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         run: |
-          signing_options=()
-          if [ "$RELEASE_REF" = true ]; then
-            if [ -n "$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX" ]; then
-              signing_options+=("-DDISPLAY_COMMANDER_SIGNING_CERT_DER_HEX=$DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX")
-            else
-              echo "::warning::Publishing is disabled until DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX is configured. Building a development artifact."
-            fi
-          fi
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DGIT_COMMIT_COUNT=${{ github.run_number }} "${signing_options[@]}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DGIT_COMMIT_COUNT=${{ github.run_number }}
 
       - name: Build
         shell: bash
@@ -122,9 +109,8 @@ jobs:
   release:
     name: Release
     needs: [ build, version_check ]
-    if: vars.DISPLAY_COMMANDER_SIGNING_CERT_DER_HEX != '' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.version_check.outputs.release == 'true'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.version_check.outputs.release == 'true'
     runs-on: windows-latest
-    environment: display-commander-signing
     permissions:
       contents: write
     steps:
@@ -167,13 +153,6 @@ jobs:
         with:
           name: zzz-display-commander-addon32
           path: artifacts
-
-      - name: Sign release addons
-        shell: pwsh
-        run: .\scripts\sign-release-addons.ps1 -ReleaseDirectory artifacts
-        env:
-          DISPLAY_COMMANDER_SIGNING_PFX_BASE64: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_BASE64 }}
-          DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD: ${{ secrets.DISPLAY_COMMANDER_SIGNING_PFX_PASSWORD }}
 
       - name: Create Tag Release
         if: startsWith(github.ref, 'refs/tags/')

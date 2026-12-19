@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.16.4
+- [removal] **Downloads are no longer signed** - Display Commander downloads no longer carry a signature, and Display Commander no longer checks its own signature when it starts. It loads the same way whether or not the file was changed.
+
 ## v1.16.3
 - [bugfix] [compatibility] **No picture with another mod's dxgi.dll in the game folder** - With Display Commander installed as d3d11.dll (or another DLL name) next to a different mod's dxgi.dll, the game often started without ReShade and Display Commander seeing it, or bypassed the other mod. Both mods now load together reliably.
 

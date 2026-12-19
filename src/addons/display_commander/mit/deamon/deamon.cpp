@@ -1,6 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "deamon.hpp"
 #include "daemon_shared.hpp"
+#include "laa_patch.hpp"
 #include "../../utils/general_utils.hpp"
 #include "../../utils/logging.hpp"
 #include "../../utils/srwlock_wrapper.hpp"
@@ -506,6 +507,32 @@ void RestoreAfterGameExit(const void* view) {
     DaemonLog("done");
 }
 
+// Exit codes >= 0xC0000000 (NTSTATUS errors, unhandled C++ / .NET exceptions): a 32-bit game without the large address
+// aware flag gets 2 GB and may have run out of it (ReShade texture uploads at 4K): offer to set the flag.
+void OfferLargeAddressAwarePatch(const std::wstring& image, DWORD exit_code) {
+    if (exit_code < 0xC0000000 || image.empty() || !IsLargeAddressAwareCandidate(image)) return;
+    const wchar_t* slash = wcsrchr(image.c_str(), L'\\');
+    const std::wstring exe = slash != nullptr ? slash + 1 : image;
+    wchar_t code[16];
+    swprintf_s(code, L"0x%08lX", exit_code);
+    const std::wstring title = L"Display Commander - " + exe + L" crashed";
+    const std::wstring question =
+        exe + L" crashed (exit code " + code + L").\n\nThis 32-bit game can use only 2 GB of memory and may have run "
+        L"out of it. Mark " + exe + L" as large address aware so it can use 4 GB?\n\nThe original is saved next to it "
+        L"as " + exe + L".dc_backup. A game update or a Steam file check undoes the change. Games with anti-cheat or a "
+        L"signature check may refuse to start: restore the backup then.";
+    if (MessageBoxW(nullptr, question.c_str(), title.c_str(),
+                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND) != IDYES) {
+        DaemonLog("large address aware patch declined");
+        return;
+    }
+    const std::wstring error = PatchLargeAddressAware(image);
+    DaemonLog(error.empty() ? "large address aware patch applied"
+                            : ("large address aware patch failed: " + display_commander::utils::WideToUtf8(error)).c_str());
+    MessageBoxW(nullptr, error.empty() ? (exe + L" can now use 4 GB of memory.").c_str() : error.c_str(), title.c_str(),
+                MB_OK | (error.empty() ? MB_ICONINFORMATION : MB_ICONERROR) | MB_TOPMOST | MB_SETFOREGROUND);
+}
+
 }  // namespace
 
 static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
@@ -560,7 +587,13 @@ static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
         return;
     }
 
-    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, target_pid);
+    HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, target_pid);
+    std::wstring image;
+    if (process != nullptr) {
+        wchar_t buf[MAX_PATH];
+        DWORD len = MAX_PATH;
+        if (QueryFullProcessImageNameW(process, 0, buf, &len)) image = buf;
+    }
     if (process == nullptr) {
         snprintf(line, sizeof(line), "pid %lu terminated", target_pid);
         if (!log_path.empty()) {
@@ -572,11 +605,14 @@ static void RunDaemonWatch(HINSTANCE hinst, LPSTR lpszCmdLine) {
     for (;;) {
         const DWORD wait = WaitForSingleObject(process, 1000);
         if (wait == WAIT_OBJECT_0) {
-            snprintf(line, sizeof(line), "pid %lu terminated", target_pid);
+            DWORD exit_code = 0;
+            GetExitCodeProcess(process, &exit_code);
+            snprintf(line, sizeof(line), "pid %lu terminated exit_code=0x%08lX", target_pid, exit_code);
             if (!log_path.empty()) {
                 AppendLogLine(log_path, line);
             }
             RestoreAfterGameExit(view);
+            OfferLargeAddressAwarePatch(image, exit_code);
             break;
         }
         if (wait != WAIT_TIMEOUT) {

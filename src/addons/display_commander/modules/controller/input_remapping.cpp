@@ -69,43 +69,60 @@ bool InputRemapper::initialize() {
 void InputRemapper::cleanup() {
     if (!_initialized.load()) return;
 
-    // Save settings
     save_settings();
 
-    // Clear all remappings
-    clear_all_remaps();
+    // Not clear_all_remaps(): it would save the empty list over the user's.
+    {
+        utils::SRWLockExclusive lock(_srwlock);
+        _remappings.clear();
+        _button_to_remap_index.clear();
+    }
 
     _initialized.store(false);
     LogInfo("InputRemapper::cleanup() - Input remapping cleanup complete");
 }
 
 void InputRemapper::process_gamepad_input(DWORD user_index, XINPUT_STATE* state) {
-    if (!_remapping_enabled.load() || state == nullptr || user_index >= XUSER_MAX_COUNT) {
-        return;
-    }
+    if (state == nullptr || user_index >= XUSER_MAX_COUNT) return;
 
-    // Update button states
-    update_button_states(user_index, state->Gamepad.wButtons);
-
-    // Process button changes
-    WORD previous = _previous_button_states[user_index].load();
-    WORD current = _current_button_states[user_index].load();
-    WORD changed = previous ^ current;
-
-    // Check each button for changes
-    for (int i = 0; i < 16; ++i) {
-        WORD button_mask = 1 << i;
-        if ((changed & button_mask) != 0) {
+    const WORD pressed = state->Gamepad.wButtons;
+    const bool enabled = _remapping_enabled.load();
+    if (enabled) {
+        update_button_states(user_index, pressed);
+        const WORD current = _current_button_states[user_index].load();
+        const WORD changed = _previous_button_states[user_index].load() ^ current;
+        for (int i = 0; i < 16; ++i) {
+            const WORD button_mask = 1 << i;
+            if ((changed & button_mask) == 0) continue;
             if ((current & button_mask) != 0) {
                 handle_button_press(button_mask, user_index, current);
             } else {
-                handle_button_release(button_mask, user_index, current);
+                handle_button_release(button_mask, user_index);
             }
         }
+        release_tapped_keys();
     }
 
-    // Apply gamepad-to-gamepad remapping (modifies state)
-    apply_gamepad_remapping(user_index, state);
+    // Home held: the game gets only the Home button, plus the buttons of chords added below.
+    bool blocked = _block_input_on_home_button.load() && (pressed & XINPUT_GAMEPAD_GUIDE) != 0;
+    if (blocked && enabled) {
+        // Home that stands for another button is not a shortcut key.
+        const ButtonRemap* home = get_button_remap(XINPUT_GAMEPAD_GUIDE);
+        blocked = home == nullptr || !home->enabled || home->remap_type != RemapType::Gamepad;
+    }
+    if (blocked) {
+        state->Gamepad = {};
+        state->Gamepad.wButtons = XINPUT_GAMEPAD_GUIDE;
+    }
+    if (enabled) apply_gamepad_remapping(pressed, blocked, state);
+}
+
+void InputRemapper::release_disconnected_gamepad(DWORD user_index) {
+    if (user_index >= XUSER_MAX_COUNT) return;
+    // Holding Home is how many controllers are switched off: that is not a Home press for the UI toggle.
+    _guide_solo_candidate[user_index].store(false);
+    XINPUT_STATE idle{};
+    process_gamepad_input(user_index, &idle);
 }
 
 void InputRemapper::add_default_chord_type(DefaultChordType chord_type) {
@@ -212,7 +229,7 @@ void InputRemapper::remove_default_chord_type(DefaultChordType chord_type) {
         case DefaultChordType::Screenshot:         target_button = XINPUT_GAMEPAD_BACK; break;
         case DefaultChordType::IncreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_RIGHT; break;
         case DefaultChordType::DecreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_LEFT; break;
-        case DefaultChordType::DisplayCommanderUI: target_button = XINPUT_GAMEPAD_LEFT_SHOULDER; break;
+        case DefaultChordType::DisplayCommanderUI: target_button = XINPUT_GAMEPAD_GUIDE; break;
         case DefaultChordType::SystemVolumeUp:     target_button = XINPUT_GAMEPAD_RIGHT_THUMB; break;
         case DefaultChordType::SystemVolumeDown:   target_button = XINPUT_GAMEPAD_LEFT_THUMB; break;
         default:                                   return;
@@ -561,7 +578,7 @@ bool InputRemapper::send_keyboard_input_keybdevent(int vk_code, bool key_down) {
 }
 
 bool InputRemapper::send_keyboard_input_sendmessage(int vk_code, bool key_down) {
-    HWND hwnd = get_active_window();
+    HWND hwnd = get_game_window();
     if (hwnd == nullptr) {
         return false;
     }
@@ -570,12 +587,12 @@ bool InputRemapper::send_keyboard_input_sendmessage(int vk_code, bool key_down) 
     WPARAM wParam = vk_code;
     LPARAM lParam = 0;  // Could be enhanced with scan code and repeat count
 
-    LRESULT result = SendMessage(hwnd, message, wParam, lParam);
-    return result != 0;
+    SendMessage(hwnd, message, wParam, lParam);  // the result is 0 when the window handled the key
+    return true;
 }
 
 bool InputRemapper::send_keyboard_input_postmessage(int vk_code, bool key_down) {
-    HWND hwnd = get_active_window();
+    HWND hwnd = get_game_window();
     if (hwnd == nullptr) {
         return false;
     }
@@ -586,6 +603,40 @@ bool InputRemapper::send_keyboard_input_postmessage(int vk_code, bool key_down) 
 
     BOOL result = PostMessage(hwnd, message, wParam, lParam);
     return result != FALSE;
+}
+
+bool InputRemapper::send_keyboard_input(const ButtonRemap& remap, bool key_down) {
+    // Controllers also reach games in the background: do not type into the program the user is working in.
+    // Key up always goes out, so a key held while switching away does not stay down.
+    if (key_down
+        && (remap.input_method == KeyboardInputMethod::SendInput
+            || remap.input_method == KeyboardInputMethod::KeybdEvent)
+        && IsAppInBackground()) {
+        return false;
+    }
+    switch (remap.input_method) {
+        case KeyboardInputMethod::SendInput:   return send_keyboard_input_sendinput(remap.keyboard_vk, key_down);
+        case KeyboardInputMethod::KeybdEvent:  return send_keyboard_input_keybdevent(remap.keyboard_vk, key_down);
+        case KeyboardInputMethod::SendMessage: return send_keyboard_input_sendmessage(remap.keyboard_vk, key_down);
+        case KeyboardInputMethod::PostMessage: return send_keyboard_input_postmessage(remap.keyboard_vk, key_down);
+        default:                               return false;
+    }
+}
+
+void InputRemapper::release_tapped_keys() {
+    // Hold Mode off: the key is a short tap, long enough for games that read the key state once per frame.
+    constexpr ULONGLONG kTapMs = 50;
+    for (int i = 0; i < 16; ++i) {
+        const ButtonRemap* found = get_button_remap(static_cast<WORD>(1 << i));
+        if (found == nullptr || found->hold_mode || found->remap_type != RemapType::Keyboard
+            || !found->is_pressed.load() || GetMonotonicTimeMs() - found->last_press_time.load() < kTapMs) {
+            continue;
+        }
+        ButtonRemap* remap = const_cast<ButtonRemap*>(found);
+        if (remap->is_pressed.exchange(false) && send_keyboard_input(*remap, false)) {
+            LogInfo("InputRemapper::release_tapped_keys() - Released keyboard %s", remap->keyboard_name.c_str());
+        }
+    }
 }
 
 std::string InputRemapper::get_button_name(WORD button) const {
@@ -609,7 +660,10 @@ std::string InputRemapper::get_button_name(WORD button) const {
     }
 }
 
-HWND InputRemapper::get_active_window() const { return display_commanderhooks::GetForegroundWindow_Direct(); }
+HWND InputRemapper::get_game_window() const {
+    const HWND game = g_last_swapchain_hwnd.load();
+    return game != nullptr && IsWindow(game) ? game : display_commanderhooks::GetForegroundWindow_Direct();
+}
 
 void InputRemapper::update_button_states(DWORD user_index, WORD button_state) {
     if (user_index >= XUSER_MAX_COUNT) return;
@@ -619,15 +673,15 @@ void InputRemapper::update_button_states(DWORD user_index, WORD button_state) {
 }
 
 void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, WORD current_button_state) {
-    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
-    if (!remap || !remap->enabled) return;
-
-    // If Home-based Display Commander UI solo toggle is pending, any other button press cancels "solo" state
+    // If Home-based Display Commander UI solo toggle is pending, any other button press (mapped or not) cancels "solo"
     if (gamepad_button != XINPUT_GAMEPAD_GUIDE && user_index < XUSER_MAX_COUNT) {
         if (_guide_solo_candidate[user_index].load()) {
             _guide_other_button_pressed[user_index].store(true);
         }
     }
+
+    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
+    if (!remap || !remap->enabled) return;
 
     // Special handling for Home button mapped to Display Commander UI toggle:
     // - We want to trigger the action on Home RELEASE, optionally only if no other buttons were pressed.
@@ -659,31 +713,15 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
     // Handle different remap types
     switch (remap->remap_type) {
         case RemapType::Keyboard: {
-            // Send keyboard input
-            switch (remap->input_method) {
-                case KeyboardInputMethod::SendInput:
-                    success = send_keyboard_input_sendinput(remap->keyboard_vk, true);
-                    break;
-                case KeyboardInputMethod::KeybdEvent:
-                    success = send_keyboard_input_keybdevent(remap->keyboard_vk, true);
-                    break;
-                case KeyboardInputMethod::SendMessage:
-                    success = send_keyboard_input_sendmessage(remap->keyboard_vk, true);
-                    break;
-                case KeyboardInputMethod::PostMessage:
-                    success = send_keyboard_input_postmessage(remap->keyboard_vk, true);
-                    break;
-                case KeyboardInputMethod::Count:
-                    // Should never happen
-                    break;
-            }
+            success = send_keyboard_input(*remap, true);
+            if (!success) remap->is_pressed.store(false);
 
             if (success) {
                 LogInfo("InputRemapper::handle_button_press() - Mapped %s to keyboard %s (Controller %lu)",
                         get_button_name(gamepad_button).c_str(), remap->keyboard_name.c_str(), user_index);
             } else {
-                LogError("InputRemapper::handle_button_press() - Failed to send keyboard input for %s",
-                         remap->keyboard_name.c_str());
+                LogInfo("InputRemapper::handle_button_press() - Keyboard %s not sent (game in background?)",
+                        remap->keyboard_name.c_str());
             }
             break;
         }
@@ -713,96 +751,39 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
     }
 }
 
-void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index, WORD current_button_state) {
+void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index) {
     ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
     if (!remap || !remap->enabled || !remap->hold_mode) return;
 
-    // Check chord mode: if enabled, home button must also be pressed (or was pressed when button was released)
-    // For release, we check if home button is still pressed or if it was pressed when the button was held
-    if (remap->chord_mode) {
-        if ((current_button_state & XINPUT_GAMEPAD_GUIDE) == 0) {
-            // Home button not pressed, ignore this remapping release
-            return;
+    // Home mapped to the Display Commander UI toggle: the action runs on Home RELEASE, optionally only if no other button
+    // was pressed while Home was held.
+    if (remap->remap_type == RemapType::Action && remap->action_name == "display commander ui toggle"
+        && gamepad_button == XINPUT_GAMEPAD_GUIDE && user_index < XUSER_MAX_COUNT) {
+        const bool candidate_active = _guide_solo_candidate[user_index].exchange(false);
+        const bool other_pressed = _guide_other_button_pressed[user_index].exchange(false);
+        if (candidate_active
+            && (!other_pressed || !settings::g_mainTabSettings.guide_button_solo_ui_toggle_only.GetValue())) {
+            execute_action(remap->action_name);
+            LogInfo("InputRemapper::handle_button_release() - Home solo Display Commander UI toggle (Controller %lu)",
+                    user_index);
         }
+        return;
     }
 
-    remap->is_pressed.store(false);
-
-    bool success = false;
-
-    // Handle different remap types
-    switch (remap->remap_type) {
-        case RemapType::Keyboard: {
-            // Send keyboard release
-            switch (remap->input_method) {
-                case KeyboardInputMethod::SendInput:
-                    success = send_keyboard_input_sendinput(remap->keyboard_vk, false);
-                    break;
-                case KeyboardInputMethod::KeybdEvent:
-                    success = send_keyboard_input_keybdevent(remap->keyboard_vk, false);
-                    break;
-                case KeyboardInputMethod::SendMessage:
-                    success = send_keyboard_input_sendmessage(remap->keyboard_vk, false);
-                    break;
-                case KeyboardInputMethod::PostMessage:
-                    success = send_keyboard_input_postmessage(remap->keyboard_vk, false);
-                    break;
-                case KeyboardInputMethod::Count:
-                    // Should never happen
-                    break;
-            }
-
-            if (success) {
-                LogInfo("InputRemapper::handle_button_release() - Released keyboard %s (Controller %lu)",
-                        remap->keyboard_name.c_str(), user_index);
-            }
-            break;
-        }
-        case RemapType::Gamepad:
-            // Gamepad remapping release is handled in apply_gamepad_remapping
-            // Just mark as success for logging
-            success = true;
-            LogInfo("InputRemapper::handle_button_release() - Released gamepad %s (Controller %lu)",
-                    get_button_name(remap->gamepad_target_button).c_str(), user_index);
-            break;
-        case RemapType::Action:
-            // Special handling for Home-based Display Commander UI toggle:
-            // - Trigger on Home RELEASE
-            // - Optionally require that no other buttons were pressed while Home was held
-            if (remap->action_name == "display commander ui toggle" && gamepad_button == XINPUT_GAMEPAD_GUIDE
-                && user_index < XUSER_MAX_COUNT) {
-                bool candidate_active = _guide_solo_candidate[user_index].load();
-                bool other_pressed = _guide_other_button_pressed[user_index].load();
-
-                // Clear tracking state
-                _guide_solo_candidate[user_index].store(false);
-                _guide_other_button_pressed[user_index].store(false);
-
-                if (candidate_active) {
-                    bool require_solo = settings::g_mainTabSettings.guide_button_solo_ui_toggle_only.GetValue();
-
-                    if (!require_solo || !other_pressed) {
-                        execute_action(remap->action_name);
-                        success = true;
-                        LogInfo(
-                            "InputRemapper::handle_button_release() - Home solo Display Commander UI toggle "
-                            "(Controller %lu)",
-                            user_index);
-                    }
-                }
-            } else {
-                // Other actions typically don't need release handling
-                success = true;
-            }
-            break;
-        case RemapType::Count:
-            // Should never happen
-            break;
+    // A key that went down must come up, also when Home of a chord was let go first.
+    if (remap->is_pressed.exchange(false) && remap->remap_type == RemapType::Keyboard
+        && send_keyboard_input(*remap, false)) {
+        LogInfo("InputRemapper::handle_button_release() - Released keyboard %s (Controller %lu)",
+                remap->keyboard_name.c_str(), user_index);
     }
 }
 
 // Global functions
 void initialize_input_remapping() { InputRemapper::get_instance().initialize(); }
+
+void release_disconnected_gamepad_for_remapping(DWORD user_index) {
+    InputRemapper::get_instance().release_disconnected_gamepad(user_index);
+}
 
 void process_gamepad_input_for_remapping(DWORD user_index, XINPUT_STATE* state) {
     InputRemapper::get_instance().process_gamepad_input(user_index, state);
@@ -912,43 +893,18 @@ void InputRemapper::increment_trigger_count(WORD gamepad_button) {
     }
 }
 
-void InputRemapper::apply_gamepad_remapping(DWORD user_index, XINPUT_STATE* state) {
-    if (!state || user_index >= XUSER_MAX_COUNT) {
-        return;
-    }
-
+void InputRemapper::apply_gamepad_remapping(WORD pressed, bool chords_only, XINPUT_STATE* state) {
     utils::SRWLockShared lock(_srwlock);
 
-    // Apply all gamepad-to-gamepad remappings
+    // All remaps work on the buttons as pressed, so A -> B together with B -> A swaps the two.
+    WORD targets = 0;
     for (const auto& remap : _remappings) {
-        if (!remap.enabled || remap.remap_type != RemapType::Gamepad) {
-            continue;
-        }
-
-        // Check chord mode: if enabled, home button must also be pressed
-        if (remap.chord_mode) {
-            if ((state->Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE) == 0) {
-                // Home button not pressed, skip this remapping
-                continue;
-            }
-        }
-
-        // Check if source button is pressed
-        if ((state->Gamepad.wButtons & remap.gamepad_button) != 0) {
-            // Add target button to state
-            state->Gamepad.wButtons |= remap.gamepad_target_button;
-
-            // If hold_mode is false, remove source button (one-time press)
-            if (!remap.hold_mode) {
-                state->Gamepad.wButtons &= ~remap.gamepad_button;
-            }
-        } else if (remap.hold_mode) {
-            // If hold_mode is true and source button is released, remove target button
-            // (This is handled by button state tracking, but we ensure consistency here)
-            // Note: We can't easily detect release here without state tracking
-            // The release will be handled by handle_button_release
-        }
+        if (!remap.enabled || remap.remap_type != RemapType::Gamepad || (pressed & remap.gamepad_button) == 0) continue;
+        if (remap.chord_mode ? (pressed & XINPUT_GAMEPAD_GUIDE) == 0 : chords_only) continue;
+        state->Gamepad.wButtons &= ~remap.gamepad_button;
+        targets |= remap.gamepad_target_button;
     }
+    state->Gamepad.wButtons |= targets;
 }
 
 void InputRemapper::execute_action(const std::string& action_name) {

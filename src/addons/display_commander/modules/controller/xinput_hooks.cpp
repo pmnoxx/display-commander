@@ -319,9 +319,10 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
     if (pState == nullptr) {
         return result;
     }
-    // Injected buttons (debug pipe `host pad`) on pad 0 with no real pad: report a connected idle pad.
+    // Injected input (debug pipe `host pad`) on pad 0 with no real pad: report a connected idle pad.
     if (result != ERROR_SUCCESS && dwUserIndex == 0 && shared_state
-        && shared_state->override_state.buttons_pressed_mask.load() != 0) {
+        && (shared_state->override_state.buttons_pressed_mask.load() != 0
+            || !std::isinf(shared_state->override_state.left_stick_x.load()))) {
         *pState = {};
         result = ERROR_SUCCESS;
     }
@@ -380,24 +381,11 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
 
         // Process input normally
         if (shared_state && shared_state->swap_a_b_buttons.load()) {
-            // Swap A and B buttons
-            WORD original_buttons = pState->Gamepad.wButtons;
-            WORD swapped_buttons = original_buttons;
-
-            // If A is pressed, set B instead
-            if (original_buttons & XINPUT_GAMEPAD_A) {
-                swapped_buttons |= XINPUT_GAMEPAD_B;
-                swapped_buttons &= ~XINPUT_GAMEPAD_A;
-                LogInfo("XXX A/B Swap: A pressed -> B set (Controller %lu)", dwUserIndex);
-            }
-            // If B is pressed, set A instead
-            if (original_buttons & XINPUT_GAMEPAD_B) {
-                swapped_buttons |= XINPUT_GAMEPAD_A;
-                swapped_buttons &= ~XINPUT_GAMEPAD_B;
-                LogInfo("XXX A/B Swap: B pressed -> A set (Controller %lu)", dwUserIndex);
-            }
-
-            pState->Gamepad.wButtons = swapped_buttons;
+            const WORD buttons = pState->Gamepad.wButtons;
+            WORD swapped = buttons & ~(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B);
+            if (buttons & XINPUT_GAMEPAD_A) swapped |= XINPUT_GAMEPAD_B;
+            if (buttons & XINPUT_GAMEPAD_B) swapped |= XINPUT_GAMEPAD_A;
+            pState->Gamepad.wButtons = swapped;
         }
 
         // Apply stick mapping and center calibration
@@ -405,27 +393,8 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
             ApplyThumbstickProcessing(pState, shared_state);
         }
 
-        // Process input remapping before updating state
+        // Button remapping, Home chords and "Block Gamepad Input When Home Button Pressed"
         display_commander::input_remapping::process_gamepad_input_for_remapping(dwUserIndex, pState);
-
-        // Block gamepad input to game when home button is pressed (if enabled)
-        // This prevents accidental button presses while using shortcuts
-        auto& remapper = display_commander::input_remapping::InputRemapper::get_instance();
-        if (remapper.is_block_input_on_home_button() && (pState->Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE) != 0) {
-            // Clear all buttons except home button (so remapping can still work)
-            WORD home_button_state = pState->Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE;
-            pState->Gamepad.wButtons = home_button_state;
-
-            // Clear stick inputs
-            pState->Gamepad.sThumbLX = 0;
-            pState->Gamepad.sThumbLY = 0;
-            pState->Gamepad.sThumbRX = 0;
-            pState->Gamepad.sThumbRY = 0;
-
-            // Clear trigger inputs
-            pState->Gamepad.bLeftTrigger = 0;
-            pState->Gamepad.bRightTrigger = 0;
-        }
 
         // Process autofire
         display_commander::widgets::xinput_widget::ProcessAutofire(dwUserIndex, pState);
@@ -451,6 +420,7 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
         // This ensures the UI shows the actual controller state regardless of suppression
         display_commander::widgets::xinput_widget::UpdateXInputState(dwUserIndex, &original_state);
     } else {
+        display_commander::input_remapping::release_disconnected_gamepad_for_remapping(dwUserIndex);
         // Mark controller as disconnected in shared state
         if (dwUserIndex < XUSER_MAX_COUNT) {
             auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();

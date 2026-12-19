@@ -143,6 +143,8 @@ class InputRemapper {
 
     // Process gamepad input and apply remappings
     void process_gamepad_input(DWORD user_index, XINPUT_STATE *state);
+    // The controller is gone: lets go of everything it held.
+    void release_disconnected_gamepad(DWORD user_index);
 
     // Add/remove button remappings
     void add_button_remap(const ButtonRemap &remap);
@@ -192,6 +194,8 @@ class InputRemapper {
 
   private:
     // Keyboard input methods
+    bool send_keyboard_input(const ButtonRemap& remap, bool key_down);
+    void release_tapped_keys();
     bool send_keyboard_input_sendinput(int vk_code, bool key_down);
     bool send_keyboard_input_keybdevent(int vk_code, bool key_down);
     bool send_keyboard_input_sendmessage(int vk_code, bool key_down);
@@ -199,7 +203,7 @@ class InputRemapper {
 
     // Helper functions
     std::string get_button_name(WORD button) const;
-    HWND get_active_window() const;
+    HWND get_game_window() const;
 
     // Trigger counter functions
     void increment_trigger_count(WORD gamepad_button);
@@ -207,10 +211,10 @@ class InputRemapper {
     // Button state tracking
     void update_button_states(DWORD user_index, WORD button_state);
     void handle_button_press(WORD gamepad_button, DWORD user_index, WORD current_button_state);
-    void handle_button_release(WORD gamepad_button, DWORD user_index, WORD current_button_state);
+    void handle_button_release(WORD gamepad_button, DWORD user_index);
 
     // Gamepad remapping - modify XINPUT_STATE
-    void apply_gamepad_remapping(DWORD user_index, XINPUT_STATE *state);
+    void apply_gamepad_remapping(WORD pressed, bool chords_only, XINPUT_STATE *state);
 
     // Action execution
     void execute_action(const std::string &action_name);
@@ -240,6 +244,7 @@ class InputRemapper {
 // Global functions for integration
 void initialize_input_remapping();
 void process_gamepad_input_for_remapping(DWORD user_index, XINPUT_STATE *state);
+void release_disconnected_gamepad_for_remapping(DWORD user_index);
 
 // Utility functions
 std::string get_keyboard_input_method_name(KeyboardInputMethod method);

@@ -434,7 +434,7 @@ static sl::Result slDLSSGetOptimalSettings_Detour(const sl::DLSSOptions& options
 
     const NVSDK_NGX_PerfQuality_Value qualityVal =
         GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
-    if (static_cast<int>(qualityVal) >= 0) {
+    if (static_cast<int>(qualityVal) >= 0 && options.mode != sl::DLSSMode::eOff) {  // Off stays off
         modified_options.mode = QualityPresetValueToSLMode(qualityVal);
     }
     if (settings::g_swapchainTabSettings.dlss_preset_override_enabled.GetValue()) {
@@ -486,7 +486,7 @@ static sl::Result slDLSSSetOptions_Detour(const sl::ViewportHandle& viewport, co
     // Quality preset override (Performance / Balanced / Quality / Ultra Performance / Ultra Quality / DLAA)
     const NVSDK_NGX_PerfQuality_Value qualityVal =
         GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
-    if (static_cast<int>(qualityVal) >= 0) {
+    if (static_cast<int>(qualityVal) >= 0 && options.mode != sl::DLSSMode::eOff) {  // Off stays off
         modified_options.mode = QualityPresetValueToSLMode(qualityVal);
         applied_any = true;
     }

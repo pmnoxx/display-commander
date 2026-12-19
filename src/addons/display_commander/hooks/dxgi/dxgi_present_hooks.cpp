@@ -536,6 +536,14 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_GetFullscreenState_Detour(IDXGISwapChai
     return hr;
 }
 
+// ResizeBuffers fails (E_INVALIDARG) when ALLOW_TEARING differs from the flag the swapchain was created with: "Prevent
+// Tearing" switched on or off in a running game makes them differ.
+static UINT KeepTearingFlag(IDXGISwapChain* swapchain, UINT flags) {
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (FAILED(swapchain->GetDesc(&desc))) return flags;
+    return (flags & ~DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) | (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
+}
+
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers_Detour(IDXGISwapChain* This, UINT BufferCount, UINT Width,
                                                                 UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags) {
     CALL_GUARD_NO_TS();
@@ -546,6 +554,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers_Detour(IDXGISwapChain* Th
         LogInfo("IDXGISwapChain_ResizeBuffers_Detour - Game render resolution: %ux%u", Width, Height);
     }
 
+    SwapChainFlags = KeepTearingFlag(This, SwapChainFlags);
     HRESULT hr = IDXGISwapChain_ResizeBuffers_Original(This, BufferCount, Width, Height, NewFormat, SwapChainFlags);
     static int s_err_count = 0;
     LogDxgiErrorUpTo10("IDXGISwapChain::ResizeBuffers", hr, &s_err_count);
@@ -583,6 +592,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers1_Detour(IDXGISwapChain3* 
         LogInfo("IDXGISwapChain_ResizeBuffers1_Detour - Game render resolution: %ux%u", Width, Height);
     }
 
+    SwapChainFlags = KeepTearingFlag(This, SwapChainFlags);
     HRESULT hr = IDXGISwapChain_ResizeBuffers1_Original(This, BufferCount, Width, Height, Format, SwapChainFlags,
                                                       pCreationNodeMask, ppPresentQueue);
     static int s_err_count = 0;

@@ -778,7 +778,7 @@ void NVSDK_CONV NVSDK_NGX_Parameter_SetI_Detour(NVSDK_NGX_Parameter* InParameter
         const NVSDK_NGX_PerfQuality_Value quality_preset =
             GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
         const int quality_preset_int = static_cast<int>(quality_preset);
-        if (quality_preset_int >= 0 && quality_preset_int != InValue) {
+        if (quality_preset_int >= 0 && static_cast<int>(InValue) >= 0 && quality_preset_int != InValue) {
             LogInfoThrottled(100, "DLSS Quality Preset override: %s -> %d -> %d", InName, InValue, quality_preset_int);
             InValue = quality_preset_int;
         }
@@ -883,7 +883,7 @@ void NVSDK_CONV NVSDK_NGX_Parameter_SetUI_Detour(NVSDK_NGX_Parameter* InParamete
         const NVSDK_NGX_PerfQuality_Value quality_preset =
             GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
         const int quality_preset_int = static_cast<int>(quality_preset);
-        if (quality_preset_int >= 0 && quality_preset_int != InValue) {
+        if (quality_preset_int >= 0 && static_cast<int>(InValue) >= 0 && quality_preset_int != InValue) {
             LogInfoThrottled(20, "DLSS Quality Preset override: %s -> %d -> %d", InName, InValue, quality_preset_int);
             InValue = quality_preset_int;
         }
@@ -971,7 +971,7 @@ void NVSDK_CONV NVSDK_NGX_Parameter_SetULL_Detour(NVSDK_NGX_Parameter* InParamet
         const NVSDK_NGX_PerfQuality_Value quality_preset =
             GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
         const int quality_preset_int = static_cast<int>(quality_preset);
-        if (quality_preset_int >= 0 && quality_preset_int != InValue) {
+        if (quality_preset_int >= 0 && static_cast<int>(InValue) >= 0 && quality_preset_int != InValue) {
             LogInfoThrottled(20, "DLSS Quality Preset override: %s -> %d -> %d", InName, InValue, quality_preset_int);
             InValue = quality_preset_int;
         }
@@ -1071,7 +1071,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_Parameter_GetI_Detour(NVSDK_NGX_Parameter*
                 const NVSDK_NGX_PerfQuality_Value quality_preset =
                     GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
                 const int quality_preset_int = static_cast<int>(quality_preset);
-                if (quality_preset_int >= 0) {
+                if (quality_preset_int >= 0 && static_cast<int>(*OutValue) >= 0) {
                     *OutValue = quality_preset_int;
                     NVSDK_NGX_Parameter_SetI_Detour(InParameter, InName, *OutValue);
                     res = NVSDK_NGX_Result_Success;
@@ -1143,7 +1143,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_Parameter_GetUI_Detour(NVSDK_NGX_Parameter
                 const NVSDK_NGX_PerfQuality_Value quality_preset =
                     GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
                 const int quality_preset_int = static_cast<int>(quality_preset);
-                if (quality_preset_int >= 0) {
+                if (quality_preset_int >= 0 && static_cast<int>(*OutValue) >= 0) {
                     *OutValue = static_cast<unsigned int>(quality_preset_int);
                     NVSDK_NGX_Parameter_SetUI_Detour(InParameter, InName, *OutValue);
                     res = NVSDK_NGX_Result_Success;
@@ -1217,7 +1217,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_Parameter_GetULL_Detour(NVSDK_NGX_Paramete
                 const NVSDK_NGX_PerfQuality_Value quality_preset =
                     GetDLSSQualityPresetValue(settings::g_swapchainTabSettings.dlss_quality_preset_override.GetValue());
                 const int quality_preset_int = static_cast<int>(quality_preset);
-                if (quality_preset_int >= 0) {
+                if (quality_preset_int >= 0 && static_cast<int>(*OutValue) >= 0) {
                     *OutValue = static_cast<unsigned long long>(quality_preset_int);
                     NVSDK_NGX_Parameter_SetULL_Detour(InParameter, InName, *OutValue);
                     res = NVSDK_NGX_Result_Success;

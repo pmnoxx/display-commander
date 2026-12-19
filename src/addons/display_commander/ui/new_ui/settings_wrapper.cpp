@@ -236,9 +236,10 @@ void FloatSettingRef::Load() {
             external_ref_.get().store(loaded_value);
         }
     } else {
-        // Use default value if not found
-        const float safe_default = std::max(min_, std::min(max_, default_value_));
-        external_ref_.get().store(safe_default);
+        float effective_default;
+        display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_,
+                                                               &effective_default);
+        external_ref_.get().store(std::max(min_, std::min(max_, effective_default)));
     }
 }
 
@@ -279,9 +280,10 @@ void IntSettingRef::Load() {
             external_ref_.get().store(loaded_value);
         }
     } else {
-        // Use default value if not found
-        const int safe_default = std::max(min_, std::min(max_, default_value_));
-        external_ref_.get().store(safe_default);
+        int effective_default;
+        display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_,
+                                                               &effective_default);
+        external_ref_.get().store(std::max(min_, std::min(max_, effective_default)));
     }
 }
 
@@ -319,8 +321,11 @@ void ComboSetting::Load() {
             value_ = loaded_value;
         }
     } else {
-        // Use default value if not found
-        value_ = default_value_;
+        int effective_default;
+        display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_,
+                                                               &effective_default);
+        const int max_index = static_cast<int>(labels_.size()) - 1;
+        value_ = std::max(0, std::min(max_index, effective_default));
     }
 }
 
@@ -355,8 +360,11 @@ void ComboSettingRef::Load() {
             external_ref_.get().store(loaded_value);
         }
     } else {
-        // Use default value if not found
-        external_ref_.get().store(default_value_);
+        int effective_default;
+        display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_,
+                                                               &effective_default);
+        const int max_index = static_cast<int>(labels_.size()) - 1;
+        external_ref_.get().store(std::max(0, std::min(max_index, effective_default)));
     }
 }
 

@@ -1058,8 +1058,18 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
     g_frame_data[present_slot].sleep_post_present_end_time_ns.store(end_ns);
     if (g_reflexProvider->IsInitialized()) {
         if (!override_game_reflex_settings) {
-            auto params = g_last_nvapi_sleep_mode_params.load();
-            ReflexManager::RestoreSleepMode(g_last_nvapi_sleep_mode_dev_ptr.load(), params ? params.get() : nullptr);
+            // Undo DC's own sleep mode once. Not every frame: the game's device pointer is raw and dies when the game
+            // recreates its device (PoE2 fullscreen toggle) -> access violation inside nvapi.
+            if (g_last_reflex_params_set_by_addon.load() != nullptr) {
+                if (IUnknown* game_device = g_last_nvapi_sleep_mode_dev_ptr.load(); game_device != nullptr) {
+                    auto params = g_last_nvapi_sleep_mode_params.load();
+                    ReflexManager::RestoreSleepMode(game_device, params ? params.get() : nullptr);
+                    g_last_reflex_params_set_by_addon.store(nullptr);
+                } else if (g_reflexProvider->ApplySleepMode(false, false, false, 0.0f)) {
+                    // The game never set a sleep mode: clear DC's (e.g. a Reflex limiter cap).
+                    g_last_reflex_params_set_by_addon.store(nullptr);
+                }
+            }
             s_reflex_enable_current_frame.store(false);
         } else {
             s_reflex_enable_current_frame.store(true);
@@ -1130,6 +1140,10 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
 }
 
 float GetTargetFps() {
+    // Limiter off: no target for any path (Reflex, Vulkan Reflex, FG2, present delay), not only for DC's own limiter.
+    if (!s_fps_limiter_enabled.load()) {
+        return 0.0f;
+    }
     // Use background flag computed by monitoring thread; avoid
     // GetForegroundWindow here.
     // When background_fps_enabled is off, use fps_limit in both foreground and background.

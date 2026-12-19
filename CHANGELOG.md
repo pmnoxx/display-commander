@@ -6,13 +6,11 @@
 
 Known issues:
 - FPS limiter **Low latency mode - experimental** is not working.
-- Sometimes config .toml file gets deleted during save.
 - Dishonored renodx d3d9 -> d3d11 requires to set fps to 2x.
 - Injustice 2/Mortal Kombat 11, alt-tab with prevent fullscreen + continue rendering: prevent minimize doesn't work.
 - Injected reflex is broken after cleanup.
 - DC's main UI when open lowers fps.
 - Crimson Desert (latency estimate doesn't match nvidia overlay PCL (AV)) @fuzzy833 FGx2
-- When disabling the cap with Reflex Limiter set, it gets greyed out and stays enabled @Yuzo
 - Redesign hotkeys tab, "..." is confusing.
 
 Feature protosal:
@@ -27,6 +25,16 @@ Planned:
 - Improve OSD, instead of (X/Y) frame rate, show text indicating what's bases fps instead.
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
+
+## v1.14.0
+- [bugfix] [critical] **Display Commander did nothing when renamed to d3d11.dll or dxgi.dll** - Since v1.13.0, some games (Godstrike) started without the overlay and without any Display Commander feature when it was installed this way. It works again. Installed as a ReShade add-on, it was not affected.
+- [bugfix] **FPS limit stayed on after you switched it off** - With the Reflex limiter mode, unticking the FPS limiter kept the last limit. It is now removed.
+- [bugfix] **Picture froze with Prevent Tearing** - In some games (Godstrike), switching Prevent Tearing on or off and then changing the window size stopped the picture. The game now keeps running.
+- [bugfix] **Controller button remapping** - Swapping two buttons (A to B and B to A) works. Shortcuts with the Home button work while Home is hidden from the game. Keys no longer stay pressed after you let go or the controller disconnects, and they are no longer typed into another program while the game is in the background.
+- [bugfix] **DLSS quality override** - It no longer switches DLSS on in games where you turned DLSS off (Pragmata).
+- [bugfix] [settings] **Shared settings files** - Saving hotkeys, controller shortcuts or global overrides could lose the file, or undo changes made in another running game or by hand. Drop-down settings in default_settings.toml were ignored; they are now used.
+- [ui] **Reflex choices that do nothing are hidden or explained** - DirectX 9 and OpenGL games no longer offer Inject Reflex, and the Reflex limiter mode tells you when the game does not use Reflex.
+- [removal] **opengl32.dll is no longer listed as a file name for Display Commander** - It stopped working in an earlier version. For OpenGL games, use winmm.dll or install it as a ReShade add-on.
 
 ## v1.13.0
 - [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.

@@ -231,7 +231,7 @@ static bool IsModifierVKey(int vk) {
 static HWND HotkeyForegroundWindow() {
     const int spoof = g_debug_focus_spoof.load(std::memory_order_relaxed);
     if (spoof == 0) return display_commanderhooks::GetForegroundWindow_Direct();
-    return spoof == 1 ? g_last_swapchain_hwnd.load() : nullptr;
+    return spoof == 2 ? nullptr : g_last_swapchain_hwnd.load();
 }
 
 // Returns true if the current keyboard state (key just pressed + modifiers) matches the given parsed hotkey.

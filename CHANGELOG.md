@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.16.0
+- [bugfix] **Lock to window let the mouse reach the title bar and stayed behind when the window moved** - The mouse is now kept inside the game picture only, without the title bar and borders. When the window moves or changes size (Win+arrow keys, the window size options, dragging it), the locked area moves with it.
+
 ## v1.15.0
 - [new feature] **Fix offered when a 32-bit game runs out of memory** - When a 32-bit game crashes and Windows lets it use only 2 GB of memory, Display Commander asks whether it should let the game use 4 GB. Yes keeps a copy of the original game file next to it (ending in .dc_backup) and changes one setting in the game file. A game update or a Steam file check undoes the change, and games with anti-cheat may refuse the changed file (put the backup back then). Seen in The Swapper with ReShade at 4K.
 

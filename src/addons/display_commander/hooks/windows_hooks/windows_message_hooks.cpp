@@ -896,8 +896,9 @@ bool ConsumeReShadeBlockedThisFrame() {
 }
 
 // Real foreground window, not g_app_in_background: that one lags a monitoring tick and the debug pipe can fake it, and
-// the cursor belongs to whatever program the user is really in.
+// the cursor belongs to whatever program the user is really in. Only "host focus foreground+cursor" (3) fakes it here.
 static bool GameOwnsRealForeground() {
+    if (g_debug_focus_spoof.load(std::memory_order_relaxed) == 3) return true;
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow_Direct(), &pid);
     return pid == GetCurrentProcessId();
@@ -963,12 +964,14 @@ void ClipCursorToGameWindow() {
     CALL_GUARD_NO_TS();
     HWND hwnd = g_last_swapchain_hwnd.load();
     if (hwnd != nullptr && IsWindow(hwnd)) {
-        RECT window_rect;
-        if (GetWindowRect(hwnd, &window_rect)) {
+        // Client area in screen coordinates: the title bar and borders are not part of the game.
+        WINDOWINFO info{sizeof(info)};
+        if (GetWindowInfo(hwnd, &info)) {
+            RECT window_rect = info.rcClient;
             AcquireSRWLockExclusive(&s_clip_lock);
             RecordAppliedClipLocked(ClipCursor_Direct(&window_rect), &window_rect);
             ReleaseSRWLockExclusive(&s_clip_lock);
-            LogInfo("ClipCursorToGameWindow: Clipped cursor to game window rect (%ld,%ld) to (%ld,%ld)",
+            LogInfo("ClipCursorToGameWindow: Clipped cursor to game client rect (%ld,%ld) to (%ld,%ld)",
                     window_rect.left, window_rect.top, window_rect.right, window_rect.bottom);
         }
     }

@@ -387,8 +387,8 @@ void ProcessAttach_DetectEntryPoint(HMODULE h_module, std::wstring& entry_point)
 // ReShade skips a LoadLibrary call made while another thread is inside one. Our threads all start (and load a system DLL)
 // when DllMain returns, just as the game loads dxgi/d3d11, so ReShade missed the game's device and swap chain. DLLs that
 // are loaded before ReShade get their hooks at once. Call right before loading ReShade.
-// shortcut: with another mod's wrapper in the game folder nothing is preloaded (the system DLL would take its place), so
-// the race stays there; preload per DLL if that shows up.
+// Another mod's wrapper in the game folder is loaded first, so the game still gets it by name, and the system DLL
+// beside it (wrappers often load it lazily, inside the same race).
 void PreloadSystemGraphicsDlls(HMODULE h_module) {
     WCHAR exe_path[MAX_PATH] = {0};
     WCHAR own_path[MAX_PATH] = {0};
@@ -403,12 +403,15 @@ void PreloadSystemGraphicsDlls(HMODULE h_module) {
     for (const wchar_t* name : kNames) {
         const std::filesystem::path local = game_directory / name;
         std::error_code ec;
-        if (!std::filesystem::exists(local, ec) || _wcsicmp(local.c_str(), own_path) == 0) continue;
-        if (_wcsicmp(GetFileProductNameW(local.wstring()).c_str(), L"ReShade") == 0) continue;
-        LogInfo("[reshade] %ls in the game folder is not ReShade: system graphics DLLs are not preloaded", name);
-        return;
-    }
-    for (const wchar_t* name : kNames) {
+        if (std::filesystem::exists(local, ec) && _wcsicmp(local.c_str(), own_path) != 0
+            && _wcsicmp(GetFileProductNameW(local.wstring()).c_str(), L"ReShade") != 0) {
+            if (display_commanderhooks::LoadLibraryW_Direct(local.c_str()) == nullptr) {
+                // Without the wrapper loaded first the system DLL would take its place.
+                LogWarn("[reshade] Could not preload %ls (error %lu)", local.c_str(), GetLastError());
+                continue;
+            }
+            LogInfo("[reshade] %ls in the game folder is another mod: loaded before the system one", name);
+        }
         const std::wstring path = std::wstring(system_dir) + L"\\" + name;
         if (display_commanderhooks::LoadLibraryW_Direct(path.c_str()) == nullptr) {
             LogWarn("[reshade] Could not preload %ls (error %lu)", path.c_str(), GetLastError());

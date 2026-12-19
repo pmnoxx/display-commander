@@ -31,6 +31,7 @@ Planned:
 - [bugfix] **FPS limit stayed on after you switched it off** - With the Reflex limiter mode, unticking the FPS limiter kept the last limit. It is now removed.
 - [bugfix] **Picture froze with Prevent Tearing** - In some games (Godstrike), switching Prevent Tearing on or off and then changing the window size stopped the picture. The game now keeps running.
 - [bugfix] **Controller button remapping** - Swapping two buttons (A to B and B to A) works. Shortcuts with the Home button work while Home is hidden from the game. Keys no longer stay pressed after you let go or the controller disconnects, and they are no longer typed into another program while the game is in the background.
+- [bugfix] **DLSS quality override** - It no longer switches DLSS on in games where you turned DLSS off (Pragmata).
 ## v1.13.0
 - [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.
 

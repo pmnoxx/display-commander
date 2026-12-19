@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.16.1
+- [bugfix] **Hotkeys acted in a game in the background** - With two games running, a game whose Display Commander window was left open also reacted to hotkeys pressed in the other game. Hotkeys now only work in the game you are in.
+
 ## v1.16.0
 - [bugfix] **Lock to window let the mouse reach the title bar and stayed behind when the window moved** - The mouse is now kept inside the game picture only, without the title bar and borders. When the window moves or changes size (Win+arrow keys, the window size options, dragging it), the locked area moves with it.
 

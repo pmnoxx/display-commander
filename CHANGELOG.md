@@ -29,6 +29,7 @@ Planned:
 - Show override from NPI for DLSS presets. @adap
 
 - [bugfix] **Games that stayed running after you closed them** - Closing the window of some games (Like a Dragon Gaiden) made the window disappear, but the game kept running in the background. It now closes fully.
+- [bugfix] **Window size in more games** - Some games (Like a Dragon Gaiden) went back to their own window size right after you picked one in Display Commander. The size you pick now stays.
 ## v1.11.1
 - [settings] [cleanup] **Settings from versions before v1.0.6 are no longer converted** - If you update from a version older than v1.0.6, settings that were renamed in v1.0.6 (such as the FPS limit) go back to their defaults. To keep them, start the game once with v1.11.0 first.
 

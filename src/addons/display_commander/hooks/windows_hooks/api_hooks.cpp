@@ -36,6 +36,7 @@ SetWindowLongA_pfn SetWindowLongA_Original = nullptr;
 SetWindowLongW_pfn SetWindowLongW_Original = nullptr;
 SetWindowLongPtrA_pfn SetWindowLongPtrA_Original = nullptr;
 SetWindowPos_pfn SetWindowPos_Original = nullptr;
+MoveWindow_pfn MoveWindow_Original = nullptr;
 AdjustWindowRect_pfn AdjustWindowRect_Original = nullptr;
 AdjustWindowRectEx_pfn AdjustWindowRectEx_Original = nullptr;
 GetClientRect_pfn GetClientRect_Original = nullptr;
@@ -403,6 +404,17 @@ LONG_PTR WINAPI SetWindowLongPtrA_Detour(HWND hWnd, int nIndex, LONG_PTR dwNewLo
                                       : SetWindowLongPtrA(hWnd, nIndex, dwNewLong);
 }
 
+// The window is where ApplyWindowChange put it: a move or resize by the game would only be undone again (flicker).
+// ApplyWindowChange's own calls get through, it only calls when the window is not at the target.
+static bool IsWindowAtDisplayCommanderTarget(HWND hWnd) {
+    if (hWnd != g_last_swapchain_hwnd.load() || !DisplayCommanderSizesWindow()) return false;
+    const auto state = g_window_state.load();
+    RECT rect{};
+    return state != nullptr && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
+           && rect.top == state->target_y && rect.right - rect.left == state->target_w
+           && rect.bottom - rect.top == state->target_h;
+}
+
 // Hooked SetWindowPos function
 BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags) {
     CALL_GUARD(utils::get_now_ns());
@@ -413,20 +425,17 @@ BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, i
         hWndInsertAfter = HWND_NOTOPMOST;
     }
 
-    // The window is where ApplyWindowChange put it: a move or resize by the game would only be undone again (flicker).
-    // ApplyWindowChange's own calls get through, it only calls when the window is not at the target.
-    if (hWnd == g_last_swapchain_hwnd.load() && DisplayCommanderSizesWindow()) {
-        const auto state = g_window_state.load();
-        RECT rect{};
-        if (state != nullptr && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
-            && rect.top == state->target_y && rect.right - rect.left == state->target_w
-            && rect.bottom - rect.top == state->target_h) {
-            uFlags |= SWP_NOMOVE | SWP_NOSIZE;
-        }
-    }
+    if (IsWindowAtDisplayCommanderTarget(hWnd)) uFlags |= SWP_NOMOVE | SWP_NOSIZE;
 
     return SetWindowPos_Original ? SetWindowPos_Original(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags)
                                  : SetWindowPos(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags);
+}
+
+BOOL WINAPI MoveWindow_Detour(HWND hWnd, int X, int Y, int nWidth, int nHeight, BOOL bRepaint) {
+    CALL_GUARD(utils::get_now_ns());
+    if (IsWindowAtDisplayCommanderTarget(hWnd)) return TRUE;
+    return MoveWindow_Original ? MoveWindow_Original(hWnd, X, Y, nWidth, nHeight, bRepaint)
+                               : MoveWindow(hWnd, X, Y, nWidth, nHeight, bRepaint);
 }
 
 BOOL WINAPI SetWindowPos_Direct(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags) {
@@ -663,6 +672,10 @@ bool InstallWindowsApiHooks() {
                              "SetWindowPos")) {
         LogError("Failed to create and enable SetWindowPos hook");
     }
+    if (!CreateAndEnableHook(MoveWindow, MoveWindow_Detour, reinterpret_cast<LPVOID*>(&MoveWindow_Original),
+                             "MoveWindow")) {
+        LogError("Failed to create and enable MoveWindow hook");
+    }
 
     // Hook CreateWindowExW (CreateWindowW is a macro that calls CreateWindowExW(0, ...)); bypass via
     // CreateWindowW_Direct
@@ -812,6 +825,7 @@ void UninstallApiHooks() {
     SetWindowLongW_Original = nullptr;
     SetWindowLongPtrA_Original = nullptr;
     SetWindowPos_Original = nullptr;
+    MoveWindow_Original = nullptr;
     AdjustWindowRect_Original = nullptr;
     AdjustWindowRectEx_Original = nullptr;
     GetClientRect_Original = nullptr;

@@ -115,7 +115,8 @@ static LRESULT CALLBACK WindowProc_Detour(HWND hwnd, UINT uMsg, WPARAM wParam, L
     }
     LRESULT ret = IsWindowUnicode(hwnd) ? CallWindowProcW(orig, hwnd, uMsg, wParam, lParam)
                                         : CallWindowProcA(orig, hwnd, uMsg, wParam, lParam);
-    if (uMsg == WM_DESTROY) {
+    // The last message a window gets. WM_DESTROY is too early: Like a Dragon: Gaiden quits on WM_NCDESTROY.
+    if (uMsg == WM_NCDESTROY) {
         utils::SRWLockExclusive guard(utils::g_wndproc_map_lock);
         g_original_wndproc.erase(hwnd);
     }

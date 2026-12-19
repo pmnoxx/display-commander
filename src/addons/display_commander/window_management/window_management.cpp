@@ -235,16 +235,18 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
         if (s.style_changed) {
             LogDebug("ApplyWindowChange: Setting new style %d -> %d", s.current_style, s.new_style);
             // print error
+            SetLastError(ERROR_SUCCESS);  // 0 is also the result when the old style was 0
             auto result = SetWindowLongPtrW(hwnd, GWL_STYLE, s.new_style);
-            if (result == 0) {
+            if (result == 0 && GetLastError() != ERROR_SUCCESS) {
                 LogError("ApplyWindowChange: SetWindowLongPtrW failed with error %lu (0x%lx)", GetLastError(),
                          GetLastError());
             }
         }
         if (s.style_changed_ex) {
             LogDebug("ApplyWindowChange: Setting new ex style %d -> %d", s.current_ex_style, s.new_ex_style);
+            SetLastError(ERROR_SUCCESS);
             auto result = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, s.new_ex_style);
-            if (result == 0) {
+            if (result == 0 && GetLastError() != ERROR_SUCCESS) {
                 LogError("ApplyWindowChange: SetWindowLongPtrW failed with error %lu (0x%lx)", GetLastError(),
                          GetLastError());
             }

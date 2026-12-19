@@ -228,6 +228,9 @@ bool IsReShadeOverlayOpen();
 bool ReShadeControlsCursor();
 // Called by the Display Commander window each frame it is drawn (it calls block_input_next_frame then).
 void NoteDcWindowDrawn();
+// Call each frame ReShade blocks input (overlay, DC window, block_input_next_frame): the clip ReShade restores past
+// our detour when it stops blocking counts as ours.
+void NoteReShadeInputBlockRequested();
 // Present thread, once per frame from reshade_present: true if ReShade blocked the cursor this frame (overlay open or
 // the DC window was drawn). Resets the drawn mark for the next frame.
 bool ConsumeReShadeBlockedThisFrame();

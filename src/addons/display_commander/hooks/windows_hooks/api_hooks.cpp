@@ -285,6 +285,13 @@ EXECUTION_STATE WINAPI SetThreadExecutionState_Detour(EXECUTION_STATE esFlags) {
                                             : SetThreadExecutionState(esFlags);
 }
 
+// Window modes in which ApplyWindowChange sets the window size (same condition as in check_is_background).
+static bool DisplayCommanderSizesWindow() {
+    const int mode = settings::g_mainTabSettings.window_mode.GetValue();
+    return (mode == static_cast<int>(WindowMode::kFullscreen) || mode == static_cast<int>(WindowMode::kAspectRatio))
+           && !settings::g_advancedTabSettings.suppress_window_changes.GetValue();
+}
+
 // AdjustWindowRect(Ex) from the game window's thread: report borders for the style the SetWindowLong* hooks enforce,
 // not the game's own. Otherwise a game that sizes its viewport as window size minus AdjustWindowRect borders loses the
 // stripped caption from its viewport (Styx / UE3 started windowed: 3768x2120 in a 3840x2160 borderless window).
@@ -375,7 +382,18 @@ BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, i
         hWndInsertAfter = HWND_NOTOPMOST;
     }
 
-    // Call original function with unmodified parameters
+    // The window is where ApplyWindowChange put it: a move or resize by the game would only be undone again (flicker).
+    // ApplyWindowChange's own calls get through, it only calls when the window is not at the target.
+    if (hWnd == g_last_swapchain_hwnd.load() && DisplayCommanderSizesWindow()) {
+        const auto state = g_window_state.load();
+        RECT rect{};
+        if (state != nullptr && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
+            && rect.top == state->target_y && rect.right - rect.left == state->target_w
+            && rect.bottom - rect.top == state->target_h) {
+            uFlags |= SWP_NOMOVE | SWP_NOSIZE;
+        }
+    }
+
     return SetWindowPos_Original ? SetWindowPos_Original(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags)
                                  : SetWindowPos(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags);
 }

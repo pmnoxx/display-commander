@@ -381,24 +381,11 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
 
         // Process input normally
         if (shared_state && shared_state->swap_a_b_buttons.load()) {
-            // Swap A and B buttons
-            WORD original_buttons = pState->Gamepad.wButtons;
-            WORD swapped_buttons = original_buttons;
-
-            // If A is pressed, set B instead
-            if (original_buttons & XINPUT_GAMEPAD_A) {
-                swapped_buttons |= XINPUT_GAMEPAD_B;
-                swapped_buttons &= ~XINPUT_GAMEPAD_A;
-                LogInfo("XXX A/B Swap: A pressed -> B set (Controller %lu)", dwUserIndex);
-            }
-            // If B is pressed, set A instead
-            if (original_buttons & XINPUT_GAMEPAD_B) {
-                swapped_buttons |= XINPUT_GAMEPAD_A;
-                swapped_buttons &= ~XINPUT_GAMEPAD_B;
-                LogInfo("XXX A/B Swap: B pressed -> A set (Controller %lu)", dwUserIndex);
-            }
-
-            pState->Gamepad.wButtons = swapped_buttons;
+            const WORD buttons = pState->Gamepad.wButtons;
+            WORD swapped = buttons & ~(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B);
+            if (buttons & XINPUT_GAMEPAD_A) swapped |= XINPUT_GAMEPAD_B;
+            if (buttons & XINPUT_GAMEPAD_B) swapped |= XINPUT_GAMEPAD_A;
+            pState->Gamepad.wButtons = swapped;
         }
 
         // Apply stick mapping and center calibration

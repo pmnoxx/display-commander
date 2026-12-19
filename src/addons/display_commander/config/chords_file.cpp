@@ -207,10 +207,14 @@ bool LoadChordsFile() {
         }
     }
 
-    g_chords_cache.clear();
     std::ifstream file(path);
     if (!file.is_open()) {
         g_chords_loaded = true;
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec)) {
+            LogWarn("Chords file: failed to read %s", path.c_str());
+            return false;
+        }
         TryMigrateFromGameConfig();
         return true;
     }
@@ -231,12 +235,8 @@ bool LoadChordsFile() {
         if (!in_chords) continue;
         std::string k, v;
         if (ParseTomlLine(line, k, v)) {
-            if (k.find("DefaultChordsEnabled") != std::string::npos
-                || k.find("GuideButtonSoloUiToggleOnly") != std::string::npos
-                || k.find("Enabled") != std::string::npos || k.find("BlockInputOnHomeButton") != std::string::npos) {
-                v = NormalizeBoolValue(v);
-            }
-            g_chords_cache[k] = v;
+            // Every key: 0 and 1 are always saved as false and true, also for DefaultMethod, which is a number.
+            g_chords_cache[k] = NormalizeBoolValue(v);
         }
     }
     g_chords_loaded = true;
@@ -290,9 +290,11 @@ void SetChordValue(const char* section, const char* key, const std::string& valu
     if (!section || !key || !IsChordConfigKey(section, key)) return;
     std::string composite = MakeCompositeKey(section, key);
     if (composite.empty()) return;
-    if (!g_chords_loaded) LoadChordsFile();
+    // Read again before every save (another running game may have changed the file); never save over a file that
+    // cannot be read.
+    const bool can_save = LoadChordsFile();
     g_chords_cache[composite] = value;
-    SaveChordsFile();
+    if (can_save) SaveChordsFile();
 }
 
 }  // namespace display_commander::config

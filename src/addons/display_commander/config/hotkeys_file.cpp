@@ -193,10 +193,14 @@ bool LoadHotkeysFile() {
         }
     }
 
-    g_hotkeys_cache.clear();
     std::ifstream file(path);
     if (!file.is_open()) {
         g_hotkeys_loaded = true;
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec)) {
+            LogWarn("Hotkeys file: failed to read %s", path.c_str());
+            return false;
+        }
         TryMigrateFromGameIni();  // One-time migration from game's DisplayCommander.ini if it exists
         return true;  // No file yet, use defaults (or migrated cache)
     }
@@ -270,9 +274,11 @@ bool GetHotkeyValue(const char* key, std::string& value) {
 
 void SetHotkeyValue(const char* key, const std::string& value) {
     if (!key) return;
-    if (!g_hotkeys_loaded) LoadHotkeysFile();
+    // Read again before every save (another running game may have changed the file); never save over a file that
+    // cannot be read.
+    const bool can_save = LoadHotkeysFile();
     g_hotkeys_cache[key] = value;
-    SaveHotkeysFile();
+    if (can_save) SaveHotkeysFile();
 }
 
 }  // namespace display_commander::config

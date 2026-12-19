@@ -69,11 +69,14 @@ bool InputRemapper::initialize() {
 void InputRemapper::cleanup() {
     if (!_initialized.load()) return;
 
-    // Save settings
     save_settings();
 
-    // Clear all remappings
-    clear_all_remaps();
+    // Not clear_all_remaps(): it would save the empty list over the user's.
+    {
+        utils::SRWLockExclusive lock(_srwlock);
+        _remappings.clear();
+        _button_to_remap_index.clear();
+    }
 
     _initialized.store(false);
     LogInfo("InputRemapper::cleanup() - Input remapping cleanup complete");

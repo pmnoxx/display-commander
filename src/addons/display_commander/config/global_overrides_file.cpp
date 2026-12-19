@@ -3,6 +3,7 @@
 #include "toml_line_parser.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/symlink_safe_file.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -64,12 +65,11 @@ bool LoadGlobalOverridesFile() {
 
     if (!EnsureGlobalOverridesFileExists(path)) return false;
 
-
-    g_global_overrides_cache.clear();
     std::ifstream file(path);
     if (!file.is_open()) {
+        LogWarn("Global overrides file: failed to read %s", path.c_str());
         g_global_overrides_loaded = true;
-        return true;
+        return false;
     }
 
     std::string line;
@@ -89,6 +89,9 @@ bool LoadGlobalOverridesFile() {
         std::string k;
         std::string v;
         if (ParseTomlLine(line, k, v)) {
+            // Settings are read as numbers; the template shows true / false.
+            if (v == "true") v = "1";
+            if (v == "false") v = "0";
             g_global_overrides_cache[k] = v;
         }
     }
@@ -101,16 +104,16 @@ bool SaveGlobalOverridesFile() {
     if (path.empty()) return false;
     if (!EnsureGlobalOverridesFileExists(path)) return false;
 
-    std::ofstream file(path);
-    if (!file.is_open()) {
+    std::string text =
+        "# Display Commander — Global overrides\n"
+        "# Keys match Display Commander config; values override game config.\n\n"
+        "[DisplayCommander]\n";
+    for (const auto& kv : g_global_overrides_cache) {
+        text += kv.first + " = " + kv.second + "\n";
+    }
+    if (!display_commander::utils::WriteTextFileReplace(std::filesystem::path(path), text, "Global overrides")) {
         LogError("Global overrides file: failed to save %s", path.c_str());
         return false;
-    }
-    file << "# Display Commander — Global overrides\n";
-    file << "# Keys match Display Commander config; values override game config.\n\n";
-    file << "[DisplayCommander]\n";
-    for (const auto& kv : g_global_overrides_cache) {
-        file << kv.first << " = " << kv.second << "\n";
     }
     return true;
 }
@@ -126,9 +129,11 @@ bool GetGlobalOverrideValue(const char* key, std::string& value) {
 
 void SetGlobalOverrideValue(const char* key, const std::string& value) {
     if (key == nullptr) return;
-    if (!g_global_overrides_loaded) (void)LoadGlobalOverridesFile();
+    // Read again before every save (another running game may have changed the file); never save over a file that
+    // cannot be read.
+    const bool can_save = LoadGlobalOverridesFile();
     g_global_overrides_cache[key] = value;
-    (void)SaveGlobalOverridesFile();
+    if (can_save) (void)SaveGlobalOverridesFile();
 }
 
 }  // namespace display_commander::config

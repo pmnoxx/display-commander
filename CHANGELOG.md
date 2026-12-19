@@ -6,7 +6,6 @@
 
 Known issues:
 - FPS limiter **Low latency mode - experimental** is not working.
-- Sometimes config .toml file gets deleted during save.
 - Dishonored renodx d3d9 -> d3d11 requires to set fps to 2x.
 - Injustice 2/Mortal Kombat 11, alt-tab with prevent fullscreen + continue rendering: prevent minimize doesn't work.
 - Injected reflex is broken after cleanup.
@@ -32,6 +31,7 @@ Planned:
 - [bugfix] **Picture froze with Prevent Tearing** - In some games (Godstrike), switching Prevent Tearing on or off and then changing the window size stopped the picture. The game now keeps running.
 - [bugfix] **Controller button remapping** - Swapping two buttons (A to B and B to A) works. Shortcuts with the Home button work while Home is hidden from the game. Keys no longer stay pressed after you let go or the controller disconnects, and they are no longer typed into another program while the game is in the background.
 - [bugfix] **DLSS quality override** - It no longer switches DLSS on in games where you turned DLSS off (Pragmata).
+- [bugfix] [settings] **Shared settings files** - Saving hotkeys, controller shortcuts or global overrides could lose the file, or undo changes made in another running game or by hand. Drop-down settings in default_settings.toml were ignored; they are now used.
 ## v1.13.0
 - [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.
 

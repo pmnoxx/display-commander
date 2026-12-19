@@ -673,15 +673,15 @@ void InputRemapper::update_button_states(DWORD user_index, WORD button_state) {
 }
 
 void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, WORD current_button_state) {
-    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
-    if (!remap || !remap->enabled) return;
-
-    // If Home-based Display Commander UI solo toggle is pending, any other button press cancels "solo" state
+    // If Home-based Display Commander UI solo toggle is pending, any other button press (mapped or not) cancels "solo"
     if (gamepad_button != XINPUT_GAMEPAD_GUIDE && user_index < XUSER_MAX_COUNT) {
         if (_guide_solo_candidate[user_index].load()) {
             _guide_other_button_pressed[user_index].store(true);
         }
     }
+
+    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
+    if (!remap || !remap->enabled) return;
 
     // Special handling for Home button mapped to Display Commander UI toggle:
     // - We want to trigger the action on Home RELEASE, optionally only if no other buttons were pressed.

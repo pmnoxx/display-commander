@@ -22,12 +22,14 @@ Feature protosal:
 
 
 Planned:
-- TODO (after 2027-02-06, 3 months after v1.0.6): remove the snake_case -> PascalCase config key migration: `kRenamedKeys`, `kRenamedModuleKeys` and `IniFile::RenameKeys` (plus its call in `Initialize`) in `config/display_commander_config.cpp`, and `RenameLegacyChordKey` in `config/chords_file.cpp`.
 - Hotkeys default off / add UI to enabled/disable them globally.
 - Add option (UI or config only), to not conpensave for fps in cutsecnes/UI, when FG disingegaes. (bottleneck, figured out the UI for it) @maxton
 - Improve OSD, instead of (X/Y) frame rate, show text indicating what's bases fps instead.
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
+
+## v1.11.1
+- [settings] [cleanup] **Settings from versions before v1.0.6 are no longer converted** - If you update from a version older than v1.0.6, settings that were renamed in v1.0.6 (such as the FPS limit) go back to their defaults. To keep them, start the game once with v1.11.0 first.
 
 ## v1.11.0
 - [bugfix] **Crash in old games when you switch back to them** - With Continue Rendering on, Fallout and similar Direct3D 9 games in exclusive fullscreen could crash when you switched to another window and back. These games cannot render in the background, so Continue Rendering now leaves them alone. Pick a borderless window mode to keep them running in the background.

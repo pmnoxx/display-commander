@@ -229,7 +229,7 @@ void InputRemapper::remove_default_chord_type(DefaultChordType chord_type) {
         case DefaultChordType::Screenshot:         target_button = XINPUT_GAMEPAD_BACK; break;
         case DefaultChordType::IncreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_RIGHT; break;
         case DefaultChordType::DecreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_LEFT; break;
-        case DefaultChordType::DisplayCommanderUI: target_button = XINPUT_GAMEPAD_LEFT_SHOULDER; break;
+        case DefaultChordType::DisplayCommanderUI: target_button = XINPUT_GAMEPAD_GUIDE; break;
         case DefaultChordType::SystemVolumeUp:     target_button = XINPUT_GAMEPAD_RIGHT_THUMB; break;
         case DefaultChordType::SystemVolumeDown:   target_button = XINPUT_GAMEPAD_LEFT_THUMB; break;
         default:                                   return;

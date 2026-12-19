@@ -260,6 +260,29 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
                 return;
             }
 
+            // A game in its own fullscreen mode (Unity) puts its size straight back. After 10 tries in a row that did
+            // not hold, try once a second instead of on every monitoring tick. Only the monitoring thread gets here.
+            static GlobalWindowState last_try;
+            static HWND last_hwnd = nullptr;
+            static LONGLONG last_try_ns = 0;
+            static int failed_tries = 0;
+            const LONGLONG since_last_ns = utils::get_real_time_ns() - last_try_ns;
+            if (hwnd != last_hwnd || s.target_x != last_try.target_x || s.target_y != last_try.target_y
+                || s.target_w != last_try.target_w || s.target_h != last_try.target_h
+                || since_last_ns > 2 * utils::SEC_TO_NS) {
+                failed_tries = 0;
+            }
+            if (failed_tries >= 10 && !s.style_changed && !s.style_changed_ex && since_last_ns < utils::SEC_TO_NS) {
+                return;
+            }
+            if (++failed_tries == 10) {
+                LogInfo("ApplyWindowChange: the game keeps its own window size, trying once a second from now on. "
+                        "Switch the game to windowed mode to use this size");
+            }
+            last_try = s;
+            last_hwnd = hwnd;
+            last_try_ns = utils::get_real_time_ns();
+
             UINT flags = SWP_NOZORDER | SWP_NOOWNERZORDER;
 
             // Apply all changes in a single SetWindowPos call

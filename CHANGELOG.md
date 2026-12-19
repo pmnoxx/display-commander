@@ -31,6 +31,7 @@ Planned:
 
 - [bugfix] **FPS shown twice as high in OpenGL and Vulkan games** - The FPS counter and frame time graph counted every frame twice in these games (for example 288 instead of 144 in The Swapper). The FPS limit itself was already correct.
 - [bugfix] **Window size and borderless fullscreen in The Swapper and similar games** - Some games kept their old window size when you picked a window mode or size, so the window was a little larger than the screen or did not shrink. The size you pick is now used.
+- [bugfix] **Games that insist on their own fullscreen size** - Display Commander no longer tries to resize the window dozens of times per second in games like Hollow Knight. Switch such a game to windowed mode to use a smaller window.
 ## v1.9.0
 - [new feature] [ui] **Suggest a feature from the main tab** - The *Support* section now has a *Suggest a feature* button next to *Report issue*. It opens a new GitHub feature request in your browser with a few questions and your game, GPU, Windows and version info filled in. Nothing is sent until you submit it there.
 

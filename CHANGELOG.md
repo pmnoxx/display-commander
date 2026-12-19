@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.16.2
+- [bugfix] [compatibility] **Reflex FPS limit did nothing in games with NVIDIA Streamline** - In games such as Like a Dragon Gaiden, the Reflex FPS limiter with Inject Reflex let the game run uncapped. These games have Reflex in their own graphics settings, so Display Commander no longer injects it there and the Display Commander window tells you to turn on Reflex in the game. The default FPS limiter works as before.
+
 ## v1.16.1
 - [bugfix] **Hotkeys acted in a game in the background** - With two games running, a game whose Display Commander window was left open also reacted to hotkeys pressed in the other game. Hotkeys now only work in the game you are in.
 

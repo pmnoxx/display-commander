@@ -665,6 +665,7 @@ std::atomic<bool> g_dlssg_was_active_once{false};
 std::atomic<bool> g_ray_reconstruction_was_active_once{false};
 std::atomic<bool> g_streamline_dlssg_fg_enabled{false};
 std::atomic<bool> g_streamline_dlss_enabled{false};
+std::atomic<bool> g_streamline_loaded{false};
 
 // Unified game Reflex sleep mode params (D3D and Vulkan both write; read for Game Defaults)
 static GameReflexSleepModeParams g_game_reflex_sleep_mode_params = {};

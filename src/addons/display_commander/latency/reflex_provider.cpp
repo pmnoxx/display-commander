@@ -6,6 +6,7 @@
 PCLSTATS_DEFINE()
 #include "../hooks/nvidia/pclstats_etw_hooks.hpp"
 #include "../settings/main_tab_settings.hpp"
+#include "../swapchain_events.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
 #include "../utils/timing.hpp"
@@ -108,7 +109,7 @@ void ReflexProvider::EnsurePCLStatsInitialized() {
     // and after the same frame warmup as ReflexManager::Sleep (avoid early-init during startup).
     // Without inject reflex we must not PCLSTATS_INIT(); EmitPclStatsMarker skips TraceLoggingWrite if not initialized.
     if (!_is_pcl_initialized && settings::g_mainTabSettings.pcl_stats_enabled.GetValue() &&
-        settings::g_mainTabSettings.inject_reflex.GetValue() &&
+        IsInjectedReflexEnabled() &&
         g_global_frame_id.load(std::memory_order_acquire) > 500 && !PclStatsForeignInitObserved()) {
         PCLSTATS_INIT(0);
         _is_pcl_initialized = true;
@@ -138,7 +139,7 @@ bool ReflexProvider::IsInitialized() const { return reflex_manager_.IsInitialize
 bool ReflexProvider::SetMarker(NV_LATENCY_MARKER_TYPE marker) {
     if (!IsInitialized()) return false;
     if (settings::g_mainTabSettings.pcl_stats_enabled.GetValue() &&
-        settings::g_mainTabSettings.inject_reflex.GetValue()) {
+        IsInjectedReflexEnabled()) {
         EnsurePCLStatsInitialized();
     }
     static bool first_call = true;

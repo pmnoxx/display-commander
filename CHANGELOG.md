@@ -29,6 +29,7 @@ Planned:
 
 - [bugfix] [critical] **Display Commander did nothing when renamed to d3d11.dll or dxgi.dll** - Since v1.13.0, some games (Godstrike) started without the overlay and without any Display Commander feature when it was installed this way. It works again. Installed as a ReShade add-on, it was not affected.
 - [bugfix] **FPS limit stayed on after you switched it off** - With the Reflex limiter mode, unticking the FPS limiter kept the last limit. It is now removed.
+- [bugfix] **Picture froze with Prevent Tearing** - In some games (Godstrike), switching Prevent Tearing on or off and then changing the window size stopped the picture. The game now keeps running.
 ## v1.13.0
 - [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.
 

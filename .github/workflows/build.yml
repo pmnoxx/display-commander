@@ -32,17 +32,19 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Setup Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v5
-
+      # vcvarsall instead of ilammy/msvc-dev-cmd and gha-setup-ninja (Node 20 only); it also puts VS's CMake and Ninja on PATH.
       - name: Setup MSVC (${{ matrix.devcmd_arch }})
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.devcmd_arch }}
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.devcmd_arch }} >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvarsall failed ($LASTEXITCODE)" }
+          $vars | Where-Object { $_ -match '^[^=]+=' } | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.devcmd_arch }} >nul && where cl ninja cmake"
 
       - name: Configure
         shell: bash
@@ -71,7 +73,7 @@ jobs:
           echo "artifact_dir=artifacts" >> $GITHUB_OUTPUT
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zzz-display-commander-${{ matrix.artifact_suffix }}
           path: ${{ steps.collect.outputs.artifact_dir }}/*
@@ -86,7 +88,7 @@ jobs:
       release: ${{ steps.check.outputs.release }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -115,7 +117,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -143,20 +145,20 @@ jobs:
           sed -i 's/^          //' release_body_latest.txt
 
       - name: Download build artifacts (x64)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: zzz-display-commander-addon64
           path: artifacts
 
       - name: Download build artifacts (x86)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: zzz-display-commander-addon32
           path: artifacts
 
       - name: Create Tag Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             artifacts/*
@@ -165,7 +167,7 @@ jobs:
 
       - name: Create/Update Latest Release (main)
         if: github.ref == 'refs/heads/main'
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@v1.21.0
         with:
           tag: latest
           # Commit to create the tag at if it is missing (otherwise GitHub uses the release's stored target branch).

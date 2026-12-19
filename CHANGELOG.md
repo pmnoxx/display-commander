@@ -30,6 +30,7 @@ Planned:
 - Show override from NPI for DLSS presets. @adap
 
 - [bugfix] **FPS shown twice as high in OpenGL and Vulkan games** - The FPS counter and frame time graph counted every frame twice in these games (for example 288 instead of 144 in The Swapper). The FPS limit itself was already correct.
+- [bugfix] **Window size and borderless fullscreen in The Swapper and similar games** - Some games kept their old window size when you picked a window mode or size, so the window was a little larger than the screen or did not shrink. The size you pick is now used.
 ## v1.9.0
 - [new feature] [ui] **Suggest a feature from the main tab** - The *Support* section now has a *Suggest a feature* button next to *Report issue*. It opens a new GitHub feature request in your browser with a few questions and your game, GPU, Windows and version info filled in. Nothing is sent until you submit it there.
 

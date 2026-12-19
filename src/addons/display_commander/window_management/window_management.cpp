@@ -369,6 +369,13 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
                 LogError("ApplyWindowChange: SetWindowPos failed with error %lu (0x%lx)", error, error);
             } else {
                 LogDebug("ApplyWindowChange: SetWindowPos succeeded");
+                // Fixed-size windows (SDL2) get their old size back through WM_GETMINMAXINFO: set it without asking.
+                RECT rect{};
+                if (s.needs_resize && GetWindowRect(hwnd, &rect) != FALSE
+                    && (rect.right - rect.left != final_width || rect.bottom - rect.top != final_height)) {
+                    SetWindowPos(hwnd, nullptr, s.target_x, s.target_y, final_width, final_height,
+                                 flags | SWP_NOSENDCHANGING);
+                }
             }
         }
     }

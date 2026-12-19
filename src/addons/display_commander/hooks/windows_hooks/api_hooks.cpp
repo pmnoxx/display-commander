@@ -629,6 +629,7 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable SetWindowLongA hook");
     }
 
+#ifdef _WIN64  // 32-bit: SetWindowLongPtrW/A are macros for SetWindowLongW/A, already hooked above
     // Hook SetWindowLongW
     if (!CreateAndEnableHook(SetWindowLongW, SetWindowLongW_Detour, reinterpret_cast<LPVOID*>(&SetWindowLongW_Original),
                              "SetWindowLongW")) {
@@ -640,6 +641,7 @@ bool InstallWindowsApiHooks() {
                              reinterpret_cast<LPVOID*>(&SetWindowLongPtrA_Original), "SetWindowLongPtrA")) {
         LogError("Failed to create and enable SetWindowLongPtrA hook");
     }
+#endif
 
     if (!CreateAndEnableHook(AdjustWindowRect, AdjustWindowRect_Detour,
                              reinterpret_cast<LPVOID*>(&AdjustWindowRect_Original), "AdjustWindowRect")) {

@@ -29,6 +29,7 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+- [bugfix] **FPS shown twice as high in OpenGL and Vulkan games** - The FPS counter and frame time graph counted every frame twice in these games (for example 288 instead of 144 in The Swapper). The FPS limit itself was already correct.
 ## v1.9.0
 - [new feature] [ui] **Suggest a feature from the main tab** - The *Support* section now has a *Suggest a feature* button next to *Report issue*. It opens a new GitHub feature request in your browser with a few questions and your game, GPU, Windows and version info filled in. Nothing is sent until you submit it there.
 

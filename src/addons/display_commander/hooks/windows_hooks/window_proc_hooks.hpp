@@ -21,7 +21,7 @@ bool WindowHasBorder(HWND hwnd);
 bool InstallWindowProcHooks(HWND hwnd);
 void UninstallWindowProcHooks();
 
-// Get continue rendering status for debugging
+// Continue Rendering is on and can work (not for a D3D9 device in exclusive fullscreen)
 bool IsContinueRenderingEnabled();
 
 // Fake activation functions

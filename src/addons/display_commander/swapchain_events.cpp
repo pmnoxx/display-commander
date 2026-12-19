@@ -88,6 +88,8 @@ bool WindowHasReShadeRuntime(void* hwnd) {
 }
 }  // namespace
 
+std::atomic<bool> g_d3d9_exclusive_fullscreen{false};
+
 // D3D9 flip model upgrade, step 1: FLIPEX needs a D3D9Ex device, so ask ReShade to create the device as D3D9Ex.
 bool OnCreateDeviceFlipUpgrade(reshade::api::device_api api, uint32_t& api_version) {
     if (api != reshade::api::device_api::d3d9) return false;
@@ -612,6 +614,7 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
             }
         }
 
+        g_d3d9_exclusive_fullscreen.store(desc.fullscreen_state && !g_d3d9_device_is_ex.load());
         return modified;
     } else if (is_dxgi) {
         // Apply sync interval setting if enabled

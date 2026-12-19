@@ -183,7 +183,7 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
         ReflexProvider::EmitPclStatsMarker(static_cast<uint32_t>(PC_LATENCY_PING), g_pclstats_frame_id.load());
     }
 
-    bool continue_rendering_enabled = settings::g_advancedTabSettings.continue_rendering.GetValue();
+    bool continue_rendering_enabled = IsContinueRenderingEnabled();
 
     // Send fake activation messages once when continue rendering is enabled
     HWND game_window = GetGameWindow();
@@ -544,7 +544,11 @@ void UninstallWindowProcHooks() {
     g_original_wndproc.clear();
 }
 
-bool IsContinueRenderingEnabled() { return settings::g_advancedTabSettings.continue_rendering.GetValue(); }
+bool IsContinueRenderingEnabled() {
+    // A lost D3D9 device cannot render: a game told it is still active recreates it in the background and crashes
+    // (Fallout's ddraw wrapper), so it gets to see the focus loss.
+    return settings::g_advancedTabSettings.continue_rendering.GetValue() && !g_d3d9_exclusive_fullscreen.load();
+}
 
 // Fake activation functions
 void SendFakeActivationMessages(HWND hwnd) {

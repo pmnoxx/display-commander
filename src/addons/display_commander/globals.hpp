@@ -486,6 +486,8 @@ struct PerfSample {
 // Window management
 /** Current window mode from main tab settings. */
 WindowMode GetCurrentWindowMode();
+// Plain (non-Ex) D3D9 device in exclusive fullscreen: it is lost while another window is in front.
+extern std::atomic<bool> g_d3d9_exclusive_fullscreen;
 /** True when window mode implies "prevent exclusive fullscreen" (all modes except kNoChanges). */
 inline bool ShouldPreventExclusiveFullscreen() { return GetCurrentWindowMode() != WindowMode::kNoChanges; }
 extern std::atomic<AspectRatioType> s_aspect_index;

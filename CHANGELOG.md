@@ -29,6 +29,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.11.0
+- [bugfix] **Crash in old games when you switch back to them** - With Continue Rendering on, Fallout and similar Direct3D 9 games in exclusive fullscreen could crash when you switched to another window and back. These games cannot render in the background, so Continue Rendering now leaves them alone. Pick a borderless window mode to keep them running in the background.
+
 ## v1.10.0
 - [bugfix] **FPS shown twice as high in OpenGL and Vulkan games** - The FPS counter and frame time graph counted every frame twice in these games (for example 288 instead of 144 in The Swapper). The FPS limit itself was already correct.
 - [bugfix] **Window size and borderless fullscreen in The Swapper and similar games** - Some games kept their old window size when you picked a window mode or size, so the window was a little larger than the screen or did not shrink. The size you pick is now used.

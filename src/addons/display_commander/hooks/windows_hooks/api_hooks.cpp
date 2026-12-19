@@ -17,6 +17,7 @@
 #include "../loadlibrary_hooks.hpp"
 #include "../nvidia/pclstats_etw_hooks.hpp"
 #include "../opengl/opengl_hooks.hpp"
+#include "window_proc_hooks.hpp"
 #include "windows_message_hooks.hpp"
 
 namespace display_commanderhooks {
@@ -100,7 +101,7 @@ HWND WINAPI GetFocus_Detour() {
         return hwnd;
     }
 
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue()) {
+    if (IsContinueRenderingEnabled()) {
         HWND game_hwnd = g_last_swapchain_hwnd.load();
         if (game_hwnd != nullptr) {
             RecordCRDebug(CR_GetFocus, reinterpret_cast<uintptr_t>(game_hwnd), true);
@@ -127,7 +128,7 @@ HWND WINAPI GetForegroundWindow_Detour() {
         return hwnd;
     }
 
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue()) {
+    if (IsContinueRenderingEnabled()) {
         HWND game_hwnd = g_last_swapchain_hwnd.load();
         if (game_hwnd != nullptr) {
             RecordCRDebug(CR_GetForegroundWindow, reinterpret_cast<uintptr_t>(game_hwnd), true);
@@ -149,7 +150,7 @@ HWND WINAPI GetActiveWindow_Detour() {
         return hwnd;
     }
 
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue()) {
+    if (IsContinueRenderingEnabled()) {
         HWND game_hwnd = g_last_swapchain_hwnd.load();
         if (game_hwnd == nullptr) {
             RecordCRDebug(CR_GetActiveWindow, 0, false);
@@ -178,7 +179,7 @@ HWND WINAPI GetActiveWindow_Detour() {
 BOOL WINAPI GetGUIThreadInfo_Detour(DWORD idThread, PGUITHREADINFO pgui) {
     CALL_GUARD(utils::get_now_ns());
     HWND game_hwnd = g_last_swapchain_hwnd.load();
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue() && game_hwnd != nullptr && IsWindow(game_hwnd)) {
+    if (IsContinueRenderingEnabled() && game_hwnd != nullptr && IsWindow(game_hwnd)) {
         // Call original function first
         BOOL result =
             GetGUIThreadInfo_Original ? GetGUIThreadInfo_Original(idThread, pgui) : GetGUIThreadInfo(idThread, pgui);
@@ -234,7 +235,7 @@ bool IsWindowVisible_direct(HWND hwnd) {
 // Hooked IsIconic: when Continue Rendering is on, game window must not appear minimized (games treat minimized as
 // background).
 BOOL WINAPI IsIconic_Detour(HWND hWnd) {
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue() && hWnd == g_last_swapchain_hwnd.load()) {
+    if (IsContinueRenderingEnabled() && hWnd == g_last_swapchain_hwnd.load()) {
         RecordCRDebug(CR_IsIconic, 0, true);  // we return FALSE (0)
         return FALSE;                         // Spoof "not minimized"
     }
@@ -246,7 +247,7 @@ BOOL WINAPI IsIconic_Detour(HWND hWnd) {
 // Hooked IsWindowVisible: when Continue Rendering is on, game window must appear visible (some games check this for
 // foreground).
 BOOL WINAPI IsWindowVisible_Detour(HWND hWnd) {
-    if (settings::g_advancedTabSettings.continue_rendering.GetValue() && hWnd == g_last_swapchain_hwnd.load()) {
+    if (IsContinueRenderingEnabled() && hWnd == g_last_swapchain_hwnd.load()) {
         RecordCRDebug(CR_IsWindowVisible, 1, true);  // we return TRUE (1)
         return TRUE;                                 // Spoof "visible"
     }
@@ -261,7 +262,7 @@ BOOL WINAPI GetWindowPlacement_Detour(HWND hWnd, WINDOWPLACEMENT* lpwndpl) {
     CALL_GUARD_NO_TS();
     BOOL result =
         GetWindowPlacement_Original ? GetWindowPlacement_Original(hWnd, lpwndpl) : GetWindowPlacement(hWnd, lpwndpl);
-    if (result && lpwndpl != nullptr && settings::g_advancedTabSettings.continue_rendering.GetValue()
+    if (result && lpwndpl != nullptr && IsContinueRenderingEnabled()
         && hWnd == g_last_swapchain_hwnd.load()) {
         if (lpwndpl->showCmd == SW_SHOWMINIMIZED) {
             lpwndpl->showCmd = SW_SHOWNORMAL;  // Spoof "not minimized"

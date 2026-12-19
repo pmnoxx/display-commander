@@ -139,6 +139,10 @@ static RECT s_last_clip_cursor = {};
 // The clip this instance has in force right now: set when we apply one (ClipCursorToGameWindow, RestoreClipCursor)
 // or pass the game's call through; cleared when we release it. Empty = we own no clip.
 static RECT s_applied_clip_cursor = {};
+// Set while ReShade blocks input (overlay, DC window, block_input_next_frame). ReShade then clears the clip and, once it
+// stops blocking, restores the game's last rectangle with its own trampoline, past ClipCursor_Detour. Until we release it, a
+// clip equal to the game's last rectangle is ours.
+static bool s_reshade_restores_game_clip = false;
 static SRWLOCK s_clip_lock = SRWLOCK_INIT;
 
 static bool SameRect(const RECT& a, const RECT& b) {
@@ -881,6 +885,12 @@ bool IsReShadeOverlayOpen() { return s_reshade_overlay_open.load(std::memory_ord
 
 void NoteDcWindowDrawn() { s_dc_window_drawn.store(true, std::memory_order_relaxed); }
 
+void NoteReShadeInputBlockRequested() {
+    AcquireSRWLockExclusive(&s_clip_lock);
+    s_reshade_restores_game_clip = true;
+    ReleaseSRWLockExclusive(&s_clip_lock);
+}
+
 bool ReShadeControlsCursor() {
     return s_reshade_overlay_open.load(std::memory_order_relaxed)
            || s_dc_window_drawn.load(std::memory_order_relaxed)
@@ -935,15 +945,21 @@ void ReleaseOwnedClipCursor() {
         return;
     }
     // No clip: the rectangle is the whole virtual screen.
+    const RECT screen = VirtualScreenRect();
     AcquireSRWLockExclusive(&s_clip_lock);
-    if (SameRect(current, VirtualScreenRect())) {
+    if (SameRect(current, screen)) {
         s_applied_clip_cursor = RECT{};
         ReleaseSRWLockExclusive(&s_clip_lock);
         return;
     }
     // Ours only if we have a clip in force and it is still the system clip. Rectangles that merely match (the game
     // window, the game's last request) are not enough: another instance may have clipped to the same coordinates.
-    if (!NonEmptyRect(s_applied_clip_cursor) || !SameRect(current, s_applied_clip_cursor)) {
+    // Exception: the game's last rectangle after ReShade blocked input for us (ReShade restored it, not the detour).
+    RECT game_clip{};
+    const bool restored_by_reshade = s_reshade_restores_game_clip
+                                     && IntersectRect(&game_clip, &s_last_clip_cursor, &screen) != FALSE
+                                     && SameRect(current, game_clip);
+    if (!restored_by_reshade && (!NonEmptyRect(s_applied_clip_cursor) || !SameRect(current, s_applied_clip_cursor))) {
         const RECT ours = s_applied_clip_cursor;
         ReleaseSRWLockExclusive(&s_clip_lock);
         LogInfo("ReleaseOwnedClipCursor: clip (%ld,%ld)-(%ld,%ld) not ours (ours (%ld,%ld)-(%ld,%ld)), not released",
@@ -956,6 +972,7 @@ void ReleaseOwnedClipCursor() {
     ClipCursor_Direct(nullptr);
     // We no longer own a clip. s_last_clip_cursor (the game's request) is kept so focus regain can restore it.
     s_applied_clip_cursor = RECT{};
+    s_reshade_restores_game_clip = false;
     ReleaseSRWLockExclusive(&s_clip_lock);
 }
 

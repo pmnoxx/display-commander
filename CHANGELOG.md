@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.17.0
+- [bugfix] **Mouse no longer stays locked to the game after alt-tab** - With keyboard blocking set to Always (or the ReShade or Display Commander window open), games that keep the mouse inside their window (for example Styx) could keep it locked there after you switched to another program. The mouse is now free as soon as the game is in the background.
+
 ## v1.16.4
 - [removal] **Downloads are no longer signed** - Display Commander downloads no longer carry a signature, and Display Commander no longer checks its own signature when it starts. It loads the same way whether or not the file was changed.
 

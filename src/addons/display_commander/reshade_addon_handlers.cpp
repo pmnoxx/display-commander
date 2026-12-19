@@ -224,6 +224,7 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
     static bool s_apply_cursor_lock_next_frame = false;
     const bool ui_open = display_commanderhooks::ConsumeReShadeBlockedThisFrame();
     if (ui_open) {
+        display_commanderhooks::NoteReShadeInputBlockRequested();
         s_apply_cursor_lock_next_frame = false;  // reopened before we applied: wait for the next close
     } else if (s_apply_cursor_lock_next_frame) {
         s_apply_cursor_lock_next_frame = false;
@@ -235,7 +236,14 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
     // Never while in the background. ReShade's input blocking calls ClipCursor(nullptr) every frame
     // (block_mouse_cursor_warping), and the clip is system-wide: a background game would clear the foreground game's
     // clip on every frame. Our own message / input hooks already block input in the background.
+    // When we stop asking ReShade to block, its draw_gui (which runs before reshade_present) puts the game's clip back
+    // one frame later, past our ClipCursor detour. Release it here: the game may not call ClipCursor again for a while.
+    static int s_release_frames_after_block = 0;
     if (g_app_in_background.load()) {
+        if (s_release_frames_after_block > 0) {
+            --s_release_frames_after_block;
+            display_commanderhooks::ReleaseOwnedClipCursor();
+        }
         return;
     }
     // Lock to window follows the client area when the window moves or resizes (Win+arrow, the window layout).
@@ -250,6 +258,8 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
     const bool should_block_mouse_or_keyboard = display_commanderhooks::ShouldBlockMouseInput()
                                                 || display_commanderhooks::ShouldBlockKeyboardInput();
     if (should_block_mouse_or_keyboard) {
+        display_commanderhooks::NoteReShadeInputBlockRequested();
+        s_release_frames_after_block = 2;
         runtime->block_input_next_frame();
     }
 }

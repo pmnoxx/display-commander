@@ -5,6 +5,7 @@
 #include "config/override_reshade_settings.hpp"
 #include "globals.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "settings/main_tab_settings.hpp"
 #include "swapchain_events.hpp"
 #include "utils/detour_call_tracker.hpp"
 #include "utils/logging.hpp"
@@ -236,6 +237,14 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
     // clip on every frame. Our own message / input hooks already block input in the background.
     if (g_app_in_background.load()) {
         return;
+    }
+    // Lock to window follows the client area when the window moves or resizes (Win+arrow, the window layout).
+    static RECT s_locked_client{};
+    WINDOWINFO info{sizeof(info)};
+    if (!ui_open && settings::g_mainTabSettings.clip_cursor_enabled.GetValue() && GetWindowInfo(hwnd, &info)
+        && !EqualRect(&info.rcClient, &s_locked_client)) {
+        s_locked_client = info.rcClient;
+        display_commanderhooks::ApplyCursorLock(false);
     }
     // ReShade invokes this after the overlay for this runtime; block_input_next_frame() targets the next frame.
     const bool should_block_mouse_or_keyboard = display_commanderhooks::ShouldBlockMouseInput()

@@ -1692,6 +1692,7 @@ void OnModuleLoaded(const std::wstring& moduleName, HMODULE hModule) {
     display_commander::features::smooth_motion::OnModuleLoaded(moduleName);
 
     if (lowerModuleName.find(L"sl.interposer.dll") != std::wstring::npos) {
+        g_streamline_loaded.store(true, std::memory_order_release);
         if (InstallStreamlineHooks(hModule)) {
             LogInfo("[OnModuleLoaded] Streamline hooks installed successfully");
         } else {

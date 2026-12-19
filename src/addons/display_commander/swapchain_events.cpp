@@ -42,7 +42,10 @@ static bool GetReflexBoost();
 static bool GetReflexSleepEnabled();
 static bool GetReflexSendMarkers();
 
-bool IsInjectedReflexEnabled() { return settings::g_mainTabSettings.inject_reflex.GetValue(); }
+// Streamline games offer Reflex in their own settings; DC's injected Sleep does not pace through the Streamline proxy device.
+bool IsInjectedReflexEnabled() {
+    return settings::g_mainTabSettings.inject_reflex.GetValue() && !g_streamline_loaded.load(std::memory_order_acquire);
+}
 
 #include <algorithm>
 #include <atomic>

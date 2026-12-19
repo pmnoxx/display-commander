@@ -876,6 +876,10 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
                 double raw_ns = static_cast<double>(g_sleep_reflex_native_ns.load());
                 imgui.SetTooltipEx("Smoothed interval using rolling average. Raw: %.1f ms", raw_ns / 1000000.0);
             }
+        } else if (g_streamline_loaded.load()) {
+            imgui.TextColored(ui::colors::TEXT_WARNING,
+                              ICON_FK_WARNING " This game uses Streamline and is not using Reflex: turn on Reflex in the "
+                                              "game's settings or switch FPS Limiter Mode to DC's fps limiter");
         } else if (!IsInjectedReflexEnabled()) {
             imgui.TextColored(ui::colors::TEXT_WARNING,
                               ICON_FK_WARNING " This game is not using Reflex, so the FPS limit has no effect: turn on "
@@ -940,7 +944,11 @@ static void DrawDisplaySettings_FpsLimiterAdvanced(display_commander::ui::IImGui
                 "When the game has no native Reflex, use the addon's Reflex (sleep + latency markers) for low "
                 "latency.");
         }
-        if (settings::g_mainTabSettings.inject_reflex.GetValue()) {
+        if (g_streamline_loaded.load() && settings::g_mainTabSettings.inject_reflex.GetValue()) {
+            imgui.SameLine();
+            imgui.TextColored(ui::colors::TEXT_WARNING, "Off: this game uses Streamline, turn on Reflex in the game");
+        }
+        if (IsInjectedReflexEnabled()) {
             {
                 imgui.SameLine();
                 const LONGLONG now_ns = utils::get_now_ns();

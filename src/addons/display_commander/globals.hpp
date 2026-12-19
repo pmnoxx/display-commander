@@ -1001,6 +1001,8 @@ extern std::atomic<bool> g_ray_reconstruction_was_active_once;
 extern std::atomic<bool> g_streamline_dlssg_fg_enabled;
 // Streamline (Vulkan/sl.dlss): true when slDLSSSetOptions/slDLSSGetOptimalSettings reported DLSS mode != eOff
 extern std::atomic<bool> g_streamline_dlss_enabled;
+// sl.interposer.dll is loaded: the game can turn on Reflex itself, so DC does not inject it
+extern std::atomic<bool> g_streamline_loaded;
 
 // NGX Parameter Storage (SRWLOCK-protected mirrors for hooks and UI)
 extern UnifiedParameterMap g_ngx_parameters;  // Unified NGX parameters supporting all types

@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.15.0
+- [new feature] **Fix offered when a 32-bit game runs out of memory** - When a 32-bit game crashes and Windows lets it use only 2 GB of memory, Display Commander asks whether it should let the game use 4 GB. Yes keeps a copy of the original game file next to it (ending in .dc_backup) and changes one setting in the game file. A game update or a Steam file check undoes the change, and games with anti-cheat may refuse the changed file (put the backup back then). Seen in The Swapper with ReShade at 4K.
+
 ## v1.14.0
 - [bugfix] [critical] **Display Commander did nothing when renamed to d3d11.dll or dxgi.dll** - Since v1.13.0, some games (Godstrike) started without the overlay and without any Display Commander feature when it was installed this way. It works again. Installed as a ReShade add-on, it was not affected.
 - [bugfix] **FPS limit stayed on after you switched it off** - With the Reflex limiter mode, unticking the FPS limiter kept the last limit. It is now removed.

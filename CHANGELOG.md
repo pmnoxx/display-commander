@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.16.3
+- [bugfix] [compatibility] **No picture with another mod's dxgi.dll in the game folder** - With Display Commander installed as d3d11.dll (or another DLL name) next to a different mod's dxgi.dll, the game often started without ReShade and Display Commander seeing it, or bypassed the other mod. Both mods now load together reliably.
+
 ## v1.16.2
 - [bugfix] [compatibility] **Reflex FPS limit did nothing in games with NVIDIA Streamline** - In games such as Like a Dragon Gaiden, the Reflex FPS limiter with Inject Reflex let the game run uncapped. These games have Reflex in their own graphics settings, so Display Commander no longer injects it there and the Display Commander window tells you to turn on Reflex in the game. The default FPS limiter works as before.
 

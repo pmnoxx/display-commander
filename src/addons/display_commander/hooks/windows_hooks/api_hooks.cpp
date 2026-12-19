@@ -539,16 +539,8 @@ HRESULT CreateDXGIFactory1_Direct(REFIID riid, void** ppFactory) {
     }
     HMODULE dxgi_module = GetModuleHandleW(L"dxgi.dll");
     if (dxgi_module == nullptr) {
-        WCHAR path[MAX_PATH];
-        if (GetSystemDirectoryW(path, MAX_PATH) == 0) {
-            return HRESULT_FROM_WIN32(GetLastError());
-        }
-        size_t len = std::wcslen(path);
-        if (len + 11 >= MAX_PATH) {
-            return E_FAIL;
-        }
-        wcscat_s(path, MAX_PATH, L"\\dxgi.dll");
-        dxgi_module = LoadLibraryW(path);
+        // By name, not the system path: another mod's dxgi.dll in the game folder must stay the one the game gets.
+        dxgi_module = LoadLibraryW(L"dxgi.dll");
     }
     if (dxgi_module == nullptr) {
         return E_FAIL;

@@ -792,9 +792,6 @@ BOOL WINAPI GetKeyboardState_Detour(PBYTE lpKeyState) {
     // Call original function first
     BOOL result = GetKeyboardState_Original ? GetKeyboardState_Original(lpKeyState) : GetKeyboardState(lpKeyState);
 
-    // Track unsuppressed calls (when we call the original function)
-    g_hook_stats[HOOK_GetKeyboardState].increment_unsuppressed();
-
     // Test setting: Block GetKeyboardState
     if (result && lpKeyState != nullptr
         && settings::g_experimentalTabSettings.test_block_keyboard_getkeyboardstate.GetValue()) {
@@ -815,6 +812,8 @@ BOOL WINAPI GetKeyboardState_Detour(PBYTE lpKeyState) {
         if (count % 1000 == 0) {
             LogInfo("Cleared keyboard state for input blocking");
         }
+    } else {
+        g_hook_stats[HOOK_GetKeyboardState].increment_unsuppressed();
     }
     if (result) {
         for (int vk = 0; vk < 256; ++vk)
@@ -1157,7 +1156,7 @@ SHORT WINAPI GetAsyncKeyState_Detour(int vKey) {
     }
 
     // If input blocking is enabled, return 0 for all keys
-    if (ShouldBlockKeyboardInput() && (vKey >= 0x08 && vKey <= 0xFF)) {
+    if (ShouldBlockKeyboardInput() && (vKey < VK_LBUTTON || vKey > VK_XBUTTON2)) {
         return 0;  // Block input
     }
     if (ShouldBlockMouseInput() && (vKey >= VK_LBUTTON && vKey <= VK_XBUTTON2)) {

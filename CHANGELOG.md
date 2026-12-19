@@ -34,6 +34,7 @@ Planned:
 - [bugfix] **Games that insist on their own fullscreen size** - Display Commander no longer tries to resize the window dozens of times per second in games like Hollow Knight. Switch such a game to windowed mode to use a smaller window.
 - [bugfix] **Borderless fullscreen in Dishonored, Styx and similar games** - The window no longer keeps changing size, the taskbar stays hidden, and the ReShade overlay and effects show up in fullscreen.
 - [bugfix] **Mouse stuck in the game window in the background** - With Continue Rendering on, some games (for example Styx) kept the mouse locked to their window while you worked in another program. The mouse is now free whenever the game is not in front.
+- [bugfix] **Crash when closing a game** - Some games showed a crash while closing with Display Commander loaded.
 ## v1.9.0
 - [new feature] [ui] **Suggest a feature from the main tab** - The *Support* section now has a *Suggest a feature* button next to *Report issue*. It opens a new GitHub feature request in your browser with a few questions and your game, GPU, Windows and version info filled in. Nothing is sent until you submit it there.
 

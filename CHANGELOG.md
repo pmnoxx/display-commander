@@ -28,6 +28,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.13.0
+- [bugfix] **Crash while closing a game** - Fallout (and possibly other older games) could crash in the background each time you closed it. It now closes cleanly.
+
 ## v1.12.0
 - [bugfix] **Games that stayed running after you closed them** - Closing the window of some games (Like a Dragon Gaiden) made the window disappear, but the game kept running in the background. It now closes fully.
 - [bugfix] **Window size in more games** - Some games (Like a Dragon Gaiden) went back to their own window size right after you picked one in Display Commander. The size you pick now stays.

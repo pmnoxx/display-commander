@@ -2478,6 +2478,7 @@ void Update() {
         }
         // Use the original GetAsyncKeyState to get real keyboard state
         SHORT state = GetAsyncKeyState_Direct(vKey);
+        if (g_injected_keys_down[vKey].load(std::memory_order_relaxed)) state |= static_cast<SHORT>(0x8000);
         if (g_global_frame_id.load() > 500 && first_reshade_runtime != nullptr) {
             state |= first_reshade_runtime->is_key_down(vKey) ? 0x8000 : 0;
         }

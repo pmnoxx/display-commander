@@ -267,6 +267,8 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
     else if (api == reshade::api::device_api::d3d9) {
     } else if (api == reshade::api::device_api::vulkan) {
         LogInfo("[hookToSwapChain] Vulkan API detected, not supported yet");
+    } else if (api == reshade::api::device_api::opengl) {
+        LogInfo("[hookToSwapChain] OpenGL API detected, no swap chain to hook");
     } else {
         LogError("[hookToSwapChain] Unsupported API: %d", api);
     }

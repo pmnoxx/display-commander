@@ -6,6 +6,7 @@
 #include "../../globals.hpp"
 #include "../../utils/general_utils.hpp"
 #include "../../utils/logging.hpp"
+#include "../../utils/string_utils.hpp"
 
 // Libraries <ReShade> / <imgui>
 #include <reshade.hpp>
@@ -344,7 +345,7 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
                 ptr += path.length() + 1;
             }
         }
-        std::string path_str = path_to_sync.string();
+        std::string path_str = display_commander::utils::FilesystemPathToUtf8(path_to_sync);
         path_str += "\\**";
         auto normalizeForComparison = [](const std::string& path) -> std::string {
             std::string normalized = path;

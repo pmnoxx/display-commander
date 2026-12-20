@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.17.1
+- [bugfix] [critical] **Games in folders with Japanese or other non-Latin names** - In such folders the Addons tab list of loaded ReShade modules, the DLSS information and the ReShade config backup at exit could crash the game, and the Open Game Folder, Config and Log buttons opened the wrong place. These now work in any folder, and also when your Windows user name uses such characters.
+
 ## v1.17.0
 - [bugfix] **Mouse no longer stays locked to the game after alt-tab** - With keyboard blocking set to Always (or the ReShade or Display Commander window open), games that keep the mouse inside their window (for example Styx) could keep it locked there after you switched to another program. The mouse is now free as soon as the game is in the background.
 

@@ -5,6 +5,7 @@
 
 #include "reshade_loader.hpp"
 #include "../utils/log_path_privacy.hpp"
+#include "../utils/string_utils.hpp"
 
 #include <windows.h>
 #include <atomic>
@@ -79,7 +80,7 @@ HMODULE LoadReShadeDll() {
     // Check if ReShade DLL exists
     if (!std::filesystem::exists(reshade_path)) {
         std::ostringstream msg;
-        msg << "ReShade DLL not found at: " << reshade_path.string();
+        msg << "ReShade DLL not found at: " << display_commander::utils::FilesystemPathToUtf8(reshade_path);
         WriteToLogFile(msg.str(), "ERROR");
         return nullptr;
     }
@@ -92,7 +93,8 @@ HMODULE LoadReShadeDll() {
     if (reshade_module == nullptr) {
         DWORD error = GetLastError();
         std::ostringstream msg;
-        msg << "Failed to load ReShade DLL from " << reshade_path.string() << " (error: " << error << ")";
+        msg << "Failed to load ReShade DLL from " << display_commander::utils::FilesystemPathToUtf8(reshade_path)
+            << " (error: " << error << ")";
         WriteToLogFile(msg.str(), "ERROR");
         return nullptr;
     }
@@ -101,7 +103,7 @@ HMODULE LoadReShadeDll() {
     (void)g_reshade_module.compare_exchange_strong(expected, reshade_module);
 
     std::ostringstream msg;
-    msg << "Successfully loaded ReShade DLL from: " << reshade_path.string();
+    msg << "Successfully loaded ReShade DLL from: " << display_commander::utils::FilesystemPathToUtf8(reshade_path);
     WriteToLogFile(msg.str(), "INFO");
     return reshade_module;
 }

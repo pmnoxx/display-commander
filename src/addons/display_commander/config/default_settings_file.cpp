@@ -2,6 +2,7 @@
 #include "default_settings_file.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/string_utils.hpp"
 #include "toml_line_parser.hpp"
 
 #include <cstring>
@@ -51,17 +52,17 @@ const char* const DEFAULT_SETTINGS_TEMPLATE = R"(# Display Commander — User de
 
 bool EnsureDefaultSettingsFileExists(const std::string& path) {
     if (path.empty()) return false;
-    std::filesystem::path dir = std::filesystem::path(path).parent_path();
+    std::filesystem::path dir = display_commander::utils::Utf8ToFilesystemPath(path).parent_path();
     if (!dir.empty() && !std::filesystem::exists(dir)) {
         std::error_code ec;
         if (!std::filesystem::create_directories(dir, ec)) {
-            LogError("Default settings file: failed to create directory %s: %s", dir.string().c_str(),
-                     ec.message().c_str());
+            LogError("Default settings file: failed to create directory %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(dir).c_str(), ec.message().c_str());
             return false;
         }
     }
-    if (std::filesystem::exists(path)) return true;
-    std::ofstream file(path);
+    if (std::filesystem::exists(display_commander::utils::Utf8ToFilesystemPath(path))) return true;
+    std::ofstream file(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         LogError("Default settings file: failed to create %s", path.c_str());
         return false;
@@ -90,7 +91,7 @@ void LogLoadedDefaultSettings(const std::string& path) {
 std::string GetDefaultSettingsFilePath() {
     std::filesystem::path dir = GetDisplayCommanderAppDataFolder();
     if (dir.empty()) return {};
-    return (dir / "default_settings.toml").string();
+    return display_commander::utils::FilesystemPathToUtf8(dir / "default_settings.toml");
 }
 
 bool LoadDefaultSettingsFile() {
@@ -100,7 +101,7 @@ bool LoadDefaultSettingsFile() {
     if (!EnsureDefaultSettingsFileExists(path)) return false;
 
     g_default_settings_cache.clear();
-    std::ifstream file(path);
+    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         g_default_settings_loaded = true;
         return true;

@@ -1,9 +1,11 @@
 
 // Source Code <Display Commander> // follow this order for includes in all files
 #include "default_overrides.hpp"
-#include "display_commander_config.hpp"
+#include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
 #include "../utils/srwlock_wrapper.hpp"
+#include "../utils/string_utils.hpp"
+#include "display_commander_config.hpp"
 
 // Libraries <standard C++>
 #include <algorithm>
@@ -134,7 +136,7 @@ std::string ToLower(std::string s) {
 void EnsureLoaded() {
     if (g_exe_name_initialized.load(std::memory_order_acquire)) return;
 
-    utils::SRWLockExclusive lock(g_exe_name_srwlock);
+    ::utils::SRWLockExclusive lock(g_exe_name_srwlock);
     if (g_exe_name_initialized.load(std::memory_order_relaxed)) return;
 
     g_current_exe_lower = GetCurrentExeNameLower();
@@ -155,12 +157,7 @@ void EnsureLoaded() {
 }  // namespace
 
 std::string GetCurrentExeNameLower() {
-    char exe_path[MAX_PATH];
-    DWORD path_length = GetModuleFileNameA(nullptr, exe_path, MAX_PATH);
-    if (path_length == 0) {
-        GetCurrentDirectoryA(MAX_PATH, exe_path);
-    }
-    std::string path(exe_path);
+    std::string path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
     size_t slash = path.find_last_of("/\\");
     std::string filename = (slash != std::string::npos) ? path.substr(slash + 1) : path;
     return ToLower(filename);
@@ -179,7 +176,7 @@ bool GetDefaultOverride(const char* section, const char* key, std::string& out_v
 
 void MarkUsedOverride(const char* section, const char* key) {
     if (section == nullptr || key == nullptr) return;
-    utils::SRWLockExclusive lock(g_srwlock);
+    ::utils::SRWLockExclusive lock(g_srwlock);
     for (const auto& p : g_active_overrides) {
         if (p.first == section && p.second == key) {
             return;
@@ -189,7 +186,7 @@ void MarkUsedOverride(const char* section, const char* key) {
 }
 
 bool HasActiveOverrides() {
-    utils::SRWLockShared lock(g_srwlock);
+    ::utils::SRWLockShared lock(g_srwlock);
     return !g_active_overrides.empty();
 }
 
@@ -201,7 +198,7 @@ std::vector<DefaultOverrideEntry> GetActiveOverrideEntries() {
         return result;
     }
 
-    utils::SRWLockShared lock(g_srwlock);
+    ::utils::SRWLockShared lock(g_srwlock);
     for (const auto& active : g_active_overrides) {
         const char* v = FindOverrideValue(exe.c_str(), active.first.c_str(), active.second.c_str());
         if (v == nullptr) {
@@ -225,7 +222,7 @@ void ApplyDefaultOverridesToConfig() {
     }
     if (!entries.empty()) {
         save_config_immediate("Apply default overrides to config");
-        utils::SRWLockExclusive lock(g_srwlock);
+        ::utils::SRWLockExclusive lock(g_srwlock);
         g_active_overrides.clear();
     }
 }

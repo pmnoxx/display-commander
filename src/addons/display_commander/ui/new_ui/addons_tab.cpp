@@ -195,9 +195,9 @@ bool SetScreenshotPathEnabled(bool enabled) {
 std::filesystem::path GetCurrentGameFolderGlobal() {
     std::filesystem::path dc_root = GetDisplayCommanderAppDataFolder();
     if (dc_root.empty()) return {};
-    std::string game_name = GetGameNameFromProcess();
-    if (game_name.empty()) game_name = "Game";
-    return dc_root / L"Games" / std::filesystem::path(game_name);
+    std::wstring game_name = GetGameInstallFolderNameWideFromProcess();
+    if (game_name.empty()) game_name = L"Game";
+    return dc_root / L"Games" / game_name;
 }
 
 std::filesystem::path GetCurrentGameFolderLocal() {
@@ -209,8 +209,9 @@ void OpenOrCreateFolder(const std::filesystem::path& folder, const char* log_nam
     if (folder.empty()) return;
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
-    std::string folder_str = folder.string();
-    HINSTANCE result = ShellExecuteA(nullptr, "explore", folder_str.c_str(), nullptr, nullptr, SW_SHOW);
+    std::string folder_str = display_commander::utils::FilesystemPathToUtf8(folder);
+    HINSTANCE result = ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(folder_str).c_str(),
+                                     nullptr, nullptr, SW_SHOW);
     if (reinterpret_cast<intptr_t>(result) <= 32) {
         LogError("Failed to open %s folder: %s (Error: %ld)", log_name, folder_str.c_str(),
                  reinterpret_cast<intptr_t>(result));
@@ -229,12 +230,12 @@ std::filesystem::path GetReshadeDirectory() { return display_commander::utils::G
 std::string GetPathRelativeToDocuments(const std::filesystem::path& full_path) {
     std::filesystem::path localappdata_dir = GetDocumentsDirectory();
     if (localappdata_dir.empty()) {
-        return full_path.string();
+        return display_commander::utils::FilesystemPathToUtf8(full_path);
     }
 
     // Convert to strings and normalize path separators to backslashes for Windows
-    std::string full_str = full_path.string();
-    std::string localappdata_str = localappdata_dir.string();
+    std::string full_str = display_commander::utils::FilesystemPathToUtf8(full_path);
+    std::string localappdata_str = display_commander::utils::FilesystemPathToUtf8(localappdata_dir);
     std::replace(full_str.begin(), full_str.end(), '/', '\\');
     std::replace(localappdata_str.begin(), localappdata_str.end(), '/', '\\');
 
@@ -256,7 +257,7 @@ std::string GetPathRelativeToDocuments(const std::filesystem::path& full_path) {
     }
 
     // Path is not under LocalAppData, return original
-    return full_path.string();
+    return display_commander::utils::FilesystemPathToUtf8(full_path);
 }
 
 // Check if Reshade64.dll exists in the resolved ReShade directory (from load source setting).
@@ -743,8 +744,9 @@ bool DownloadAndInstallAddon(const std::string& url, std::string& status_message
         return false;
     }
 
-    const std::string downloaded_file_name = destination_path.filename().string();
-    const std::string downloaded_name = destination_path.stem().string();
+    const std::string downloaded_file_name =
+        display_commander::utils::FilesystemPathToUtf8(destination_path.filename());
+    const std::string downloaded_name = display_commander::utils::FilesystemPathToUtf8(destination_path.stem());
     SetAddonEnabled(downloaded_name, downloaded_file_name, true);
     g_show_addon_restart_warning.store(true);
     g_addon_list_dirty.store(true);
@@ -835,9 +837,9 @@ void ScanGlobalAddonsDirectory(std::vector<AddonInfo>& addons) {
 #endif
 
             AddonInfo info;
-            info.file_path = path.string();
-            info.file_name = path.filename().string();
-            info.name = path.stem().string();  // Name without extension
+            info.file_path = display_commander::utils::FilesystemPathToUtf8(path);
+            info.file_name = display_commander::utils::FilesystemPathToUtf8(path.filename());
+            info.name = display_commander::utils::FilesystemPathToUtf8(path.stem());  // Name without extension
             info.description = "External addon";
             info.author = "Unknown";
             info.is_external = true;
@@ -973,8 +975,10 @@ void DrawAddonsHeader(display_commander::ui::IImGuiWrapper& imgui) {
             }
 
             if (std::filesystem::exists(addons_dir)) {
-                std::string addons_dir_str = addons_dir.string();
-                HINSTANCE result = ShellExecuteA(nullptr, "explore", addons_dir_str.c_str(), nullptr, nullptr, SW_SHOW);
+                std::string addons_dir_str = display_commander::utils::FilesystemPathToUtf8(addons_dir);
+                HINSTANCE result =
+                    ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(addons_dir_str).c_str(),
+                                  nullptr, nullptr, SW_SHOW);
 
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open addons folder: %s (Error: %ld)", addons_dir_str.c_str(),
@@ -1150,9 +1154,10 @@ void DrawAddonsHeader(display_commander::ui::IImGuiWrapper& imgui) {
                         std::filesystem::path folder_path = addon_path.parent_path();
 
                         if (std::filesystem::exists(folder_path)) {
-                            std::string folder_str = folder_path.string();
-                            HINSTANCE result =
-                                ShellExecuteA(nullptr, "explore", folder_str.c_str(), nullptr, nullptr, SW_SHOW);
+                            std::string folder_str = display_commander::utils::FilesystemPathToUtf8(folder_path);
+                            HINSTANCE result = ShellExecuteW(nullptr, L"explore",
+                                                             display_commander::utils::Utf8ToWide(folder_str).c_str(),
+                                                             nullptr, nullptr, SW_SHOW);
 
                             if (reinterpret_cast<intptr_t>(result) <= 32) {
                                 LogError("Failed to open folder: %s (Error: %ld)", folder_str.c_str(),
@@ -1250,9 +1255,10 @@ void DrawShadersHeader(display_commander::ui::IImGuiWrapper& imgui) {
             }
 
             if (std::filesystem::exists(shaders_dir)) {
-                std::string shaders_dir_str = shaders_dir.string();
+                std::string shaders_dir_str = display_commander::utils::FilesystemPathToUtf8(shaders_dir);
                 HINSTANCE result =
-                    ShellExecuteA(nullptr, "explore", shaders_dir_str.c_str(), nullptr, nullptr, SW_SHOW);
+                    ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(shaders_dir_str).c_str(),
+                                  nullptr, nullptr, SW_SHOW);
 
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open shaders folder: %s (Error: %ld)", shaders_dir_str.c_str(),
@@ -1284,9 +1290,10 @@ void DrawShadersHeader(display_commander::ui::IImGuiWrapper& imgui) {
             }
 
             if (std::filesystem::exists(textures_dir)) {
-                std::string textures_dir_str = textures_dir.string();
+                std::string textures_dir_str = display_commander::utils::FilesystemPathToUtf8(textures_dir);
                 HINSTANCE result =
-                    ShellExecuteA(nullptr, "explore", textures_dir_str.c_str(), nullptr, nullptr, SW_SHOW);
+                    ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(textures_dir_str).c_str(),
+                                  nullptr, nullptr, SW_SHOW);
 
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open textures folder: %s (Error: %ld)", textures_dir_str.c_str(),
@@ -1342,7 +1349,7 @@ void DrawReshadeDllHeader(display_commander::ui::IImGuiWrapper& imgui) {
                 imgui.Indent();
                 for (const auto& [module_path, version] : loaded_reshade) {
                     std::filesystem::path path_obj(module_path);
-                    std::string module_name = path_obj.filename().string();
+                    std::string module_name = display_commander::utils::FilesystemPathToUtf8(path_obj.filename());
                     imgui.TextColored(ui::colors::TEXT_DEFAULT, ICON_FK_OK " %s (v%s)", module_name.c_str(),
                                       version.c_str());
                     if (imgui.IsItemHovered()) {
@@ -1370,9 +1377,10 @@ void DrawReshadeDllHeader(display_commander::ui::IImGuiWrapper& imgui) {
                 }
 
                 if (!reshade_dir.empty() && std::filesystem::exists(reshade_dir)) {
-                    std::string reshade_dir_str = reshade_dir.string();
-                    HINSTANCE result =
-                        ShellExecuteA(nullptr, "explore", reshade_dir_str.c_str(), nullptr, nullptr, SW_SHOW);
+                    std::string reshade_dir_str = display_commander::utils::FilesystemPathToUtf8(reshade_dir);
+                    HINSTANCE result = ShellExecuteW(nullptr, L"explore",
+                                                     display_commander::utils::Utf8ToWide(reshade_dir_str).c_str(),
+                                                     nullptr, nullptr, SW_SHOW);
 
                     if (reinterpret_cast<intptr_t>(result) <= 32) {
                         LogError("Failed to open Reshade folder: %s (Error: %ld)", reshade_dir_str.c_str(),

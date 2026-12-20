@@ -19,6 +19,7 @@
 #include "utils/log_path_privacy.hpp"
 #include "utils/logging.hpp"
 #include "utils/srwlock_wrapper.hpp"
+#include "utils/string_utils.hpp"
 
 // Libraries <ReShade / ImGui>
 #include <reshade.hpp>
@@ -1082,7 +1083,7 @@ DLSSGSummary GetDLSSGSummary() {
             wchar_t dlss_path[MAX_PATH];
             DWORD path_length = GetModuleFileNameW(dlss_handle, dlss_path, MAX_PATH);
             if (path_length > 0) {
-                loaded_dlss_path = std::filesystem::path(dlss_path).string();
+                loaded_dlss_path = display_commander::utils::FilesystemPathToUtf8(dlss_path);
                 summary.dlss_dll_version = GetDLLVersionString(std::wstring(dlss_path));
             } else {
                 summary.dlss_dll_version = "Loaded (path unknown)";
@@ -1114,7 +1115,7 @@ DLSSGSummary GetDLSSGSummary() {
             wchar_t dlssg_path[MAX_PATH];
             DWORD path_length = GetModuleFileNameW(dlssg_handle, dlssg_path, MAX_PATH);
             if (path_length > 0) {
-                loaded_dlssg_path = std::filesystem::path(dlssg_path).string();
+                loaded_dlssg_path = display_commander::utils::FilesystemPathToUtf8(dlssg_path);
                 summary.dlssg_dll_version = GetDLLVersionString(std::wstring(dlssg_path));
             } else {
                 summary.dlssg_dll_version = "Loaded (path unknown)";
@@ -1146,7 +1147,7 @@ DLSSGSummary GetDLSSGSummary() {
             wchar_t dlssd_path[MAX_PATH];
             DWORD path_length = GetModuleFileNameW(dlssd_handle, dlssd_path, MAX_PATH);
             if (path_length > 0) {
-                loaded_dlssd_path = std::filesystem::path(dlssd_path).string();
+                loaded_dlssd_path = display_commander::utils::FilesystemPathToUtf8(dlssd_path);
                 summary.dlssd_dll_version = GetDLLVersionString(std::wstring(dlssd_path));
             } else {
                 summary.dlssd_dll_version = "Loaded (path unknown)";
@@ -1177,7 +1178,7 @@ DLSSGSummary GetDLSSGSummary() {
     // nvngx_dlss.dll (empty subfolder = root folder dlss_override)
     if (master_override && settings::g_streamlineTabSettings.dlss_override_dlss.GetValue()) {
         std::string sub = settings::g_streamlineTabSettings.dlss_override_subfolder.GetValue();
-        std::string folder = GetEffectiveDefaultDlssOverrideFolder(sub).string();
+        std::string folder = display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(sub));
         if (!folder.empty()) {
             summary.dlss_override_applied = loaded_dlss_path.empty() || path_under_folder(loaded_dlss_path, folder);
         } else {
@@ -1190,7 +1191,7 @@ DLSSGSummary GetDLSSGSummary() {
     // nvngx_dlssd.dll (D = denoiser / RR)
     if (master_override && settings::g_streamlineTabSettings.dlss_override_dlss_rr.GetValue()) {
         std::string sub = settings::g_streamlineTabSettings.dlss_override_subfolder_dlssd.GetValue();
-        std::string folder = GetEffectiveDefaultDlssOverrideFolder(sub).string();
+        std::string folder = display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(sub));
         if (!folder.empty()) {
             summary.dlssd_override_applied = loaded_dlssd_path.empty() || path_under_folder(loaded_dlssd_path, folder);
         } else {
@@ -1203,7 +1204,7 @@ DLSSGSummary GetDLSSGSummary() {
     // nvngx_dlssg.dll (G = generation / FG)
     if (master_override && settings::g_streamlineTabSettings.dlss_override_dlss_fg.GetValue()) {
         std::string sub = settings::g_streamlineTabSettings.dlss_override_subfolder_dlssg.GetValue();
-        std::string folder = GetEffectiveDefaultDlssOverrideFolder(sub).string();
+        std::string folder = display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(sub));
         if (!folder.empty()) {
             summary.dlssg_override_applied = loaded_dlssg_path.empty() || path_under_folder(loaded_dlssg_path, folder);
         } else {
@@ -1218,9 +1219,10 @@ DLSSGSummary GetDLSSGSummary() {
     std::string version_for_presets = summary.dlss_dll_version;
     if (master_override && settings::g_streamlineTabSettings.dlss_override_dlss.GetValue()) {
         std::string sub = settings::g_streamlineTabSettings.dlss_override_subfolder.GetValue();
-        std::string folder = GetEffectiveDefaultDlssOverrideFolder(sub).string();
+        std::string folder = display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(sub));
         if (!folder.empty()) {
-            std::filesystem::path override_dlss_path = std::filesystem::path(folder) / "nvngx_dlss.dll";
+            std::filesystem::path override_dlss_path =
+                display_commander::utils::Utf8ToFilesystemPath(folder) / "nvngx_dlss.dll";
             std::string override_version = GetDLLVersionString(override_dlss_path.wstring());
             if (!override_version.empty() && override_version != "Unknown") {
                 version_for_presets = override_version;

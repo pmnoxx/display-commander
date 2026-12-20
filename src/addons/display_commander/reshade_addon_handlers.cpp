@@ -9,6 +9,7 @@
 #include "swapchain_events.hpp"
 #include "utils/detour_call_tracker.hpp"
 #include "utils/logging.hpp"
+#include "utils/string_utils.hpp"
 #include "utils/timing.hpp"
 
 // Libraries <standard C++>
@@ -110,8 +111,8 @@ void LoadAddonsFromPluginsDirectory_IterateAndLoad(const std::filesystem::path& 
 #else
             if (extension != L".addon32") continue;
 #endif
-            std::string addon_name = path.stem().string();
-            std::string addon_file = path.filename().string();
+            std::string addon_name = display_commander::utils::FilesystemPathToUtf8(path.stem());
+            std::string addon_file = display_commander::utils::FilesystemPathToUtf8(path.filename());
             if (!IsAddonEnabledForLoading(addon_name, addon_file)) {
                 LogInfo("Skipping disabled addon: %ls", path.c_str());
                 skipped_count++;

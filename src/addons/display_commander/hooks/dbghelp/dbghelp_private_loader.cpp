@@ -4,6 +4,7 @@
 #include "dbghelp_private_loader.hpp"
 #include "../../utils/general_utils.hpp"
 #include "../../utils/logging.hpp"
+#include "../../utils/string_utils.hpp"
 //
 // Group 2 — ReShade / ImGui
 // (no includes)
@@ -156,14 +157,17 @@ bool LoadDbgHelp() {
                         if (std::filesystem::exists(src, ec) && std::filesystem::is_regular_file(src, ec)) {
                             if (std::filesystem::copy_file(src, dest, std::filesystem::copy_options::none, ec)) {
                                 LogInfo("DbgHelp: copied private dbghelp.dll from system32 '%s' to '%s'",
-                                        src.string().c_str(), dest.string().c_str());
+                                        display_commander::utils::FilesystemPathToUtf8(src).c_str(),
+                                        display_commander::utils::FilesystemPathToUtf8(dest).c_str());
                             } else {
                                 LogWarn("DbgHelp: failed to copy private dbghelp.dll from system32 '%s' to '%s': %s",
-                                        src.string().c_str(), dest.string().c_str(), ec.message().c_str());
+                                        display_commander::utils::FilesystemPathToUtf8(src).c_str(),
+                                        display_commander::utils::FilesystemPathToUtf8(dest).c_str(),
+                                        ec.message().c_str());
                             }
                         } else {
                             LogWarn("DbgHelp: system dbghelp.dll not found at '%s'; private copy will not be available",
-                                    src.string().c_str());
+                                    display_commander::utils::FilesystemPathToUtf8(src).c_str());
                         }
                     } else {
                         LogWarn("DbgHelp: GetSystemDirectoryW failed; private dbghelp.dll will not be available");
@@ -180,10 +184,11 @@ bool LoadDbgHelp() {
     if (!private_dbghelp_path.empty()) {
         g_dbghelp_module = LoadLibraryW(private_dbghelp_path.c_str());
         if (g_dbghelp_module != nullptr) {
-            LogInfo("DbgHelp loaded from private copy: '%s'", private_dbghelp_path.string().c_str());
+            LogInfo("DbgHelp loaded from private copy: '%s'",
+                    display_commander::utils::FilesystemPathToUtf8(private_dbghelp_path).c_str());
         } else {
             LogWarn("DbgHelp: failed to load private copy '%s'; DbgHelp will be unavailable",
-                    private_dbghelp_path.string().c_str());
+                    display_commander::utils::FilesystemPathToUtf8(private_dbghelp_path).c_str());
         }
     } else {
         LogWarn("DbgHelp: no private %s found/configured; DbgHelp will be unavailable", kPrivateDbgHelpFilename);

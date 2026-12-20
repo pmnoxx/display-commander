@@ -1,9 +1,10 @@
 
 #include "chords_file.hpp"
-#include "toml_line_parser.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/string_utils.hpp"
 #include "../utils/symlink_safe_file.hpp"
+#include "toml_line_parser.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -49,8 +50,8 @@ std::string NormalizeBoolValue(const std::string& value) {
 
 // One-time migration: when chords.toml doesn't exist, copy chord keys from game's DisplayCommander.ini or .toml
 void TryMigrateFromGameConfig() {
-    char exe_path[MAX_PATH];
-    if (GetModuleFileNameA(nullptr, exe_path, MAX_PATH) == 0) return;
+    wchar_t exe_path[MAX_PATH];
+    if (GetModuleFileNameW(nullptr, exe_path, MAX_PATH) == 0) return;
     std::filesystem::path exe_dir = std::filesystem::path(exe_path).parent_path();
     std::filesystem::path ini_path = exe_dir / "DisplayCommander.ini";
     std::filesystem::path toml_path = exe_dir / "DisplayCommander.toml";
@@ -103,7 +104,8 @@ void TryMigrateFromGameConfig() {
             }
         }
         if (migrated > 0) {
-            LogInfo("Chords: migrated %d keys from %s to chords.toml (shared)", migrated, ini_path.string().c_str());
+            LogInfo("Chords: migrated %d keys from %s to chords.toml (shared)", migrated,
+                    display_commander::utils::FilesystemPathToUtf8(ini_path).c_str());
             SaveChordsFile();
         }
         return;
@@ -171,7 +173,7 @@ void TryMigrateFromGameConfig() {
 
     if (migrated > 0) {
         LogInfo("Chords: migrated %d keys from %s to chords.toml (shared)", migrated,
-                toml_path.string().c_str());
+                display_commander::utils::FilesystemPathToUtf8(toml_path).c_str());
         SaveChordsFile();
     }
 }
@@ -181,7 +183,7 @@ void TryMigrateFromGameConfig() {
 std::string GetChordsFilePath() {
     std::filesystem::path dir = GetDisplayCommanderAppDataFolder();
     if (dir.empty()) return {};
-    return (dir / "chords.toml").string();
+    return display_commander::utils::FilesystemPathToUtf8(dir / "chords.toml");
 }
 
 bool IsChordConfigKey(const char* section, const char* key) {
@@ -198,20 +200,21 @@ bool LoadChordsFile() {
     std::string path = GetChordsFilePath();
     if (path.empty()) return false;
 
-    std::filesystem::path dir = std::filesystem::path(path).parent_path();
+    std::filesystem::path dir = display_commander::utils::Utf8ToFilesystemPath(path).parent_path();
     if (!dir.empty() && !std::filesystem::exists(dir)) {
         std::error_code ec;
         if (!std::filesystem::create_directories(dir, ec)) {
-            LogError("Chords file: failed to create directory %s: %s", dir.string().c_str(), ec.message().c_str());
+            LogError("Chords file: failed to create directory %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(dir).c_str(), ec.message().c_str());
             return false;
         }
     }
 
-    std::ifstream file(path);
+    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         g_chords_loaded = true;
         std::error_code ec;
-        if (std::filesystem::exists(path, ec)) {
+        if (std::filesystem::exists(display_commander::utils::Utf8ToFilesystemPath(path), ec)) {
             LogWarn("Chords file: failed to read %s", path.c_str());
             return false;
         }
@@ -247,11 +250,12 @@ bool SaveChordsFile() {
     std::string path = GetChordsFilePath();
     if (path.empty()) return false;
 
-    std::filesystem::path dir = std::filesystem::path(path).parent_path();
+    std::filesystem::path dir = display_commander::utils::Utf8ToFilesystemPath(path).parent_path();
     if (!dir.empty() && !std::filesystem::exists(dir)) {
         std::error_code ec;
         if (!std::filesystem::create_directories(dir, ec)) {
-            LogError("Chords file: failed to create directory %s: %s", dir.string().c_str(), ec.message().c_str());
+            LogError("Chords file: failed to create directory %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(dir).c_str(), ec.message().c_str());
             return false;
         }
     }
@@ -268,7 +272,8 @@ bool SaveChordsFile() {
         }
     }
 
-    if (!display_commander::utils::WriteTextFileReplace(std::filesystem::path(path), out.str(), "Chords")) {
+    if (!display_commander::utils::WriteTextFileReplace(display_commander::utils::Utf8ToFilesystemPath(path), out.str(),
+                                                        "Chords")) {
         LogError("Chords file: failed to write: %s", path.c_str());
         return false;
     }

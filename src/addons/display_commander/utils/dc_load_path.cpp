@@ -4,6 +4,7 @@
 #include "dc_load_path.hpp"
 #include "../config/display_commander_config.hpp"
 #include "general_utils.hpp"
+#include "string_utils.hpp"
 #include "version_check.hpp"
 
 // Libraries <Standard C++>
@@ -56,7 +57,7 @@ static std::string GetHighestDcVersionInFolder(const std::filesystem::path& base
     for (const auto& entry : std::filesystem::directory_iterator(folder, ec)) {
         if (ec) continue;
         if (!entry.is_directory(ec)) continue;
-        std::string name = entry.path().filename().string();
+        std::string name = display_commander::utils::FilesystemPathToUtf8(entry.path().filename());
         if (name.empty() || name == "." || name == "..") continue;
         if (DirectoryHasDcAddonDlls(entry.path())) versions.push_back(name);
     }
@@ -101,7 +102,7 @@ const char* const* GetDcInstalledVersionListIn(const std::filesystem::path& base
         for (const auto& entry : std::filesystem::directory_iterator(folder, ec)) {
             if (ec) continue;
             if (!entry.is_directory(ec)) continue;
-            std::string name = entry.path().filename().string();
+            std::string name = display_commander::utils::FilesystemPathToUtf8(entry.path().filename());
             if (name.empty() || name == "." || name == "..") continue;
             if (DirectoryHasDcAddonDlls(entry.path())) {
                 s_installed.push_back(name);
@@ -302,7 +303,8 @@ bool DeleteLocalDcAddonFromDirectory(const std::filesystem::path& dir, std::stri
         std::filesystem::path p = dir / std::filesystem::path(name);
         if (!std::filesystem::exists(p, ec)) return true;
         std::filesystem::remove(p, ec);
-        if (ec && out_error) *out_error = "Failed to remove " + p.string() + ": " + ec.message();
+        if (ec && out_error)
+            *out_error = "Failed to remove " + display_commander::utils::FilesystemPathToUtf8(p) + ": " + ec.message();
         return !ec;
     };
     if (!remove_if_exists(DC_ADDON_64)) return false;

@@ -606,7 +606,7 @@ std::filesystem::path GetGameFolderFromProcess() {
 void CopyGameIniFilesToReshadeConfigBackupFolder() {
     std::filesystem::path game_dir = GetGameFolderFromProcess();
     std::filesystem::path configs = GetDisplayCommanderReshadeConfigsFolder();
-    std::string game_name = GetGameNameFromProcess();
+    std::wstring game_name = GetGameInstallFolderNameWideFromProcess();
     std::error_code ec;
     if (game_dir.empty() || !std::filesystem::is_directory(game_dir, ec)) {
         return;
@@ -617,8 +617,8 @@ void CopyGameIniFilesToReshadeConfigBackupFolder() {
     std::filesystem::path dest_dir = configs / std::filesystem::path(game_name);
     if (!std::filesystem::exists(dest_dir, ec)) {
         if (!std::filesystem::create_directories(dest_dir, ec)) {
-            LogError("ReShade config backup: failed to create folder %s: %s", dest_dir.string().c_str(),
-                     ec.message().c_str());
+            LogError("ReShade config backup: failed to create folder %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(dest_dir).c_str(), ec.message().c_str());
             return;
         }
     }
@@ -631,7 +631,7 @@ void CopyGameIniFilesToReshadeConfigBackupFolder() {
             continue;
         }
         const std::filesystem::path& p = entry.path();
-        std::string ext = p.extension().string();
+        std::string ext = display_commander::utils::FilesystemPathToUtf8(p.extension());
         std::transform(ext.begin(), ext.end(), ext.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (ext != ".ini") {
@@ -642,11 +642,12 @@ void CopyGameIniFilesToReshadeConfigBackupFolder() {
             continue;  // do not overwrite
         }
         if (std::filesystem::copy_file(entry.path(), dest, std::filesystem::copy_options::none, ec)) {
-            LogInfo("ReShade config backup: copied %s from game folder to %s", p.filename().string().c_str(),
-                    dest_dir.string().c_str());
+            LogInfo("ReShade config backup: copied %s from game folder to %s",
+                    display_commander::utils::FilesystemPathToUtf8(p.filename()).c_str(),
+                    display_commander::utils::FilesystemPathToUtf8(dest_dir).c_str());
         } else {
-            LogError("ReShade config backup: failed to copy %s: %s", p.filename().string().c_str(),
-                     ec.message().c_str());
+            LogError("ReShade config backup: failed to copy %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(p.filename()).c_str(), ec.message().c_str());
         }
     }
 }
@@ -678,7 +679,7 @@ std::filesystem::path GetEffectiveDefaultDlssOverrideFolder(const std::string& s
     if (subfolder.empty()) {
         return base;
     }
-    std::filesystem::path full = base / subfolder;
+    std::filesystem::path full = base / display_commander::utils::Utf8ToFilesystemPath(subfolder);
     std::error_code ec;
     if (!std::filesystem::exists(full, ec)) {
         if (!std::filesystem::create_directories(full, ec)) {
@@ -699,7 +700,7 @@ std::vector<std::string> GetDlssOverrideSubfolderNames() {
     for (const auto& entry :
          std::filesystem::directory_iterator(base, std::filesystem::directory_options::skip_permission_denied, ec)) {
         if (entry.is_directory(ec)) {
-            names.push_back(entry.path().filename().string());
+            names.push_back(display_commander::utils::FilesystemPathToUtf8(entry.path().filename()));
         }
     }
     std::sort(names.begin(), names.end());
@@ -769,8 +770,9 @@ DlssOverrideDllStatus GetDlssOverrideFolderDllStatus(const std::string& folder_p
         {override_dlss_rr, "nvngx_dlssg.dll"},
     };
     std::error_code ec;
-    const bool folder_exists = !folder_path.empty() && std::filesystem::exists(folder_path, ec)
-                               && std::filesystem::is_directory(folder_path, ec);
+    const std::filesystem::path folder = display_commander::utils::Utf8ToFilesystemPath(folder_path);
+    const bool folder_exists =
+        !folder_path.empty() && std::filesystem::exists(folder, ec) && std::filesystem::is_directory(folder, ec);
     status.dlls.resize(3);
     for (size_t i = 0; i < 3; ++i) {
         DlssOverrideDllEntry& entry = status.dlls[i];
@@ -781,7 +783,7 @@ DlssOverrideDllStatus GetDlssOverrideFolderDllStatus(const std::string& folder_p
             if (entries[i].enabled) status.missing_dlls.push_back(entries[i].name);
             continue;
         }
-        std::filesystem::path dll_path = std::filesystem::path(folder_path) / entries[i].name;
+        std::filesystem::path dll_path = folder / entries[i].name;
         const bool exists = std::filesystem::exists(dll_path, ec) && std::filesystem::is_regular_file(dll_path, ec);
         if (exists) {
             entry.present = true;

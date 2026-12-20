@@ -1,9 +1,10 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "global_overrides_file.hpp"
-#include "toml_line_parser.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/string_utils.hpp"
 #include "../utils/symlink_safe_file.hpp"
+#include "toml_line_parser.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -30,17 +31,17 @@ const char* const GLOBAL_OVERRIDES_TEMPLATE = R"(# Display Commander — Global 
 
 bool EnsureGlobalOverridesFileExists(const std::string& path) {
     if (path.empty()) return false;
-    std::filesystem::path dir = std::filesystem::path(path).parent_path();
+    std::filesystem::path dir = display_commander::utils::Utf8ToFilesystemPath(path).parent_path();
     if (!dir.empty() && !std::filesystem::exists(dir)) {
         std::error_code ec;
         if (!std::filesystem::create_directories(dir, ec)) {
-            LogError("Global overrides file: failed to create directory %s: %s", dir.string().c_str(),
-                     ec.message().c_str());
+            LogError("Global overrides file: failed to create directory %s: %s",
+                     display_commander::utils::FilesystemPathToUtf8(dir).c_str(), ec.message().c_str());
             return false;
         }
     }
-    if (std::filesystem::exists(path)) return true;
-    std::ofstream file(path);
+    if (std::filesystem::exists(display_commander::utils::Utf8ToFilesystemPath(path))) return true;
+    std::ofstream file(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         LogError("Global overrides file: failed to create %s", path.c_str());
         return false;
@@ -56,7 +57,7 @@ bool EnsureGlobalOverridesFileExists(const std::string& path) {
 std::string GetGlobalOverridesFilePath() {
     std::filesystem::path dir = GetDisplayCommanderAppDataFolder();
     if (dir.empty()) return {};
-    return (dir / "global_overrides.toml").string();
+    return display_commander::utils::FilesystemPathToUtf8(dir / "global_overrides.toml");
 }
 
 bool LoadGlobalOverridesFile() {
@@ -65,7 +66,7 @@ bool LoadGlobalOverridesFile() {
 
     if (!EnsureGlobalOverridesFileExists(path)) return false;
 
-    std::ifstream file(path);
+    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         LogWarn("Global overrides file: failed to read %s", path.c_str());
         g_global_overrides_loaded = true;
@@ -111,7 +112,8 @@ bool SaveGlobalOverridesFile() {
     for (const auto& kv : g_global_overrides_cache) {
         text += kv.first + " = " + kv.second + "\n";
     }
-    if (!display_commander::utils::WriteTextFileReplace(std::filesystem::path(path), text, "Global overrides")) {
+    if (!display_commander::utils::WriteTextFileReplace(display_commander::utils::Utf8ToFilesystemPath(path), text,
+                                                        "Global overrides")) {
         LogError("Global overrides file: failed to save %s", path.c_str());
         return false;
     }

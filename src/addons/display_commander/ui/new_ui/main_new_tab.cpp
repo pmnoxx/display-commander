@@ -812,8 +812,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             LogDebug("Open Game Folder button pressed (bg thread)");
 
             // Get current process executable path
-            char process_path[MAX_PATH];
-            DWORD path_length = GetModuleFileNameA(nullptr, process_path, MAX_PATH);
+            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+            const size_t path_length = process_path.size();
 
             if (path_length == 0) {
                 LogError("Failed to get current process path for folder opening");
@@ -833,7 +833,9 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             LogInfo("Opening game folder: %s", game_folder.c_str());
 
             // Open the folder in Windows Explorer
-            HINSTANCE result = ShellExecuteA(nullptr, "explore", game_folder.c_str(), nullptr, nullptr, SW_SHOW);
+            HINSTANCE result =
+                ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(game_folder).c_str(), nullptr,
+                              nullptr, SW_SHOW);
 
             if (reinterpret_cast<intptr_t>(result) <= 32) {
                 LogError("Failed to open game folder: %s (Error: %ld)", game_folder.c_str(),
@@ -859,7 +861,9 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             std::thread([config_path]() {
                 LogDebug("Open DisplayCommander.toml button pressed (bg thread)");
                 LogInfo("Opening DisplayCommander.ini: %s", config_path.c_str());
-                HINSTANCE result = ShellExecuteA(nullptr, "open", config_path.c_str(), nullptr, nullptr, SW_SHOW);
+                HINSTANCE result =
+                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(config_path).c_str(), nullptr,
+                                  nullptr, SW_SHOW);
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open DisplayCommander.ini: %s (Error: %ld)", config_path.c_str(),
                              reinterpret_cast<intptr_t>(result));
@@ -890,8 +894,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             LogDebug("Open DisplayCommander.log button pressed (bg thread)");
 
             // Get current process executable path
-            char process_path[MAX_PATH];
-            DWORD path_length = GetModuleFileNameA(nullptr, process_path, MAX_PATH);
+            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+            const size_t path_length = process_path.size();
 
             if (path_length == 0) {
                 LogError("Failed to get current process path for log file opening");
@@ -911,7 +915,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             LogInfo("Opening DisplayCommander.log: %s", log_path.c_str());
 
             // Open the log file with default text editor
-            HINSTANCE result = ShellExecuteA(nullptr, "open", log_path.c_str(), nullptr, nullptr, SW_SHOW);
+            HINSTANCE result = ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(),
+                                             nullptr, nullptr, SW_SHOW);
 
             if (reinterpret_cast<intptr_t>(result) <= 32) {
                 LogError("Failed to open DisplayCommander.log: %s (Error: %ld)", log_path.c_str(),
@@ -923,8 +928,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
     }
     imgui.PopStyleColor();
     if (imgui.IsItemHovered()) {
-        char process_path[MAX_PATH];
-        if (GetModuleFileNameA(nullptr, process_path, MAX_PATH) != 0) {
+        const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+        if (!process_path.empty()) {
             std::string full_path(process_path);
             size_t last_slash = full_path.find_last_of("\\/");
             if (last_slash != std::string::npos) {
@@ -949,8 +954,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
                 LogDebug("Open reshade.log button pressed (bg thread)");
 
                 // Get current process executable path
-                char process_path[MAX_PATH];
-                DWORD path_length = GetModuleFileNameA(nullptr, process_path, MAX_PATH);
+                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+                const size_t path_length = process_path.size();
 
                 if (path_length == 0) {
                     LogError("Failed to get current process path for log file opening");
@@ -970,7 +975,9 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
                 LogInfo("Opening reshade.log: %s", log_path.c_str());
 
                 // Open the log file with default text editor
-                HINSTANCE result = ShellExecuteA(nullptr, "open", log_path.c_str(), nullptr, nullptr, SW_SHOW);
+                HINSTANCE result =
+                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(), nullptr,
+                                  nullptr, SW_SHOW);
 
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open reshade.log: %s (Error: %ld)", log_path.c_str(),
@@ -982,8 +989,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
         }
         imgui.PopStyleColor();
         if (imgui.IsItemHovered()) {
-            char process_path[MAX_PATH];
-            if (GetModuleFileNameA(nullptr, process_path, MAX_PATH) != 0) {
+            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+            if (!process_path.empty()) {
                 std::string full_path(process_path);
                 size_t last_slash = full_path.find_last_of("\\/");
                 if (last_slash != std::string::npos) {
@@ -1005,8 +1012,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
             std::thread([]() {
                 LogDebug("Open reshade.ini button pressed (bg thread)");
 
-                char process_path[MAX_PATH];
-                DWORD path_length = GetModuleFileNameA(nullptr, process_path, MAX_PATH);
+                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+                const size_t path_length = process_path.size();
 
                 if (path_length == 0) {
                     LogError("Failed to get current process path for reshade.ini opening");
@@ -1024,7 +1031,9 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
                 std::string ini_path = full_path.substr(0, last_slash) + "\\reshade.ini";
                 LogInfo("Opening reshade.ini: %s", ini_path.c_str());
 
-                HINSTANCE result = ShellExecuteA(nullptr, "open", ini_path.c_str(), nullptr, nullptr, SW_SHOW);
+                HINSTANCE result =
+                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(ini_path).c_str(), nullptr,
+                                  nullptr, SW_SHOW);
 
                 if (reinterpret_cast<intptr_t>(result) <= 32) {
                     LogError("Failed to open reshade.ini: %s (Error: %ld)", ini_path.c_str(),
@@ -1036,8 +1045,8 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
         }
         imgui.PopStyleColor();
         if (imgui.IsItemHovered()) {
-            char process_path[MAX_PATH];
-            if (GetModuleFileNameA(nullptr, process_path, MAX_PATH) != 0) {
+            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
+            if (!process_path.empty()) {
                 std::string full_path(process_path);
                 size_t last_slash = full_path.find_last_of("\\/");
                 if (last_slash != std::string::npos) {

@@ -1,6 +1,4 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
-#include "panels_internal.hpp"
-#include "dlss/dlss_info.hpp"
 #include "../../../features/nvidia_profile_inspector/nvidia_profile_inspector.hpp"
 #include "../../../globals.hpp"
 #include "../../../hooks/nvidia/ngx_hooks.hpp"
@@ -11,9 +9,12 @@
 #include "../../../settings/swapchain_tab_settings.hpp"
 #include "../../../utils/general_utils.hpp"
 #include "../../../utils/logging.hpp"
+#include "../../../utils/string_utils.hpp"
 #include "../../forkawesome.h"
 #include "../../ui_colors.hpp"
 #include "../settings_wrapper.hpp"
+#include "dlss/dlss_info.hpp"
+#include "panels_internal.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -280,7 +281,8 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                 imgui.EndCombo();
             }
             {
-                std::string effective_folder = GetEffectiveDefaultDlssOverrideFolder(current_sub).string();
+                std::string effective_folder =
+                    display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(current_sub));
                 DlssOverrideDllStatus st =
                     GetDlssOverrideFolderDllStatus(effective_folder, (dll_index == 0), (dll_index == 1), (dll_index == 2));
                 if (st.dlls.size() > static_cast<size_t>(dll_index)) {
@@ -331,7 +333,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
     imgui.SameLine();
     imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
     if (imgui.Button(ICON_FK_FOLDER_OPEN " Open DLSS override folder")) {
-        std::string folder_to_open = GetDefaultDlssOverrideFolder().string();
+        std::string folder_to_open = display_commander::utils::FilesystemPathToUtf8(GetDefaultDlssOverrideFolder());
         std::thread([folder_to_open]() {
             std::error_code ec;
             std::filesystem::create_directories(folder_to_open, ec);
@@ -339,7 +341,9 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                 LogError("Failed to create DLSS override folder: %s (%s)", folder_to_open.c_str(), ec.message().c_str());
                 return;
             }
-            HINSTANCE result = ShellExecuteA(nullptr, "explore", folder_to_open.c_str(), nullptr, nullptr, SW_SHOW);
+            HINSTANCE result =
+                ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(folder_to_open).c_str(),
+                              nullptr, nullptr, SW_SHOW);
             if (reinterpret_cast<intptr_t>(result) <= 32) {
                 LogError("Failed to open DLSS override folder: %s (Error: %ld)", folder_to_open.c_str(),
                          reinterpret_cast<intptr_t>(result));

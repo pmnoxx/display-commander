@@ -118,7 +118,8 @@ bool DeleteLocalReshadeFromDirectory(const std::filesystem::path& dir, std::stri
         std::filesystem::path p = dir / name;
         if (!std::filesystem::exists(p, ec)) return true;
         std::filesystem::remove(p, ec);
-        if (ec && out_error) *out_error = "Failed to remove " + p.string() + ": " + ec.message();
+        if (ec && out_error)
+            *out_error = "Failed to remove " + display_commander::utils::FilesystemPathToUtf8(p) + ": " + ec.message();
         return !ec;
     };
     if (!remove_if_exists(L"Reshade64.dll")) return false;

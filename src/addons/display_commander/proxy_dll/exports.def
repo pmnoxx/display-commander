@@ -951,6 +951,56 @@ EXPORTS
 	SymGetSourceFileTokenByTokenNameW PRIVATE
 	UnmapDebugInformation PRIVATE
 
+	; undocumented, used by dbgeng.dll / imagehlp.dll; 1101-1120 are the ordinals of the real DLL (on x64 it exports 1111-1114 by name)
+	SymEnumSourceLinesEx @1101 NONAME PRIVATE
+	SymEnumSourceLinesExW @1102 NONAME PRIVATE
+	SymGetLineFromAddrExW64 @1103 NONAME PRIVATE
+	SymGetLineFromNameExW64 @1104 NONAME PRIVATE
+	SymGetLineNextExW64 @1105 NONAME PRIVATE
+	SymGetLinePrevExW64 @1106 NONAME PRIVATE
+	SymGetLineFromAddrEx64 @1107 NONAME PRIVATE
+	SymGetLineFromNameEx64 @1108 NONAME PRIVATE
+	SymGetLineNextEx64 @1109 NONAME PRIVATE
+	SymGetLinePrevEx64 @1110 NONAME PRIVATE
+	SymGetLineFromAddrEx @1111 PRIVATE
+	SymGetLineFromNameEx @1112 PRIVATE
+	SymGetLineNextEx @1113 PRIVATE
+	SymGetLinePrevEx @1114 PRIVATE
+	SymGetLineFromInlineContextEx @1115 NONAME PRIVATE
+	SymGetLineFromInlineContextExW @1116 NONAME PRIVATE
+	SymEnumSourceFilesEx @1117 NONAME PRIVATE
+	SymEnumSourceFilesExW @1118 NONAME PRIVATE
+	SymFindNextMatchingInlineFrame @1119 NONAME PRIVATE
+	SymEnumSymbolsForXfgHashW @1120 NONAME PRIVATE
+	SymAllocDiaString PRIVATE
+	SymFreeDiaString PRIVATE
+	SymGetDiaSession PRIVATE
+	SymGetDiaSource PRIVATE
+	SymSetDiaSession PRIVATE
+	SymRegisterGetSourcePathPartCallback PRIVATE
+	SymRegisterSourceFileUrlListCallback PRIVATE
+	SymSetServiceManager PRIVATE
+	dbghelp PRIVATE
+	; debugger extension commands
+	block PRIVATE
+	chksym PRIVATE
+	dh PRIVATE
+	fptr PRIVATE
+	homedir PRIVATE
+	inlinedbg PRIVATE
+	itoldyouso PRIVATE
+	lmi PRIVATE
+	lminfo PRIVATE
+	lmsourcesinfo PRIVATE
+	omap PRIVATE
+	optdbgdump PRIVATE
+	optdbgdumpaddr PRIVATE
+	srcfiles PRIVATE
+	stack_force_ebp PRIVATE
+	stackdbg PRIVATE
+	sym PRIVATE
+	vc7fpo PRIVATE
+	_EFN_DumpImage PRIVATE
 	; vulkan-1.dll exports (from scripts/gen_vulkan_proxy_from_abi.py + Vulkan headers)
 
 	vkAcquireDrmDisplayEXT PRIVATE

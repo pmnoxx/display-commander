@@ -1815,3 +1815,394 @@ extern "C" BOOL WINAPI UnmapDebugInformation(PVOID DebugInfo) {
     if (!fn) return 0;
     return fn(DebugInfo);
 }
+
+/*
+ * Not in dbghelp.h: types from the public symbols of the system DLL (parameter names are ours). Used by dbgeng.dll and imagehlp.dll.
+ * 1101-1120 have no name in the system DLL, except that x64 exports SymGetLine*Ex by name (x86: 1111-1114).
+ */
+
+extern "C" BOOL WINAPI SymEnumSourceLinesEx(HANDLE hProcess, ULONG64 Base, PCSTR Obj, PCSTR File, DWORD Line, LPVOID ToolPrefs, DWORD Flags, LPVOID EnumLinesCallback, PVOID UserContext) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, ULONG64, PCSTR, PCSTR, DWORD, LPVOID, DWORD, LPVOID, PVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1101));
+    if (!fn) return 0;
+    return fn(hProcess, Base, Obj, File, Line, ToolPrefs, Flags, EnumLinesCallback, UserContext);
+}
+
+extern "C" BOOL WINAPI SymEnumSourceLinesExW(HANDLE hProcess, ULONG64 Base, PCWSTR Obj, PCWSTR File, DWORD Line, LPVOID ToolPrefs, DWORD Flags, LPVOID EnumLinesCallback, PVOID UserContext) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, ULONG64, PCWSTR, PCWSTR, DWORD, LPVOID, DWORD, LPVOID, PVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1102));
+    if (!fn) return 0;
+    return fn(hProcess, Base, Obj, File, Line, ToolPrefs, Flags, EnumLinesCallback, UserContext);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromAddrExW64(HANDLE hProcess, DWORD64 dwAddr, LPVOID ToolPrefs, PDWORD pdwDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, LPVOID, PDWORD, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1103));
+    if (!fn) return 0;
+    return fn(hProcess, dwAddr, ToolPrefs, pdwDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromNameExW64(HANDLE hProcess, PCWSTR ModuleName, PCWSTR FileName, DWORD dwLineNumber, LPVOID ToolPrefs, LPVOID plDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, PCWSTR, PCWSTR, DWORD, LPVOID, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1104));
+    if (!fn) return 0;
+    return fn(hProcess, ModuleName, FileName, dwLineNumber, ToolPrefs, plDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineNextExW64(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1105));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLinePrevExW64(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1106));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromAddrEx64(HANDLE hProcess, DWORD64 dwAddr, LPVOID ToolPrefs, PDWORD pdwDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, LPVOID, PDWORD, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1107));
+    if (!fn) return 0;
+    return fn(hProcess, dwAddr, ToolPrefs, pdwDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromNameEx64(HANDLE hProcess, PCSTR ModuleName, PCSTR FileName, DWORD dwLineNumber, LPVOID ToolPrefs, LPVOID plDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, PCSTR, PCSTR, DWORD, LPVOID, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1108));
+    if (!fn) return 0;
+    return fn(hProcess, ModuleName, FileName, dwLineNumber, ToolPrefs, plDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineNextEx64(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1109));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLinePrevEx64(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1110));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromAddrEx(HANDLE hProcess, DWORD_PTR dwAddr, LPVOID ToolPrefs, PDWORD pdwDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD_PTR, LPVOID, PDWORD, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, sizeof(void*) == 8 ? "SymGetLineFromAddrEx" : MAKEINTRESOURCEA(1111));
+    if (!fn) return 0;
+    return fn(hProcess, dwAddr, ToolPrefs, pdwDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromNameEx(HANDLE hProcess, PCSTR ModuleName, PCSTR FileName, DWORD dwLineNumber, LPVOID ToolPrefs, LPVOID plDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, PCSTR, PCSTR, DWORD, LPVOID, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, sizeof(void*) == 8 ? "SymGetLineFromNameEx" : MAKEINTRESOURCEA(1112));
+    if (!fn) return 0;
+    return fn(hProcess, ModuleName, FileName, dwLineNumber, ToolPrefs, plDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineNextEx(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, sizeof(void*) == 8 ? "SymGetLineNextEx" : MAKEINTRESOURCEA(1113));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLinePrevEx(HANDLE hProcess, LPVOID ToolPrefs, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, sizeof(void*) == 8 ? "SymGetLinePrevEx" : MAKEINTRESOURCEA(1114));
+    if (!fn) return 0;
+    return fn(hProcess, ToolPrefs, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromInlineContextEx(HANDLE hProcess, DWORD64 qwAddr, ULONG InlineContext, LPVOID ToolPrefs, DWORD64 qwModuleBaseAddress, PDWORD pdwDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, ULONG, LPVOID, DWORD64, PDWORD, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1115));
+    if (!fn) return 0;
+    return fn(hProcess, qwAddr, InlineContext, ToolPrefs, qwModuleBaseAddress, pdwDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymGetLineFromInlineContextExW(HANDLE hProcess, DWORD64 qwAddr, ULONG InlineContext, LPVOID ToolPrefs, DWORD64 qwModuleBaseAddress, PDWORD pdwDisplacement, LPVOID Line) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, ULONG, LPVOID, DWORD64, PDWORD, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1116));
+    if (!fn) return 0;
+    return fn(hProcess, qwAddr, InlineContext, ToolPrefs, qwModuleBaseAddress, pdwDisplacement, Line);
+}
+
+extern "C" BOOL WINAPI SymEnumSourceFilesEx(HANDLE hProcess, ULONG64 ModBase, PCSTR Mask, LPVOID ToolPrefs, LPVOID cbSrcFiles, PVOID UserContext) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, ULONG64, PCSTR, LPVOID, LPVOID, PVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1117));
+    if (!fn) return 0;
+    return fn(hProcess, ModBase, Mask, ToolPrefs, cbSrcFiles, UserContext);
+}
+
+extern "C" BOOL WINAPI SymEnumSourceFilesExW(HANDLE hProcess, ULONG64 ModBase, PCWSTR Mask, LPVOID ToolPrefs, LPVOID cbSrcFiles, PVOID UserContext) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, ULONG64, PCWSTR, LPVOID, LPVOID, PVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1118));
+    if (!fn) return 0;
+    return fn(hProcess, ModBase, Mask, ToolPrefs, cbSrcFiles, UserContext);
+}
+
+extern "C" DWORD WINAPI SymFindNextMatchingInlineFrame(HANDLE hProcess, DWORD64 Address, DWORD InlineContext, LPINT pFrame) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef DWORD (WINAPI *PFN)(HANDLE, DWORD64, DWORD, LPINT);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1119));
+    if (!fn) return 0;
+    return fn(hProcess, Address, InlineContext, pFrame);
+}
+
+extern "C" BOOL WINAPI SymEnumSymbolsForXfgHashW(HANDLE hProcess, ULONG64 BaseOfDll, ULONG64 XfgHash, LPVOID EnumSymbolsCallback, PVOID UserContext) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, ULONG64, ULONG64, LPVOID, PVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, MAKEINTRESOURCEA(1120));
+    if (!fn) return 0;
+    return fn(hProcess, BaseOfDll, XfgHash, EnumSymbolsCallback, UserContext);
+}
+
+extern "C" PWSTR WINAPI SymAllocDiaString(PCWSTR String) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef PWSTR (WINAPI *PFN)(PCWSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymAllocDiaString");
+    if (!fn) return 0;
+    return fn(String);
+}
+
+extern "C" void WINAPI SymFreeDiaString(PWSTR String) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(PWSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymFreeDiaString");
+    if (!fn) return;
+    fn(String);
+}
+
+extern "C" BOOL WINAPI SymGetDiaSession(HANDLE hProcess, DWORD64 BaseOfDll, LPVOID* ppDiaSession) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, LPVOID*);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymGetDiaSession");
+    if (!fn) return 0;
+    return fn(hProcess, BaseOfDll, ppDiaSession);
+}
+
+extern "C" BOOL WINAPI SymGetDiaSource(HANDLE hProcess, DWORD64 BaseOfDll, LPVOID* ppDiaDataSource) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, LPVOID*);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymGetDiaSource");
+    if (!fn) return 0;
+    return fn(hProcess, BaseOfDll, ppDiaDataSource);
+}
+
+extern "C" BOOL WINAPI SymSetDiaSession(HANDLE hProcess, DWORD64 BaseOfDll, LPVOID pDiaSession) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD64, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymSetDiaSession");
+    if (!fn) return 0;
+    return fn(hProcess, BaseOfDll, pDiaSession);
+}
+
+extern "C" void WINAPI SymRegisterGetSourcePathPartCallback(LPVOID Callback, LPVOID* pPreviousCallback) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(LPVOID, LPVOID*);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymRegisterGetSourcePathPartCallback");
+    if (!fn) return;
+    fn(Callback, pPreviousCallback);
+}
+
+extern "C" void WINAPI SymRegisterSourceFileUrlListCallback(LPVOID Callback, LPVOID* pPreviousCallback) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(LPVOID, LPVOID*);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymRegisterSourceFileUrlListCallback");
+    if (!fn) return;
+    fn(Callback, pPreviousCallback);
+}
+
+extern "C" BOOL WINAPI SymSetServiceManager(HANDLE hProcess, LPVOID pServiceManager) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "SymSetServiceManager");
+    if (!fn) return 0;
+    return fn(hProcess, pServiceManager);
+}
+
+extern "C" BOOL WINAPI dbghelp(HANDLE hProcess, LPVOID Request) {
+    if (!LoadRealDbghelp()) return 0;
+    typedef BOOL (WINAPI *PFN)(HANDLE, LPVOID);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "dbghelp");
+    if (!fn) return 0;
+    return fn(hProcess, Request);
+}
+
+/* Debugger extension commands: PWINDBG_EXTENSION_ROUTINE64 of wdbgexts.h. */
+
+extern "C" void WINAPI block(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "block");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI chksym(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "chksym");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI dh(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "dh");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI fptr(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "fptr");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI homedir(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "homedir");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI inlinedbg(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "inlinedbg");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI itoldyouso(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "itoldyouso");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI lmi(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "lmi");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI lminfo(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "lminfo");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI lmsourcesinfo(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "lmsourcesinfo");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI omap(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "omap");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI optdbgdump(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "optdbgdump");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI optdbgdumpaddr(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "optdbgdumpaddr");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI srcfiles(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "srcfiles");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI stack_force_ebp(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "stack_force_ebp");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI stackdbg(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "stackdbg");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI sym(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "sym");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI vc7fpo(HANDLE hCurrentProcess, HANDLE hCurrentThread, ULONG64 dwCurrentPc, ULONG dwProcessor, PCSTR lpArgumentString) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(HANDLE, HANDLE, ULONG64, ULONG, PCSTR);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "vc7fpo");
+    if (!fn) return;
+    fn(hCurrentProcess, hCurrentThread, dwCurrentPc, dwProcessor, lpArgumentString);
+}
+
+extern "C" void WINAPI _EFN_DumpImage(ULONG64 ImageBase, DWORD Flags) {
+    if (!LoadRealDbghelp()) return;
+    typedef void (WINAPI *PFN)(ULONG64, DWORD);
+    PFN fn = (PFN)GetProcAddress(g_dbghelp_module, "_EFN_DumpImage");
+    if (!fn) return;
+    fn(ImageBase, Flags);
+}

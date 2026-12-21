@@ -175,22 +175,22 @@ extern "C" DWORD WINAPI VerInstallFileW(DWORD uFlags, LPCWSTR szSrcFileName, LPC
     return func(uFlags, szSrcFileName, szDestFileName, szSrcDir, szDestDir, szCurDir, szTmpFile, puTmpFileLen);
 }
 
-extern "C" DWORD WINAPI VerLanguageNameA(DWORD wLang, LPSTR szLang, DWORD nSize) {
+extern "C" DWORD WINAPI VerLanguageNameA(DWORD wLang, LPSTR szLang, DWORD cchLang) {
     if (!LoadRealVersion()) return 0;
 
     auto func = reinterpret_cast<PFN_VerLanguageNameA>(GetProcAddress(g_version_module, "VerLanguageNameA"));
     if (func == nullptr) return 0;
 
-    return func(wLang, szLang, nSize);
+    return func(wLang, szLang, cchLang);
 }
 
-extern "C" DWORD WINAPI VerLanguageNameW(DWORD wLang, LPWSTR szLang, DWORD nSize) {
+extern "C" DWORD WINAPI VerLanguageNameW(DWORD wLang, LPWSTR szLang, DWORD cchLang) {
     if (!LoadRealVersion()) return 0;
 
     auto func = reinterpret_cast<PFN_VerLanguageNameW>(GetProcAddress(g_version_module, "VerLanguageNameW"));
     if (func == nullptr) return 0;
 
-    return func(wLang, szLang, nSize);
+    return func(wLang, szLang, cchLang);
 }
 
 extern "C" BOOL WINAPI VerQueryValueA(LPCVOID pBlock, LPCSTR lpSubBlock, LPVOID* lplpBuffer, PUINT puLen) {

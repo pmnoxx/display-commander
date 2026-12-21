@@ -74,22 +74,22 @@ DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, D3D11CoreRegisterLayers, (const 
 
 // --- Documented device creation (d3d11.h / d3d11on12.h) ---
 DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, D3D11CreateDevice,
-                 (void* adapter, UINT driver_type, HMODULE software, UINT flags, const UINT* feature_levels,
-                  UINT feature_level_count, UINT sdk_version, void** device, UINT* feature_level, void** context),
-                 (adapter, driver_type, software, flags, feature_levels, feature_level_count, sdk_version, device,
-                  feature_level, context))
+                 (void* pAdapter, UINT DriverType, HMODULE Software, UINT Flags, const UINT* pFeatureLevels,
+                  UINT FeatureLevels, UINT SDKVersion, void** ppDevice, UINT* pFeatureLevel, void** ppImmediateContext),
+                 (pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels, SDKVersion, ppDevice,
+                  pFeatureLevel, ppImmediateContext))
 DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, D3D11CreateDeviceAndSwapChain,
-                 (void* adapter, UINT driver_type, HMODULE software, UINT flags, const UINT* feature_levels,
-                  UINT feature_level_count, UINT sdk_version, const void* swap_chain_desc, void** swap_chain,
-                  void** device, UINT* feature_level, void** context),
-                 (adapter, driver_type, software, flags, feature_levels, feature_level_count, sdk_version,
-                  swap_chain_desc, swap_chain, device, feature_level, context))
+                 (void* pAdapter, UINT DriverType, HMODULE Software, UINT Flags, const UINT* pFeatureLevels,
+                  UINT FeatureLevels, UINT SDKVersion, const void* pSwapChainDesc, void** ppSwapChain,
+                  void** ppDevice, UINT* pFeatureLevel, void** ppImmediateContext),
+                 (pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels, SDKVersion,
+                  pSwapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppImmediateContext))
 DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, D3D11On12CreateDevice,
-                 (void* device, UINT flags, const UINT* feature_levels, UINT feature_level_count,
-                  void* const* command_queues, UINT command_queue_count, UINT node_mask, void** d3d11_device,
-                  void** context, UINT* chosen_feature_level),
-                 (device, flags, feature_levels, feature_level_count, command_queues, command_queue_count, node_mask,
-                  d3d11_device, context, chosen_feature_level))
+                 (void* pDevice, UINT Flags, const UINT* pFeatureLevels, UINT FeatureLevels,
+                  void* const* ppCommandQueues, UINT NumQueues, UINT NodeMask, void** ppDevice,
+                  void** ppImmediateContext, UINT* pChosenFeatureLevel),
+                 (pDevice, Flags, pFeatureLevels, FeatureLevels, ppCommandQueues, NumQueues, NodeMask,
+                  ppDevice, ppImmediateContext, pChosenFeatureLevel))
 
 // --- Undocumented device creation (PDB: ?D3D11CreateDeviceForD3D12@@YGJPAUIUnknown@@IPBW4D3D_FEATURE_LEVEL@@III
 //     PAPAUID3D11Device@@PAPAUID3D11DeviceContext@@PAW42@@Z, ?EnableFeatureLevelUpgrade@@YGHXZ) ---
@@ -102,9 +102,9 @@ DC_D3D11_FORWARD(BOOL, FALSE, GetD3D11Proc, EnableFeatureLevelUpgrade, (), ())
 
 // --- WinRT interop (windows.graphics.directx.direct3d11.interop.h) ---
 DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, CreateDirect3D11DeviceFromDXGIDevice,
-                 (void* dxgi_device, void** graphics_device), (dxgi_device, graphics_device))
+                 (void* dxgiDevice, void** graphicsDevice), (dxgiDevice, graphicsDevice))
 DC_D3D11_FORWARD(HRESULT, E_FAIL, GetD3D11Proc, CreateDirect3D11SurfaceFromDXGISurface,
-                 (void* dxgi_surface, void** graphics_surface), (dxgi_surface, graphics_surface))
+                 (void* dgxiSurface, void** graphicsSurface), (dgxiSurface, graphicsSurface))
 
 // --- D3DPerformance_* (PDB: BeginEvent@8, EndEvent@4, GetStatus@4, SetMarker@8). First argument is a device
 //     context (x64 QueryInterface()s it), second a wide event name. ---

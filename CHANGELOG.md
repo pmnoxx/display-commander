@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.18.1
+- [compatibility] **Display Commander installed as dbghelp.dll works with more programs** - It now also works with programs that use the Windows debugging tools.
+
 ## v1.18.0
 - [new feature] **opengl32.dll works as a file name for Display Commander again** - Only for games that use OpenGL, and how well it works differs per game.
 - [bugfix] [compatibility] **Some programs did not start with Display Commander under a Windows DLL name** - Display Commander now also passes on less common Windows functions that were missing, so games and mods that need them can start.

@@ -9,6 +9,7 @@ EXPORTS
 	Direct3DCreate9On12Ex @21 PRIVATE
 	Direct3DShaderValidatorCreate9 PRIVATE
 	DebugSetMute PRIVATE
+	DebugSetLevel PRIVATE
 	D3DPERF_BeginEvent PRIVATE
 	D3DPERF_EndEvent PRIVATE
 	D3DPERF_GetStatus PRIVATE
@@ -32,6 +33,14 @@ EXPORTS
 	D3D11CreateDevice PRIVATE
 	D3D11CreateDeviceAndSwapChain PRIVATE
 	D3D11On12CreateDevice PRIVATE
+	D3D11CreateDeviceForD3D12 PRIVATE
+	EnableFeatureLevelUpgrade PRIVATE
+	CreateDirect3D11DeviceFromDXGIDevice PRIVATE
+	CreateDirect3D11SurfaceFromDXGISurface PRIVATE
+	D3DPerformance_BeginEvent PRIVATE
+	D3DPerformance_EndEvent PRIVATE
+	D3DPerformance_GetStatus PRIVATE
+	D3DPerformance_SetMarker PRIVATE
 	D3DKMTCheckVidPnExclusiveOwnership PRIVATE
 	D3DKMTCloseAdapter PRIVATE
 	D3DKMTCreateAllocation PRIVATE
@@ -80,8 +89,381 @@ EXPORTS
 	D3D12GetInterface @111 PRIVATE
 	D3D12SerializeRootSignature PRIVATE
 	D3D12SerializeVersionedRootSignature PRIVATE
+	; D3D12CreateAdditionalDevice has no name in d3d12.dll (ordinal 99 only)
+	D3D12CreateAdditionalDevice @99 NONAME PRIVATE
+	D3D12CoreCreateLayeredDevice PRIVATE
+	D3D12CoreGetLayeredDeviceSize PRIVATE
+	D3D12CoreRegisterLayers PRIVATE
+	; D3D12PIX*: imported by name by d3d11on12.dll, d3d9on12.dll and DirectML.dll (they fail to load without them)
+	D3D12PIXEventsReplaceBlock PRIVATE
+	D3D12PIXGetThreadInfo PRIVATE
+	D3D12PIXNotifyWakeFromFenceSignal PRIVATE
+	D3D12PIXReportCounter PRIVATE
+	GetBehaviorValue PRIVATE
+	; SetAppCompatStringPointer is also a d3d12.dll export; it is listed in the dxgi block (dxgi_proxy.cpp picks the
+	; real DLL by this module's file name). D3D12DeviceRemovedExtendedData is a data export and is not proxied.
 
-	; opengl32.dll dropped for now
+	; opengl32.dll exports (proxy_dll/opengl32_proxy.cpp)
+	glAccum PRIVATE
+	glAlphaFunc PRIVATE
+	glAreTexturesResident PRIVATE
+	glArrayElement PRIVATE
+	glBegin PRIVATE
+	glBindTexture PRIVATE
+	glBitmap PRIVATE
+	glBlendFunc PRIVATE
+	glCallList PRIVATE
+	glCallLists PRIVATE
+	glClear PRIVATE
+	glClearAccum PRIVATE
+	glClearColor PRIVATE
+	glClearDepth PRIVATE
+	glClearIndex PRIVATE
+	glClearStencil PRIVATE
+	glClipPlane PRIVATE
+	glColor3b PRIVATE
+	glColor3bv PRIVATE
+	glColor3d PRIVATE
+	glColor3dv PRIVATE
+	glColor3f PRIVATE
+	glColor3fv PRIVATE
+	glColor3i PRIVATE
+	glColor3iv PRIVATE
+	glColor3s PRIVATE
+	glColor3sv PRIVATE
+	glColor3ub PRIVATE
+	glColor3ubv PRIVATE
+	glColor3ui PRIVATE
+	glColor3uiv PRIVATE
+	glColor3us PRIVATE
+	glColor3usv PRIVATE
+	glColor4b PRIVATE
+	glColor4bv PRIVATE
+	glColor4d PRIVATE
+	glColor4dv PRIVATE
+	glColor4f PRIVATE
+	glColor4fv PRIVATE
+	glColor4i PRIVATE
+	glColor4iv PRIVATE
+	glColor4s PRIVATE
+	glColor4sv PRIVATE
+	glColor4ub PRIVATE
+	glColor4ubv PRIVATE
+	glColor4ui PRIVATE
+	glColor4uiv PRIVATE
+	glColor4us PRIVATE
+	glColor4usv PRIVATE
+	glColorMask PRIVATE
+	glColorMaterial PRIVATE
+	glColorPointer PRIVATE
+	glCopyPixels PRIVATE
+	glCopyTexImage1D PRIVATE
+	glCopyTexImage2D PRIVATE
+	glCopyTexSubImage1D PRIVATE
+	glCopyTexSubImage2D PRIVATE
+	glCullFace PRIVATE
+	glDeleteLists PRIVATE
+	glDeleteTextures PRIVATE
+	glDepthFunc PRIVATE
+	glDepthMask PRIVATE
+	glDepthRange PRIVATE
+	glDisable PRIVATE
+	glDisableClientState PRIVATE
+	glDrawArrays PRIVATE
+	glDrawBuffer PRIVATE
+	glDrawElements PRIVATE
+	glDrawPixels PRIVATE
+	glEdgeFlag PRIVATE
+	glEdgeFlagPointer PRIVATE
+	glEdgeFlagv PRIVATE
+	glEnable PRIVATE
+	glEnableClientState PRIVATE
+	glEnd PRIVATE
+	glEndList PRIVATE
+	glEvalCoord1d PRIVATE
+	glEvalCoord1dv PRIVATE
+	glEvalCoord1f PRIVATE
+	glEvalCoord1fv PRIVATE
+	glEvalCoord2d PRIVATE
+	glEvalCoord2dv PRIVATE
+	glEvalCoord2f PRIVATE
+	glEvalCoord2fv PRIVATE
+	glEvalMesh1 PRIVATE
+	glEvalMesh2 PRIVATE
+	glEvalPoint1 PRIVATE
+	glEvalPoint2 PRIVATE
+	glFeedbackBuffer PRIVATE
+	glFinish PRIVATE
+	glFlush PRIVATE
+	glFogf PRIVATE
+	glFogfv PRIVATE
+	glFogi PRIVATE
+	glFogiv PRIVATE
+	glFrontFace PRIVATE
+	glFrustum PRIVATE
+	glGenLists PRIVATE
+	glGenTextures PRIVATE
+	glGetBooleanv PRIVATE
+	glGetClipPlane PRIVATE
+	glGetDoublev PRIVATE
+	glGetError PRIVATE
+	glGetFloatv PRIVATE
+	glGetIntegerv PRIVATE
+	glGetLightfv PRIVATE
+	glGetLightiv PRIVATE
+	glGetMapdv PRIVATE
+	glGetMapfv PRIVATE
+	glGetMapiv PRIVATE
+	glGetMaterialfv PRIVATE
+	glGetMaterialiv PRIVATE
+	glGetPixelMapfv PRIVATE
+	glGetPixelMapuiv PRIVATE
+	glGetPixelMapusv PRIVATE
+	glGetPointerv PRIVATE
+	glGetPolygonStipple PRIVATE
+	glGetString PRIVATE
+	glGetTexEnvfv PRIVATE
+	glGetTexEnviv PRIVATE
+	glGetTexGendv PRIVATE
+	glGetTexGenfv PRIVATE
+	glGetTexGeniv PRIVATE
+	glGetTexImage PRIVATE
+	glGetTexLevelParameterfv PRIVATE
+	glGetTexLevelParameteriv PRIVATE
+	glGetTexParameterfv PRIVATE
+	glGetTexParameteriv PRIVATE
+	glHint PRIVATE
+	glIndexMask PRIVATE
+	glIndexPointer PRIVATE
+	glIndexd PRIVATE
+	glIndexdv PRIVATE
+	glIndexf PRIVATE
+	glIndexfv PRIVATE
+	glIndexi PRIVATE
+	glIndexiv PRIVATE
+	glIndexs PRIVATE
+	glIndexsv PRIVATE
+	glIndexub PRIVATE
+	glIndexubv PRIVATE
+	glInitNames PRIVATE
+	glInterleavedArrays PRIVATE
+	glIsEnabled PRIVATE
+	glIsList PRIVATE
+	glIsTexture PRIVATE
+	glLightModelf PRIVATE
+	glLightModelfv PRIVATE
+	glLightModeli PRIVATE
+	glLightModeliv PRIVATE
+	glLightf PRIVATE
+	glLightfv PRIVATE
+	glLighti PRIVATE
+	glLightiv PRIVATE
+	glLineStipple PRIVATE
+	glLineWidth PRIVATE
+	glListBase PRIVATE
+	glLoadIdentity PRIVATE
+	glLoadMatrixd PRIVATE
+	glLoadMatrixf PRIVATE
+	glLoadName PRIVATE
+	glLogicOp PRIVATE
+	glMap1d PRIVATE
+	glMap1f PRIVATE
+	glMap2d PRIVATE
+	glMap2f PRIVATE
+	glMapGrid1d PRIVATE
+	glMapGrid1f PRIVATE
+	glMapGrid2d PRIVATE
+	glMapGrid2f PRIVATE
+	glMaterialf PRIVATE
+	glMaterialfv PRIVATE
+	glMateriali PRIVATE
+	glMaterialiv PRIVATE
+	glMatrixMode PRIVATE
+	glMultMatrixd PRIVATE
+	glMultMatrixf PRIVATE
+	glNewList PRIVATE
+	glNormal3b PRIVATE
+	glNormal3bv PRIVATE
+	glNormal3d PRIVATE
+	glNormal3dv PRIVATE
+	glNormal3f PRIVATE
+	glNormal3fv PRIVATE
+	glNormal3i PRIVATE
+	glNormal3iv PRIVATE
+	glNormal3s PRIVATE
+	glNormal3sv PRIVATE
+	glNormalPointer PRIVATE
+	glOrtho PRIVATE
+	glPassThrough PRIVATE
+	glPixelMapfv PRIVATE
+	glPixelMapuiv PRIVATE
+	glPixelMapusv PRIVATE
+	glPixelStoref PRIVATE
+	glPixelStorei PRIVATE
+	glPixelTransferf PRIVATE
+	glPixelTransferi PRIVATE
+	glPixelZoom PRIVATE
+	glPointSize PRIVATE
+	glPolygonMode PRIVATE
+	glPolygonOffset PRIVATE
+	glPolygonStipple PRIVATE
+	glPopAttrib PRIVATE
+	glPopClientAttrib PRIVATE
+	glPopMatrix PRIVATE
+	glPopName PRIVATE
+	glPrioritizeTextures PRIVATE
+	glPushAttrib PRIVATE
+	glPushClientAttrib PRIVATE
+	glPushMatrix PRIVATE
+	glPushName PRIVATE
+	glRasterPos2d PRIVATE
+	glRasterPos2dv PRIVATE
+	glRasterPos2f PRIVATE
+	glRasterPos2fv PRIVATE
+	glRasterPos2i PRIVATE
+	glRasterPos2iv PRIVATE
+	glRasterPos2s PRIVATE
+	glRasterPos2sv PRIVATE
+	glRasterPos3d PRIVATE
+	glRasterPos3dv PRIVATE
+	glRasterPos3f PRIVATE
+	glRasterPos3fv PRIVATE
+	glRasterPos3i PRIVATE
+	glRasterPos3iv PRIVATE
+	glRasterPos3s PRIVATE
+	glRasterPos3sv PRIVATE
+	glRasterPos4d PRIVATE
+	glRasterPos4dv PRIVATE
+	glRasterPos4f PRIVATE
+	glRasterPos4fv PRIVATE
+	glRasterPos4i PRIVATE
+	glRasterPos4iv PRIVATE
+	glRasterPos4s PRIVATE
+	glRasterPos4sv PRIVATE
+	glReadBuffer PRIVATE
+	glReadPixels PRIVATE
+	glRectd PRIVATE
+	glRectdv PRIVATE
+	glRectf PRIVATE
+	glRectfv PRIVATE
+	glRecti PRIVATE
+	glRectiv PRIVATE
+	glRects PRIVATE
+	glRectsv PRIVATE
+	glRenderMode PRIVATE
+	glRotated PRIVATE
+	glRotatef PRIVATE
+	glScaled PRIVATE
+	glScalef PRIVATE
+	glScissor PRIVATE
+	glSelectBuffer PRIVATE
+	glShadeModel PRIVATE
+	glStencilFunc PRIVATE
+	glStencilMask PRIVATE
+	glStencilOp PRIVATE
+	glTexCoord1d PRIVATE
+	glTexCoord1dv PRIVATE
+	glTexCoord1f PRIVATE
+	glTexCoord1fv PRIVATE
+	glTexCoord1i PRIVATE
+	glTexCoord1iv PRIVATE
+	glTexCoord1s PRIVATE
+	glTexCoord1sv PRIVATE
+	glTexCoord2d PRIVATE
+	glTexCoord2dv PRIVATE
+	glTexCoord2f PRIVATE
+	glTexCoord2fv PRIVATE
+	glTexCoord2i PRIVATE
+	glTexCoord2iv PRIVATE
+	glTexCoord2s PRIVATE
+	glTexCoord2sv PRIVATE
+	glTexCoord3d PRIVATE
+	glTexCoord3dv PRIVATE
+	glTexCoord3f PRIVATE
+	glTexCoord3fv PRIVATE
+	glTexCoord3i PRIVATE
+	glTexCoord3iv PRIVATE
+	glTexCoord3s PRIVATE
+	glTexCoord3sv PRIVATE
+	glTexCoord4d PRIVATE
+	glTexCoord4dv PRIVATE
+	glTexCoord4f PRIVATE
+	glTexCoord4fv PRIVATE
+	glTexCoord4i PRIVATE
+	glTexCoord4iv PRIVATE
+	glTexCoord4s PRIVATE
+	glTexCoord4sv PRIVATE
+	glTexCoordPointer PRIVATE
+	glTexEnvf PRIVATE
+	glTexEnvfv PRIVATE
+	glTexEnvi PRIVATE
+	glTexEnviv PRIVATE
+	glTexGend PRIVATE
+	glTexGendv PRIVATE
+	glTexGenf PRIVATE
+	glTexGenfv PRIVATE
+	glTexGeni PRIVATE
+	glTexGeniv PRIVATE
+	glTexImage1D PRIVATE
+	glTexImage2D PRIVATE
+	glTexParameterf PRIVATE
+	glTexParameterfv PRIVATE
+	glTexParameteri PRIVATE
+	glTexParameteriv PRIVATE
+	glTexSubImage1D PRIVATE
+	glTexSubImage2D PRIVATE
+	glTranslated PRIVATE
+	glTranslatef PRIVATE
+	glVertex2d PRIVATE
+	glVertex2dv PRIVATE
+	glVertex2f PRIVATE
+	glVertex2fv PRIVATE
+	glVertex2i PRIVATE
+	glVertex2iv PRIVATE
+	glVertex2s PRIVATE
+	glVertex2sv PRIVATE
+	glVertex3d PRIVATE
+	glVertex3dv PRIVATE
+	glVertex3f PRIVATE
+	glVertex3fv PRIVATE
+	glVertex3i PRIVATE
+	glVertex3iv PRIVATE
+	glVertex3s PRIVATE
+	glVertex3sv PRIVATE
+	glVertex4d PRIVATE
+	glVertex4dv PRIVATE
+	glVertex4f PRIVATE
+	glVertex4fv PRIVATE
+	glVertex4i PRIVATE
+	glVertex4iv PRIVATE
+	glVertex4s PRIVATE
+	glVertex4sv PRIVATE
+	glVertexPointer PRIVATE
+	glViewport PRIVATE
+	wglChoosePixelFormat PRIVATE
+	wglCopyContext PRIVATE
+	wglCreateContext PRIVATE
+	wglCreateLayerContext PRIVATE
+	wglDeleteContext PRIVATE
+	wglDescribeLayerPlane PRIVATE
+	wglDescribePixelFormat PRIVATE
+	wglGetCurrentContext PRIVATE
+	wglGetCurrentDC PRIVATE
+	wglGetLayerPaletteEntries PRIVATE
+	wglGetPixelFormat PRIVATE
+	wglGetProcAddress PRIVATE
+	wglMakeCurrent PRIVATE
+	wglRealizeLayerPalette PRIVATE
+	wglSetLayerPaletteEntries PRIVATE
+	wglSetPixelFormat PRIVATE
+	wglShareLists PRIVATE
+	wglSwapBuffers PRIVATE
+	wglSwapLayerBuffers PRIVATE
+	wglSwapMultipleBuffers PRIVATE
+	wglUseFontBitmapsA PRIVATE
+	wglUseFontBitmapsW PRIVATE
+	wglUseFontOutlinesA PRIVATE
+	wglUseFontOutlinesW PRIVATE
 
 	; dxgi.dll exports
 	CreateDXGIFactory PRIVATE
@@ -90,6 +472,21 @@ EXPORTS
 	DXGIGetDebugInterface1 PRIVATE
 	DXGIDeclareAdapterRemovalSupport PRIVATE
 	DXGIDisableVBlankVirtualization PRIVATE
+	; undocumented dxgi.dll exports (no fixed ordinals: x86/x64 dxgi.dll differ and low ordinals collide with d3d9)
+	ApplyCompatResolutionQuirking PRIVATE
+	CompatString PRIVATE
+	CompatValue PRIVATE
+	DXGIDumpJournal PRIVATE
+	PIXBeginCapture PRIVATE
+	PIXEndCapture PRIVATE
+	PIXGetCaptureState PRIVATE
+	SetAppCompatStringPointer PRIVATE
+	UpdateHMDEmulationStatus PRIVATE
+	DXGID3D10CreateDevice PRIVATE
+	DXGID3D10CreateLayeredDevice PRIVATE
+	DXGID3D10GetLayeredDeviceSize PRIVATE
+	DXGID3D10RegisterLayers PRIVATE
+	DXGIReportAdapterConfiguration PRIVATE
 	; ReShade add-on C API (proxy_dll/reshade_export_proxy.cpp), all forwarded to the real ReShade module.
 	; MFG Unlocker local-dxgi Eligible() needs Register/Unregister on the same image; add-ons using upstream
 	; reshade.hpp (RenoDX) bind to the first module exporting Register/Unregister, so the rest must exist too.
@@ -325,6 +722,7 @@ EXPORTS
 	waveOutSetVolume PRIVATE
 	waveOutUnprepareHeader PRIVATE
 	waveOutWrite PRIVATE
+	mmDrvInstall PRIVATE
 
 	; dbghelp.dll exports (from scripts/gen_proxy_from_spec.py + scripts/specs/dbghelp.spec)
 	DbgHelpCreateUserDump PRIVATE
@@ -527,6 +925,31 @@ EXPORTS
 	UnDecorateSymbolNameW PRIVATE
 	WinDbgExtensionDllInit PRIVATE
 	wine_get_module_information PRIVATE
+	GetSymLoadError PRIVATE
+	MapDebugInformation PRIVATE
+	RangeMapAddPeImageSections PRIVATE
+	RangeMapCreate PRIVATE
+	RangeMapFree PRIVATE
+	RangeMapRead PRIVATE
+	RangeMapRemove PRIVATE
+	RangeMapWrite PRIVATE
+	RemoveInvalidModuleList PRIVATE
+	ReportSymbolLoadSummary PRIVATE
+	SetCheckUserInterruptShared PRIVATE
+	SetSymLoadError PRIVATE
+	StackWalk2 PRIVATE
+	SymEnumSymbolsEx PRIVATE
+	SymEnumSymbolsExW PRIVATE
+	SymFunctionTableAccess64AccessRoutines PRIVATE
+	SymGetOmaps PRIVATE
+	SymGetParentWindow PRIVATE
+	SymGetSourceFileChecksum PRIVATE
+	SymGetSourceFileChecksumW PRIVATE
+	SymGetSourceFileFromTokenByTokenName PRIVATE
+	SymGetSourceFileFromTokenByTokenNameW PRIVATE
+	SymGetSourceFileTokenByTokenName PRIVATE
+	SymGetSourceFileTokenByTokenNameW PRIVATE
+	UnmapDebugInformation PRIVATE
 
 	; vulkan-1.dll exports (from scripts/gen_vulkan_proxy_from_abi.py + Vulkan headers)
 

@@ -144,18 +144,17 @@ extern "C" UINT WINAPI auxGetVolume(UINT uDeviceID, LPDWORD pdwVolume) {
     auto fn = (PFN_auxGetVolume)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "auxGetVolume") : nullptr);
     return fn ? fn(uDeviceID, pdwVolume) : 0;
 }
-extern "C" DWORD WINAPI auxOutMessage(UINT uDeviceID, UINT uMsg, DWORD_PTR dwInstance,
-                                      DWORD_PTR dwParam1, DWORD_PTR dwParam2) {
+extern "C" DWORD WINAPI auxOutMessage(UINT uDeviceID, UINT uMsg, DWORD_PTR dwParam1, DWORD_PTR dwParam2) {
     auto fn = (PFN_auxOutMessage)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "auxOutMessage") : nullptr);
-    return fn ? fn(uDeviceID, uMsg, dwInstance, dwParam1, dwParam2) : 0;
+    return fn ? fn(uDeviceID, uMsg, dwParam1, dwParam2) : 0;
 }
-extern "C" VOID WINAPI auxSetVolume(UINT uDeviceID, DWORD dwVolume) {
+extern "C" UINT WINAPI auxSetVolume(UINT uDeviceID, DWORD dwVolume) {
     auto fn = (PFN_auxSetVolume)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "auxSetVolume") : nullptr);
-    if (fn) fn(uDeviceID, dwVolume);
+    return fn ? fn(uDeviceID, dwVolume) : 0;
 }
-extern "C" VOID WINAPI joyConfigChanged(DWORD dwFlags) {
+extern "C" UINT WINAPI joyConfigChanged(DWORD dwFlags) {
     auto fn = (PFN_joyConfigChanged)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "joyConfigChanged") : nullptr);
-    if (fn) fn(dwFlags);
+    return fn ? fn(dwFlags) : 0;
 }
 extern "C" UINT WINAPI joyGetDevCapsA(UINT_PTR uJoyID, LPVOID pjc, UINT cbjc) {
     auto fn = (PFN_joyGetDevCapsA)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "joyGetDevCapsA") : nullptr);
@@ -193,9 +192,9 @@ extern "C" UINT WINAPI joySetThreshold(UINT uJoyID, UINT uThreshold) {
     auto fn = (PFN_joySetThreshold)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "joySetThreshold") : nullptr);
     return fn ? fn(uJoyID, uThreshold) : 0;
 }
-extern "C" VOID WINAPI mciDriverNotify(HWND hwndCallback, UINT uDeviceID, UINT uStatus) {
+extern "C" BOOL WINAPI mciDriverNotify(HWND hwndCallback, UINT uDeviceID, UINT uStatus) {
     auto fn = (PFN_mciDriverNotify)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mciDriverNotify") : nullptr);
-    if (fn) fn(hwndCallback, uDeviceID, uStatus);
+    return fn ? fn(hwndCallback, uDeviceID, uStatus) : 0;
 }
 extern "C" BOOL WINAPI mciDriverYield(UINT uDeviceID) {
     auto fn = (PFN_mciDriverYield)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mciDriverYield") : nullptr);
@@ -515,31 +514,31 @@ extern "C" UINT WINAPI mixerSetControlDetails(void* hmxobj, LPVOID pmxcd, DWORD 
     auto fn = (PFN_mixerSetControlDetails)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mixerSetControlDetails") : nullptr);
     return fn ? fn(hmxobj, pmxcd, fdwDetails) : 0;
 }
-extern "C" HTASK WINAPI mmGetCurrentTask(void) {
+extern "C" DWORD WINAPI mmGetCurrentTask(void) {
     auto fn = (PFN_mmGetCurrentTask)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmGetCurrentTask") : nullptr);
-    return fn ? fn() : (HTASK)0;
+    return fn ? fn() : 0;
 }
-extern "C" LPVOID WINAPI mmTaskBlock(DWORD_PTR hTask) {
+extern "C" void WINAPI mmTaskBlock(DWORD hTask) {
     auto fn = (PFN_mmTaskBlock)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmTaskBlock") : nullptr);
-    return fn ? fn(hTask) : nullptr;
+    if (fn) fn(hTask);
 }
-extern "C" DWORD WINAPI mmTaskCreate(LPVOID lpfn, LPVOID pStack, DWORD dwFlags, LPDWORD lpdwThreadId) {
+extern "C" UINT WINAPI mmTaskCreate(LPVOID lpfn, HANDLE* lph, DWORD_PTR dwInst) {
     auto fn = (PFN_mmTaskCreate)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmTaskCreate") : nullptr);
-    return fn ? fn(lpfn, pStack, dwFlags, lpdwThreadId) : 0;
+    return fn ? fn(lpfn, lph, dwInst) : 0;
 }
-extern "C" void WINAPI mmTaskSignal(DWORD_PTR idTask) {
+extern "C" BOOL WINAPI mmTaskSignal(DWORD idTask) {
     auto fn = (PFN_mmTaskSignal)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmTaskSignal") : nullptr);
-    if (fn) fn(idTask);
+    return fn ? fn(idTask) : 0;
 }
 extern "C" void WINAPI mmTaskYield(void) {
     auto fn = (PFN_mmTaskYield)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmTaskYield") : nullptr);
     if (fn) fn();
 }
-extern "C" LRESULT WINAPI mmioAdvance(void* hmmio, LPVOID pmmioinfo, UINT fuAdvance) {
+extern "C" UINT WINAPI mmioAdvance(void* hmmio, LPVOID pmmioinfo, UINT fuAdvance) {
     auto fn = (PFN_mmioAdvance)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioAdvance") : nullptr);
     return fn ? fn(hmmio, pmmioinfo, fuAdvance) : 0;
 }
-extern "C" LRESULT WINAPI mmioAscend(void* hmmio, LPVOID pmmck, UINT fuAscend) {
+extern "C" UINT WINAPI mmioAscend(void* hmmio, LPVOID pmmck, UINT fuAscend) {
     auto fn = (PFN_mmioAscend)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioAscend") : nullptr);
     return fn ? fn(hmmio, pmmck, fuAscend) : 0;
 }
@@ -547,21 +546,21 @@ extern "C" UINT WINAPI mmioClose(void* hmmio, UINT fuClose) {
     auto fn = (PFN_mmioClose)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioClose") : nullptr);
     return fn ? fn(hmmio, fuClose) : 0;
 }
-extern "C" LRESULT WINAPI mmioCreateChunk(void* hmmio, LPVOID pmmck, UINT fuCreate) {
+extern "C" UINT WINAPI mmioCreateChunk(void* hmmio, LPVOID pmmck, UINT fuCreate) {
     auto fn = (PFN_mmioCreateChunk)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioCreateChunk") : nullptr);
     return fn ? fn(hmmio, pmmck, fuCreate) : 0;
 }
-extern "C" LRESULT WINAPI mmioDescend(void* hmmio, LPVOID pmmck, LPVOID pmmckParent, UINT fuDescend) {
+extern "C" UINT WINAPI mmioDescend(void* hmmio, LPVOID pmmck, LPVOID pmmckParent, UINT fuDescend) {
     auto fn = (PFN_mmioDescend)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioDescend") : nullptr);
     return fn ? fn(hmmio, pmmck, pmmckParent, fuDescend) : 0;
 }
 
 /* 121-140 */
-extern "C" LRESULT WINAPI mmioFlush(void* hmmio, UINT fuFlush) {
+extern "C" UINT WINAPI mmioFlush(void* hmmio, UINT fuFlush) {
     auto fn = (PFN_mmioFlush)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioFlush") : nullptr);
     return fn ? fn(hmmio, fuFlush) : 0;
 }
-extern "C" LRESULT WINAPI mmioGetInfo(void* hmmio, LPVOID pmmioinfo, UINT fuInfo) {
+extern "C" UINT WINAPI mmioGetInfo(void* hmmio, LPVOID pmmioinfo, UINT fuInfo) {
     auto fn = (PFN_mmioGetInfo)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioGetInfo") : nullptr);
     return fn ? fn(hmmio, pmmioinfo, fuInfo) : 0;
 }
@@ -585,7 +584,7 @@ extern "C" void* WINAPI mmioOpenW(LPCWSTR szFilename, LPVOID lpmmioinfo, DWORD f
     auto fn = (PFN_mmioOpenW)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioOpenW") : nullptr);
     return fn ? fn(szFilename, lpmmioinfo, fdwOpen) : nullptr;
 }
-extern "C" LRESULT WINAPI mmioRead(void* hmmio, LPSTR pch, LONG cch) {
+extern "C" LONG WINAPI mmioRead(void* hmmio, LPSTR pch, LONG cch) {
     auto fn = (PFN_mmioRead)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioRead") : nullptr);
     return fn ? fn(hmmio, pch, cch) : 0;
 }
@@ -593,11 +592,11 @@ extern "C" UINT WINAPI mmioRenameA(LPCSTR szFilename, LPCSTR szNewFilename, LPVO
     auto fn = (PFN_mmioRenameA)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioRenameA") : nullptr);
     return fn ? fn(szFilename, szNewFilename, lpmmioinfo, fdwRename) : 0;
 }
-extern "C" LRESULT WINAPI mmioRenameW(LPCWSTR szFilename, LPCWSTR szNewFilename, LPVOID lpmmioinfo, DWORD fdwRename) {
+extern "C" UINT WINAPI mmioRenameW(LPCWSTR szFilename, LPCWSTR szNewFilename, LPVOID lpmmioinfo, DWORD fdwRename) {
     auto fn = (PFN_mmioRenameW)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioRenameW") : nullptr);
     return fn ? fn(szFilename, szNewFilename, lpmmioinfo, fdwRename) : 0;
 }
-extern "C" LRESULT WINAPI mmioSeek(void* hmmio, LONG lOffset, int iOrigin) {
+extern "C" LONG WINAPI mmioSeek(void* hmmio, LONG lOffset, int iOrigin) {
     auto fn = (PFN_mmioSeek)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioSeek") : nullptr);
     return fn ? fn(hmmio, lOffset, iOrigin) : 0;
 }
@@ -609,7 +608,7 @@ extern "C" UINT WINAPI mmioSetBuffer(void* hmmio, LPSTR pchBuffer, LONG cchBuffe
     auto fn = (PFN_mmioSetBuffer)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioSetBuffer") : nullptr);
     return fn ? fn(hmmio, pchBuffer, cchBuffer, fuRead) : 0;
 }
-extern "C" LRESULT WINAPI mmioSetInfo(void* hmmio, LPVOID pmmioinfo, UINT fuInfo) {
+extern "C" UINT WINAPI mmioSetInfo(void* hmmio, LPVOID pmmioinfo, UINT fuInfo) {
     auto fn = (PFN_mmioSetInfo)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioSetInfo") : nullptr);
     return fn ? fn(hmmio, pmmioinfo, fuInfo) : 0;
 }
@@ -621,7 +620,7 @@ extern "C" DWORD WINAPI mmioStringToFOURCCW(LPCWSTR sz, UINT fuFlags) {
     auto fn = (PFN_mmioStringToFOURCCW)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioStringToFOURCCW") : nullptr);
     return fn ? fn(sz, fuFlags) : 0;
 }
-extern "C" LRESULT WINAPI mmioWrite(void* hmmio, LPCSTR pch, LONG cch) {
+extern "C" LONG WINAPI mmioWrite(void* hmmio, LPCSTR pch, LONG cch) {
     auto fn = (PFN_mmioWrite)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "mmioWrite") : nullptr);
     return fn ? fn(hmmio, pch, cch) : 0;
 }
@@ -805,50 +804,58 @@ extern "C" UINT WINAPI waveOutReset(void* hWaveOut) {
     return fn ? fn(hWaveOut) : 0;
 }
 
-extern "C" UINT WINAPI waveOutRestart(LONG p0) {
+extern "C" UINT WINAPI waveOutRestart(LPVOID p0) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutRestart") : nullptr);
     if (!fn) return 0;
     return fn(p0);
 }
 
-extern "C" UINT WINAPI waveOutSetPitch(LONG p0, LONG p1) {
+extern "C" UINT WINAPI waveOutSetPitch(LPVOID p0, LONG p1) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG, LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID, LONG);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutSetPitch") : nullptr);
     if (!fn) return 0;
     return fn(p0, p1);
 }
 
-extern "C" UINT WINAPI waveOutSetPlaybackRate(LONG p0, LONG p1) {
+extern "C" UINT WINAPI waveOutSetPlaybackRate(LPVOID p0, LONG p1) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG, LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID, LONG);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutSetPlaybackRate") : nullptr);
     if (!fn) return 0;
     return fn(p0, p1);
 }
 
-extern "C" UINT WINAPI waveOutSetVolume(LONG p0, LONG p1) {
+extern "C" UINT WINAPI waveOutSetVolume(LPVOID p0, LONG p1) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG, LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID, LONG);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutSetVolume") : nullptr);
     if (!fn) return 0;
     return fn(p0, p1);
 }
 
-extern "C" UINT WINAPI waveOutUnprepareHeader(LONG p0, LPVOID p1, LONG p2) {
+extern "C" UINT WINAPI waveOutUnprepareHeader(LPVOID p0, LPVOID p1, LONG p2) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG, LPVOID, LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID, LPVOID, LONG);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutUnprepareHeader") : nullptr);
     if (!fn) return 0;
     return fn(p0, p1, p2);
 }
 
-extern "C" UINT WINAPI waveOutWrite(LONG p0, LPVOID p1, LONG p2) {
+extern "C" UINT WINAPI waveOutWrite(LPVOID p0, LPVOID p1, LONG p2) {
     if (!LoadRealWinMM()) return 0;
-    typedef UINT (WINAPI *PFN)(LONG, LPVOID, LONG);
+    typedef UINT (WINAPI *PFN)(LPVOID, LPVOID, LONG);
     PFN fn = (PFN)(LoadRealWinMM() ? GetProcAddress(g_winmm_module, "waveOutWrite") : nullptr);
     if (!fn) return 0;
     return fn(p0, p1, p2);
+}
+
+extern "C" UINT WINAPI mmDrvInstall(HANDLE p0, LPCWSTR p1, LPVOID p2, UINT p3) {
+    if (!LoadRealWinMM()) return 0;
+    typedef UINT (WINAPI *PFN)(HANDLE, LPCWSTR, LPVOID, UINT);
+    PFN fn = (PFN)GetProcAddress(g_winmm_module, "mmDrvInstall");
+    if (!fn) return 0;
+    return fn(p0, p1, p2, p3);
 }

@@ -275,3 +275,141 @@ extern "C" HRESULT WINAPI DXGIDisableVBlankVirtualization() {
 
     return func();
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Undocumented dxgi.dll exports (not in the Windows SDK headers or on Microsoft Learn).
+// Signatures from the Microsoft public PDB of dxgi.dll (x86 decorated stdcall sizes, C++ mangled types, e.g.
+// ?CompatString@@YGHPBDPAKPAD_N@Z) plus x64 argument register usage. DXGIReportAdapterConfiguration takes a pointer
+// (x64 tests all of rcx), not a DWORD. Arguments without a known exact type are pointer-sized.
+// DXGID3D10* and PIX* are stubs in current Windows (E_NOTIMPL / 0) but still exported, so forward them.
+// Ordinals are not fixed in exports.def: they differ between x86 and x64 dxgi.dll and collide with d3d9 NONAME ones.
+// ---------------------------------------------------------------------------------------------------------------
+
+template <typename T>
+static T GetRealDXGIProc(T& cache, const char* name) {
+    if (cache == nullptr && LoadRealDXGI()) {
+        cache = reinterpret_cast<T>(GetProcAddress(g_dxgi_module, name));
+    }
+    return cache;
+}
+
+typedef void(WINAPI* PFN_ApplyCompatResolutionQuirking)(void* p0, void* p1);                           // x86 ret 8
+typedef BOOL(WINAPI* PFN_CompatString)(const char* name, ULONG* size, char* data, bool flag);           // x86 ret 16
+typedef BOOL(WINAPI* PFN_CompatValue)(const char* name, UINT64* value);                                 // x86 ret 8
+typedef void(WINAPI* PFN_DXGIDumpJournal)(void(WINAPI* callback)(const char*));                                         // x86 ret 4
+typedef HRESULT(WINAPI* PFN_PIXBeginCapture)(UINT flags, void* params);                      // x86 ret 8
+typedef HRESULT(WINAPI* PFN_PIXEndCapture)(BOOL discard);                                               // x86 ret 4
+typedef DWORD(WINAPI* PFN_PIXGetCaptureState)();                                                        // x86 ret 0
+typedef void(WINAPI* PFN_SetAppCompatStringPointer)(ULONG size, const char* str);                     // x86 ret 8
+typedef HRESULT(WINAPI* PFN_UpdateHMDEmulationStatus)(bool status);                                       // x86 ret 4
+typedef HRESULT(WINAPI* PFN_DXGID3D10CreateDevice)(HMODULE d3d10core, IDXGIFactory* factory, IDXGIAdapter* adapter,
+                                                   UINT flags, void* unknown, void** device);           // x86 ret 24
+typedef HRESULT(WINAPI* PFN_DXGID3D10CreateLayeredDevice)(void* p0, UINT_PTR flags, void* p2, REFIID riid,
+                                                          void** device);                               // x86 ret 20
+typedef SIZE_T(WINAPI* PFN_DXGID3D10GetLayeredDeviceSize)(const void* layers, UINT_PTR layer_count);        // x86 ret 8
+typedef HRESULT(WINAPI* PFN_DXGID3D10RegisterLayers)(const void* layers, UINT_PTR layer_count);             // x86 ret 8
+typedef HRESULT(WINAPI* PFN_DXGIReportAdapterConfiguration)(void* p0);                                  // x86 ret 4
+
+extern "C" void WINAPI ApplyCompatResolutionQuirking(void* p0, void* p1) {
+    static PFN_ApplyCompatResolutionQuirking s_func = nullptr;
+    if (auto func = GetRealDXGIProc(s_func, "ApplyCompatResolutionQuirking")) func(p0, p1);
+}
+
+extern "C" BOOL WINAPI CompatString(const char* name, ULONG* size, char* data, bool flag) {
+    static PFN_CompatString s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "CompatString");
+    return func != nullptr ? func(name, size, data, flag) : FALSE;
+}
+
+extern "C" BOOL WINAPI CompatValue(const char* name, UINT64* value) {
+    static PFN_CompatValue s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "CompatValue");
+    return func != nullptr ? func(name, value) : FALSE;
+}
+
+extern "C" void WINAPI DXGIDumpJournal(void(WINAPI* callback)(const char*)) {
+    static PFN_DXGIDumpJournal s_func = nullptr;
+    if (auto func = GetRealDXGIProc(s_func, "DXGIDumpJournal")) func(callback);
+}
+
+extern "C" HRESULT WINAPI PIXBeginCapture(UINT flags, void* params) {
+    static PFN_PIXBeginCapture s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "PIXBeginCapture");
+    return func != nullptr ? func(flags, params) : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI PIXEndCapture(BOOL discard) {
+    static PFN_PIXEndCapture s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "PIXEndCapture");
+    return func != nullptr ? func(discard) : E_FAIL;
+}
+
+extern "C" DWORD WINAPI PIXGetCaptureState() {
+    static PFN_PIXGetCaptureState s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "PIXGetCaptureState");
+    return func != nullptr ? func() : 0;
+}
+
+// Exported by both dxgi.dll and d3d12.dll (@100). One proxy binary serves every DLL name, so forward to the real
+// d3d12.dll when this module is loaded as d3d12.dll, else to the real dxgi.dll.
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+extern "C" void WINAPI SetAppCompatStringPointer(ULONG size, const char* str) {
+    static PFN_SetAppCompatStringPointer s_func = nullptr;
+    static bool s_resolved = false;
+    if (!s_resolved) {
+        WCHAR self_path[MAX_PATH] = {};
+        GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), self_path, MAX_PATH);
+        const WCHAR* self_name = wcsrchr(self_path, L'\\');
+        self_name = self_name != nullptr ? self_name + 1 : self_path;
+        if (_wcsicmp(self_name, L"d3d12.dll") == 0) {
+            WCHAR system_path[MAX_PATH];
+            GetSystemDirectoryW(system_path, MAX_PATH);
+            HMODULE real_d3d12 = LoadLibraryW((std::wstring(system_path) + L"\\d3d12.dll").c_str());
+            if (real_d3d12 != nullptr) {
+                s_func = reinterpret_cast<PFN_SetAppCompatStringPointer>(
+                    GetProcAddress(real_d3d12, "SetAppCompatStringPointer"));
+            }
+        } else {
+            GetRealDXGIProc(s_func, "SetAppCompatStringPointer");
+        }
+        s_resolved = true;
+    }
+    if (s_func != nullptr) s_func(size, str);
+}
+
+extern "C" HRESULT WINAPI UpdateHMDEmulationStatus(bool status) {
+    static PFN_UpdateHMDEmulationStatus s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "UpdateHMDEmulationStatus");
+    return func != nullptr ? func(status) : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DXGID3D10CreateDevice(HMODULE d3d10core, IDXGIFactory* factory, IDXGIAdapter* adapter,
+                                                UINT flags, void* unknown, void** device) {
+    static PFN_DXGID3D10CreateDevice s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "DXGID3D10CreateDevice");
+    return func != nullptr ? func(d3d10core, factory, adapter, flags, unknown, device) : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DXGID3D10CreateLayeredDevice(void* p0, UINT_PTR flags, void* p2, REFIID riid, void** device) {
+    static PFN_DXGID3D10CreateLayeredDevice s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "DXGID3D10CreateLayeredDevice");
+    return func != nullptr ? func(p0, flags, p2, riid, device) : E_FAIL;
+}
+
+extern "C" SIZE_T WINAPI DXGID3D10GetLayeredDeviceSize(const void* layers, UINT_PTR layer_count) {
+    static PFN_DXGID3D10GetLayeredDeviceSize s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "DXGID3D10GetLayeredDeviceSize");
+    return func != nullptr ? func(layers, layer_count) : 0;
+}
+
+extern "C" HRESULT WINAPI DXGID3D10RegisterLayers(const void* layers, UINT_PTR layer_count) {
+    static PFN_DXGID3D10RegisterLayers s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "DXGID3D10RegisterLayers");
+    return func != nullptr ? func(layers, layer_count) : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DXGIReportAdapterConfiguration(void* p0) {
+    static PFN_DXGIReportAdapterConfiguration s_func = nullptr;
+    auto func = GetRealDXGIProc(s_func, "DXGIReportAdapterConfiguration");
+    return func != nullptr ? func(p0) : E_FAIL;
+}

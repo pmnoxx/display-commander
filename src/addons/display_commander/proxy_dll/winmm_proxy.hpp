@@ -50,12 +50,11 @@ typedef UINT (WINAPI* PFN_auxGetDevCapsA)(UINT_PTR uDeviceID, LPVOID pac, UINT c
 typedef UINT (WINAPI* PFN_auxGetDevCapsW)(UINT_PTR uDeviceID, LPVOID pac, UINT cbac);
 typedef UINT (WINAPI* PFN_auxGetNumDevs)(void);
 typedef UINT (WINAPI* PFN_auxGetVolume)(UINT uDeviceID, LPDWORD pdwVolume);
-typedef DWORD (WINAPI* PFN_auxOutMessage)(UINT uDeviceID, UINT uMsg, DWORD_PTR dwInstance,
-                                          DWORD_PTR dwParam1, DWORD_PTR dwParam2);
-typedef VOID (WINAPI* PFN_auxSetVolume)(UINT uDeviceID, DWORD dwVolume);
+typedef DWORD (WINAPI* PFN_auxOutMessage)(UINT uDeviceID, UINT uMsg, DWORD_PTR dwParam1, DWORD_PTR dwParam2);
+typedef UINT (WINAPI* PFN_auxSetVolume)(UINT uDeviceID, DWORD dwVolume);
 
 /* 21-40 */
-typedef VOID (WINAPI* PFN_joyConfigChanged)(DWORD dwFlags);
+typedef UINT (WINAPI* PFN_joyConfigChanged)(DWORD dwFlags);
 typedef UINT (WINAPI* PFN_joyGetDevCapsA)(UINT_PTR uJoyID, LPVOID pjc, UINT cbjc);
 typedef UINT (WINAPI* PFN_joyGetDevCapsW)(UINT_PTR uJoyID, LPVOID pjc, UINT cbjc);
 typedef UINT (WINAPI* PFN_joyGetNumDevs)(void);
@@ -65,7 +64,7 @@ typedef UINT (WINAPI* PFN_joyGetThreshold)(UINT uJoyID, LPUINT puThreshold);
 typedef UINT (WINAPI* PFN_joyReleaseCapture)(UINT uJoyID);
 typedef UINT (WINAPI* PFN_joySetCapture)(HWND hwnd, UINT uJoyID, UINT uPeriod, BOOL fChanged);
 typedef UINT (WINAPI* PFN_joySetThreshold)(UINT uJoyID, UINT uThreshold);
-typedef VOID (WINAPI* PFN_mciDriverNotify)(HWND hwndCallback, UINT uDeviceID, UINT uStatus);
+typedef BOOL (WINAPI* PFN_mciDriverNotify)(HWND hwndCallback, UINT uDeviceID, UINT uStatus);
 typedef BOOL (WINAPI* PFN_mciDriverYield)(UINT uDeviceID);
 typedef BOOL (WINAPI* PFN_mciExecute)(LPCSTR pszCommand);
 typedef UINT (WINAPI* PFN_mciFreeCommandResource)(UINT uResource);
@@ -161,19 +160,18 @@ typedef DWORD (WINAPI* PFN_mixerMessage)(void* hmx, UINT uMsg, DWORD_PTR dwParam
 typedef UINT (WINAPI* PFN_mixerOpen)(void* phmx, UINT uMxId, DWORD_PTR dwCallback,
                                       DWORD_PTR dwInstance, DWORD fdwOpen);
 typedef UINT (WINAPI* PFN_mixerSetControlDetails)(void* hmxobj, LPVOID pmxcd, DWORD fdwDetails);
-typedef HTASK (WINAPI* PFN_mmGetCurrentTask)(void);
-typedef LPVOID (WINAPI* PFN_mmTaskBlock)(DWORD_PTR hTask);
-typedef DWORD (WINAPI* PFN_mmTaskCreate)(LPVOID lpfn, LPVOID pStack, DWORD dwFlags,
-                                          LPDWORD lpdwThreadId);
-typedef VOID (WINAPI* PFN_mmTaskSignal)(DWORD_PTR idTask);
+typedef DWORD (WINAPI* PFN_mmGetCurrentTask)(void);
+typedef VOID (WINAPI* PFN_mmTaskBlock)(DWORD hTask);
+typedef UINT (WINAPI* PFN_mmTaskCreate)(LPVOID lpfn, HANDLE* lph, DWORD_PTR dwInst);
+typedef BOOL (WINAPI* PFN_mmTaskSignal)(DWORD idTask);
 typedef VOID (WINAPI* PFN_mmTaskYield)(void);
-typedef LRESULT (WINAPI* PFN_mmioAdvance)(void* hmmio, LPVOID pmmioinfo, UINT fuAdvance);
-typedef LRESULT (WINAPI* PFN_mmioAscend)(void* hmmio, LPVOID pmmck, UINT fuAscend);
+typedef UINT (WINAPI* PFN_mmioAdvance)(void* hmmio, LPVOID pmmioinfo, UINT fuAdvance);
+typedef UINT (WINAPI* PFN_mmioAscend)(void* hmmio, LPVOID pmmck, UINT fuAscend);
 typedef UINT (WINAPI* PFN_mmioClose)(void* hmmio, UINT fuClose);
-typedef LRESULT (WINAPI* PFN_mmioCreateChunk)(void* hmmio, LPVOID pmmck, UINT fuCreate);
-typedef LRESULT (WINAPI* PFN_mmioDescend)(void* hmmio, LPVOID pmmck, LPVOID pmmckParent, UINT fuDescend);
-typedef LRESULT (WINAPI* PFN_mmioFlush)(void* hmmio, UINT fuFlush);
-typedef LRESULT (WINAPI* PFN_mmioGetInfo)(void* hmmio, LPVOID pmmioinfo, UINT fuInfo);
+typedef UINT (WINAPI* PFN_mmioCreateChunk)(void* hmmio, LPVOID pmmck, UINT fuCreate);
+typedef UINT (WINAPI* PFN_mmioDescend)(void* hmmio, LPVOID pmmck, LPVOID pmmckParent, UINT fuDescend);
+typedef UINT (WINAPI* PFN_mmioFlush)(void* hmmio, UINT fuFlush);
+typedef UINT (WINAPI* PFN_mmioGetInfo)(void* hmmio, LPVOID pmmioinfo, UINT fuInfo);
 
 /* 101-120 */
 typedef LPVOID (WINAPI* PFN_mmioInstallIOProc16)(DWORD fccIOProc, LPVOID pIOProc, DWORD dwData);
@@ -181,18 +179,18 @@ typedef LPVOID (WINAPI* PFN_mmioInstallIOProcA)(DWORD fccIOProc, LPVOID pIOProc,
 typedef LPVOID (WINAPI* PFN_mmioInstallIOProcW)(DWORD fccIOProc, LPVOID pIOProc, DWORD dwData);
 typedef void* (WINAPI* PFN_mmioOpenA)(LPCSTR szFilename, LPVOID lpmmioinfo, DWORD fdwOpen);
 typedef void* (WINAPI* PFN_mmioOpenW)(LPCWSTR szFilename, LPVOID lpmmioinfo, DWORD fdwOpen);
-typedef LRESULT (WINAPI* PFN_mmioRead)(void* hmmio, LPSTR pch, LONG cch);
-typedef LRESULT (WINAPI* PFN_mmioRenameA)(LPCSTR szFilename, LPCSTR szNewFilename, LPVOID lpmmioinfo,
+typedef LONG (WINAPI* PFN_mmioRead)(void* hmmio, LPSTR pch, LONG cch);
+typedef UINT (WINAPI* PFN_mmioRenameA)(LPCSTR szFilename, LPCSTR szNewFilename, LPVOID lpmmioinfo,
                                            DWORD fdwRename);
-typedef LRESULT (WINAPI* PFN_mmioRenameW)(LPCWSTR szFilename, LPCWSTR szNewFilename, LPVOID lpmmioinfo,
+typedef UINT (WINAPI* PFN_mmioRenameW)(LPCWSTR szFilename, LPCWSTR szNewFilename, LPVOID lpmmioinfo,
                                            DWORD fdwRename);
-typedef LRESULT (WINAPI* PFN_mmioSeek)(void* hmmio, LONG lOffset, int iOrigin);
+typedef LONG (WINAPI* PFN_mmioSeek)(void* hmmio, LONG lOffset, int iOrigin);
 typedef LRESULT (WINAPI* PFN_mmioSendMessage)(void* hmmio, UINT uMsg, LPARAM lParam1, LPARAM lParam2);
-typedef LRESULT (WINAPI* PFN_mmioSetBuffer)(void* hmmio, LPSTR pchBuffer, LONG cchBuffer, UINT fuRead);
-typedef LRESULT (WINAPI* PFN_mmioSetInfo)(void* hmmio, LPVOID pmmioinfo, UINT fuInfo);
+typedef UINT (WINAPI* PFN_mmioSetBuffer)(void* hmmio, LPSTR pchBuffer, LONG cchBuffer, UINT fuRead);
+typedef UINT (WINAPI* PFN_mmioSetInfo)(void* hmmio, LPVOID pmmioinfo, UINT fuInfo);
 typedef DWORD (WINAPI* PFN_mmioStringToFOURCCA)(LPCSTR sz, UINT fuFlags);
 typedef DWORD (WINAPI* PFN_mmioStringToFOURCCW)(LPCWSTR sz, UINT fuFlags);
-typedef LRESULT (WINAPI* PFN_mmioWrite)(void* hmmio, LPCSTR pch, LONG cch);
+typedef LONG (WINAPI* PFN_mmioWrite)(void* hmmio, LPCSTR pch, LONG cch);
 typedef UINT (WINAPI* PFN_mmsystemGetVersion)(void);
 typedef BOOL (WINAPI* PFN_sndPlaySoundA)(LPCSTR pszSound, UINT fuSound);
 typedef BOOL (WINAPI* PFN_sndPlaySoundW)(LPCWSTR pszSound, UINT fuSound);

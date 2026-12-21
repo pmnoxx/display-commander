@@ -26,6 +26,11 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.18.0
+- [new feature] **opengl32.dll works as a file name for Display Commander again** - Only for games that use OpenGL, and how well it works differs per game.
+- [bugfix] [compatibility] **Some programs did not start with Display Commander under a Windows DLL name** - Display Commander now also passes on less common Windows functions that were missing, so games and mods that need them can start.
+- [bugfix] [critical] **Crashes or missing sound with Display Commander installed as winmm.dll, dbghelp.dll, d3d9.dll or d3d11.dll** - Under some of these names Display Commander passed certain calls on to Windows incorrectly. 64-bit games using winmm.dll could lose sound, and 32-bit games could crash. The other DLL names were not affected.
+
 ## v1.17.1
 - [bugfix] [critical] **Games in folders with Japanese or other non-Latin names** - In such folders the Addons tab list of loaded ReShade modules, the DLSS information and the ReShade config backup at exit could crash the game, and the Open Game Folder, Config and Log buttons opened the wrong place. These now work in any folder, and also when your Windows user name uses such characters.
 

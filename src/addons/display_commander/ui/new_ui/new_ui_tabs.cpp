@@ -183,6 +183,8 @@ void TabManager::Draw(reshade::api::effect_runtime* runtime, display_commander::
 
         // Draw tab bar only when multiple tabs are visible
         if (gui.BeginTabBar("MainTabs", 0)) {
+            // The saved tab, whenever the window (re)appears: also after a restart or a recreated ImGui context.
+            const bool restore = ImGui::IsWindowAppearing();
             for (size_t i = 0; i < current_tabs->size(); ++i) {
                 // Check if tab should be visible
                 bool should_show = (*current_tabs)[i].is_visible;
@@ -214,7 +216,15 @@ void TabManager::Draw(reshade::api::effect_runtime* runtime, display_commander::
                     continue;
                 }
 
-                if (gui.BeginTabItem((*current_tabs)[i].name.c_str(), nullptr, 0)) {
+                const bool select =
+                    restore && (*current_tabs)[i].id == settings::g_mainTabSettings.active_tab.GetValue();
+                const bool visible = gui.BeginTabItem((*current_tabs)[i].name.c_str(), nullptr,
+                                                      select ? ImGuiTabItemFlags_SetSelected : 0);
+                // Only the user's choice: a saved tab that is hidden now stays saved.
+                if (ImGui::IsItemActivated()) {
+                    settings::g_mainTabSettings.active_tab.SetValue((*current_tabs)[i].id);
+                }
+                if (visible) {
                     active_tab_ = static_cast<int>(i);
 
                     // Draw tab content

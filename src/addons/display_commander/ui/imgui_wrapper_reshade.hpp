@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imgui_wrapper_base.hpp"
+#include "section_open_state.hpp"
 
 #include <imgui.h>
 #include <cstdarg>
@@ -39,6 +40,22 @@ struct ImDrawListProxyReshade : IImDrawList {
 /** ImGui wrapper that forwards to ReShade's ImGui (used in addon overlay). Header-only so ImGui symbols stay in the
  * same TU as overlay code. */
 struct ImGuiWrapperReshade : IImGuiWrapper {
+    /** Draws a header / tree node (draw_fn returns whether it is open) with the user's saved open state. */
+    template <typename DrawFn>
+    static bool DrawRememberedSection(const char* label, int flags, DrawFn draw_fn) {
+        const ImGuiID id = ImGui::GetID(label);
+        bool open = false;
+        if (GetSavedSectionOpen(id, open)) {
+            ImGui::SetNextItemOpen(open, ImGuiCond_Always);
+        }
+        open = draw_fn();
+        // Only a user's click or key: a skipped (clipped, collapsed) window also returns false.
+        if (ImGui::IsItemToggledOpen()) {
+            SaveSectionOpen(id, open, (flags & ImGuiTreeNodeFlags_DefaultOpen) != 0);
+        }
+        return open;
+    }
+
     ImDrawListProxyReshade draw_list_proxy_;
     void SameLine(float offset_from_start_x = 0.f, float spacing_w = -1.f) override {
         ImGui::SameLine(offset_from_start_x, spacing_w);
@@ -86,7 +103,9 @@ struct ImGuiWrapperReshade : IImGuiWrapper {
     }
     void EndChild() override { ImGui::EndChild(); }
     bool CollapsingHeader(const char* label, int flags = 0) override {
-        return ImGui::CollapsingHeader(label, static_cast<ImGuiTreeNodeFlags>(flags));
+        return DrawRememberedSection(label, flags, [&] {
+            return ImGui::CollapsingHeader(label, static_cast<ImGuiTreeNodeFlags>(flags));
+        });
     }
     bool BeginTable(const char* str_id, int columns, int flags, const ImVec2& outer_size = ImVec2(0.f, 0.f)) override {
         return ImGui::BeginTable(str_id, columns, static_cast<ImGuiTableFlags>(flags), outer_size);
@@ -143,9 +162,12 @@ struct ImGuiWrapperReshade : IImGuiWrapper {
     }
     void PopStyleColor(int count = 1) override { ImGui::PopStyleColor(count); }
     bool TreeNodeEx(const char* label, int flags) override {
-        return ImGui::TreeNodeEx(label, static_cast<ImGuiTreeNodeFlags>(flags));
+        return DrawRememberedSection(
+            label, flags, [&] { return ImGui::TreeNodeEx(label, static_cast<ImGuiTreeNodeFlags>(flags)); });
     }
-    bool TreeNode(const char* label) override { return ImGui::TreeNode(label); }
+    bool TreeNode(const char* label) override {
+        return DrawRememberedSection(label, 0, [&] { return ImGui::TreeNode(label); });
+    }
     void TreePop() override { ImGui::TreePop(); }
     ImVec2 GetContentRegionAvail() override { return ImGui::GetContentRegionAvail(); }
     float GetStyleItemSpacingX() override { return ImGui::GetStyle().ItemSpacing.x; }

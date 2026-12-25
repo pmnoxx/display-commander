@@ -153,6 +153,14 @@ void DrawQuickFpsLimitChanger(display_commander::ui::IImGuiWrapper& imgui) {
     const float selected_epsilon = 0.002f;
     auto window_state = ::g_window_state.load();
     double refresh_hz = window_state ? window_state->current_monitor_refresh_rate.ToHz() : 0.0;
+    if (refresh_hz <= 0.0) {
+        // The window state is only filled when a swapchain is created.
+        const HMONITOR monitor = MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY);
+        const auto displays = display_cache::g_displayCache.GetDisplays();  // keeps the entries alive
+        for (const auto& display : *displays) {
+            if (display->monitor_handle == monitor) refresh_hz = display->current_refresh_rate.ToHz();
+        }
+    }
     int y = static_cast<int>(std::round(refresh_hz));
 
     if (y <= 0) {
@@ -169,8 +177,6 @@ void DrawQuickFpsLimitChanger(display_commander::ui::IImGuiWrapper& imgui) {
             }
             if (selected) ui::colors::PopSelectedButtonColors(&imgui);
         }
-        // Reflex rate not detected error
-        imgui.TextColored(ui::colors::TEXT_DIMMED, "Reflex rate not detected: TODO FIXME");
         return;
     }
 

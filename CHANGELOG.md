@@ -26,6 +26,11 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.19.0
+- [ui] **Easier to read frame time graph** - The graph on the OSD now has a scale in milliseconds with grid lines, shows the average and the slowest frame, and zooms in so small changes are visible. The newest frame is now on the right.
+- [bugfix] **"Reflex rate not detected: TODO FIXME" is gone** - When the monitor's refresh rate was not known yet, this message showed under the FPS limit buttons. The buttons now look the refresh rate up themselves.
+- [cleanup] **Download is now built for speed instead of small size** - The files are about 17% larger. Nothing else changes.
+
 ## v1.18.1
 - [compatibility] **Display Commander installed as dbghelp.dll works with more programs** - It now also works with programs that use the Windows debugging tools.
 

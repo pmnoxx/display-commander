@@ -531,10 +531,9 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Controls the maximum Y-axis value for the frame time and refresh rate graphs. "
-                "The graph will scale from 0ms to (average frame time × this multiplier). "
-                "Lower values (2x-4x) show more detail for normal frame times. "
-                "Higher values (6x-10x) accommodate frame time spikes without clipping.");
+                "Upper limit of the scale of the frame time graphs, as a multiple of the average frame time. "
+                "The graphs zoom in on their own and only reach this limit when there are spikes. "
+                "Spikes above it are cut off.");
         }
         if (SliderFloatSetting(settings::g_mainTabSettings.overlay_vertical_spacing, "Overlay Vertical Spacing",
                                "%.0f px", imgui)) {

@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.20.0
+- [ui] [settings] **Display Commander remembers what you had open** - The selected tab and the opened and closed sections are the same after restarting the game.
+
 ## v1.19.0
 - [ui] **Easier to read frame time graph** - The graph on the OSD now has a scale in milliseconds with grid lines, shows the average and the slowest frame, and zooms in so small changes are visible. The newest frame is now on the right.
 - [bugfix] **"Reflex rate not detected: TODO FIXME" is gone** - When the monitor's refresh rate was not known yet, this message showed under the FPS limit buttons. The buttons now look the refresh rate up themselves.

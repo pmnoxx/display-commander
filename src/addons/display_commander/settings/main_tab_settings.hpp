@@ -105,6 +105,7 @@ class MainTabSettings {
     ui::new_ui::BoolSetting show_display_commander_ui;
     ui::new_ui::FloatSetting display_commander_ui_window_x;
     ui::new_ui::FloatSetting display_commander_ui_window_y;
+    ui::new_ui::StringSetting active_tab;  // tab id last selected by the user
     ui::new_ui::ComboSettingEnum<OverlayLabelMode> overlay_label_mode;
     ui::new_ui::BoolSetting show_clock;
     ui::new_ui::BoolSetting show_frame_time_graph;

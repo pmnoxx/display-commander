@@ -125,7 +125,7 @@ struct IImGuiWrapper {
     virtual bool InputText(const char* label, char* buf, size_t buf_size, int flags) = 0;
     virtual bool InputFloat(const char* label, float* v, float step = 0.0f, float step_fast = 0.0f,
                             const char* format = "%.3f", int flags = 0) = 0;
-    virtual bool InputInt(const char* label, int* v, int step = 1, int step_fast = 0, int flags = 0) = 0;
+    virtual bool InputInt(const char* label, int* v, int step = 1, int step_fast = 100, int flags = 0) = 0;
     virtual bool SliderInt(const char* label, int* v, int v_min, int v_max, const char* format = "%d") = 0;
     virtual void TextWrapped(const char* fmt, ...) = 0;
     virtual void TextDisabled(const char* fmt, ...) = 0;

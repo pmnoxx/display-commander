@@ -27,3 +27,13 @@
 
 // Libraries <Windows>
 #include <Windows.h>
+
+namespace ui::new_ui {
+
+// OSD graph of `frame_times` (ms, newest first; reversed in place), the newest frame at the right edge. The Y axis has ms
+// labels and grid lines, starts at 0 and fits the data: 1.5 x the average, more for spikes, up to "Graph Max Value
+// Scale" x the average. Draws nothing without data.
+void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::vector<float>& frame_times,
+                              const char* plot_id, const char* caption, bool show_stats, bool show_tooltips);
+
+}  // namespace ui::new_ui

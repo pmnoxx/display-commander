@@ -92,38 +92,7 @@ void DrawNativeFrameTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui
         }
     }
 
-    if (frame_times.empty()) {
-        return;
-    }
-
-    float max_frame_time = *std::ranges::max_element(frame_times);
-    float avg_frame_time = 0.0f;
-    for (float ft : frame_times) {
-        avg_frame_time += ft;
-    }
-    avg_frame_time /= static_cast<float>(frame_times.size());
-
-    float graph_scale = settings::g_mainTabSettings.overlay_graph_scale.GetValue();
-    ImVec2 graph_size = ImVec2(300.0f * graph_scale, 60.0f * graph_scale);
-    float scale_min = 0.0f;
-    float max_scale = settings::g_mainTabSettings.overlay_graph_max_scale.GetValue();
-    float scale_max = avg_frame_time * max_scale;
-
-    float chart_alpha = settings::g_mainTabSettings.overlay_chart_alpha.GetValue();
-    ImVec4 bg_color = imgui.GetStyle().Colors[ImGuiCol_FrameBg];
-    bg_color.w *= chart_alpha;
-
-    imgui.PushStyleColor(ImGuiCol_FrameBg, bg_color);
-
-    imgui.PlotLines("##NativeFrameTime", frame_times.data(), static_cast<int>(frame_times.size()), 0, nullptr,
-                    scale_min, scale_max, graph_size);
-
-    imgui.PopStyleColor();
-
-    if (imgui.IsItemHovered() && show_tooltips) {
-        imgui.SetTooltipEx("Native frame time graph (last 256 frames)\nAvg: %.2f ms | Max: %.2f ms", avg_frame_time,
-                           max_frame_time);
-    }
+    DrawOverlayFrameTimePlot(imgui, frame_times, "##NativeFrameTime", "Native frame time", false, show_tooltips);
 }
 
 }  // namespace ui::new_ui

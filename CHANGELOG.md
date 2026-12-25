@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.20.1
+- [bugfix] [ui] **Tables in the ReShade and Controller tabs** - The add-on list and the controller remappings have striped rows, and the columns of the add-on list can be resized by dragging.
+
 ## v1.20.0
 - [ui] [settings] **Display Commander remembers what you had open** - The selected tab and the opened and closed sections are the same after restarting the game.
 

@@ -30,22 +30,22 @@ enum class GraphicsApi : std::uint32_t {
  * The wrapper API uses ImVec4/ImVec2 directly.
  */
 
-/** ImGui table/tree flags as int (same numeric values as imgui.h for compatibility). */
+/** ImGui table/tree flags as int, taken from imgui.h. */
 namespace wrapper_flags {
-constexpr int TreeNodeFlags_None = 0;
-constexpr int TreeNodeFlags_Leaf = 1 << 2;  // No expand/collapse
-constexpr int TreeNodeFlags_DefaultOpen = 1 << 5;
-constexpr int TableFlags_BordersOuter = (1 << 8) | (1 << 10);
-constexpr int TableFlags_BordersH = (1 << 7) | (1 << 8);
-constexpr int TableFlags_SizingStretchProp = 3 << 13;
-constexpr int TableFlags_ScrollX = 1 << 24;
-constexpr int TableFlags_ScrollY = 1 << 25;
-constexpr int TableFlags_RowBg = 1 << 4;
-constexpr int TableFlags_Borders = (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10);
-constexpr int TableFlags_Resizable = 1 << 12;  // Columns can be resized by user
-constexpr int TableFlags_SizingFixedFit = 2 << 13;
-constexpr int TableColumnFlags_WidthStretch = 1 << 3;
-constexpr int TableColumnFlags_WidthFixed = 1 << 4;
+constexpr int TreeNodeFlags_None = ImGuiTreeNodeFlags_None;
+constexpr int TreeNodeFlags_Leaf = ImGuiTreeNodeFlags_Leaf;
+constexpr int TreeNodeFlags_DefaultOpen = ImGuiTreeNodeFlags_DefaultOpen;
+constexpr int TableFlags_BordersOuter = ImGuiTableFlags_BordersOuter;
+constexpr int TableFlags_BordersH = ImGuiTableFlags_BordersH;
+constexpr int TableFlags_SizingStretchProp = ImGuiTableFlags_SizingStretchProp;
+constexpr int TableFlags_ScrollX = ImGuiTableFlags_ScrollX;
+constexpr int TableFlags_ScrollY = ImGuiTableFlags_ScrollY;
+constexpr int TableFlags_RowBg = ImGuiTableFlags_RowBg;
+constexpr int TableFlags_Borders = ImGuiTableFlags_Borders;
+constexpr int TableFlags_Resizable = ImGuiTableFlags_Resizable;
+constexpr int TableFlags_SizingFixedFit = ImGuiTableFlags_SizingFixedFit;
+constexpr int TableColumnFlags_WidthStretch = ImGuiTableColumnFlags_WidthStretch;
+constexpr int TableColumnFlags_WidthFixed = ImGuiTableColumnFlags_WidthFixed;
 }  // namespace wrapper_flags
 
 /**

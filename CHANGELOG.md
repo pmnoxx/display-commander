@@ -26,6 +26,9 @@ Planned:
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
 
+## v1.21.0
+- [ui] **"Loaded too late" warning removed** - The Main tab no longer shows "Display Commander was loaded too late for DLSS information to be displayed (consider loading DC as a DLL proxy)".
+
 ## v1.20.1
 - [bugfix] [ui] **Tables in the ReShade and Controller tabs** - The add-on list and the controller remappings have striped rows, and the columns of the add-on list can be resized by dragging.
 

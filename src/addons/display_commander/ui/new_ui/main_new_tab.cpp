@@ -8,7 +8,6 @@
 #include "../../dxgi/vram_info.hpp"
 #include "../../globals.hpp"
 #include "../../hooks/loadlibrary_hooks.hpp"
-#include "../../hooks/nvidia/ngx_hooks.hpp"
 #include "../../hooks/nvidia/nvapi_hooks.hpp"
 #include "../../hooks/present_traffic_tracking.hpp"
 #include "../../hooks/vulkan/nvlowlatencyvk_hooks.hpp"
@@ -524,22 +523,6 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     }
 
     ShowMainTabTopWarnings(imgui);
-
-    g_rendering_ui_section.store("ui:tab:main_new:warnings:ngx_late_load", std::memory_order_release);
-    if (AreNGXInitializationHooksInstalled() && !AreNGXParameterVTableHooksInstalled()
-        && ShouldShowDlssInformationSection()) {
-        imgui.Spacing();
-        imgui.TextColored(
-            ui::colors::TEXT_WARNING,
-            ICON_FK_WARNING
-            " Display Commander was loaded too late for DLSS information to be displayed (consider loading DC as a DLL proxy).");
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Recommendation: use Display Commander as dxgi.dll, d3d12.dll, d3d11.dll, or version.dll and ReShade "
-                "as Reshade64.dll so our hooks are active before NGX loads. ");
-        }
-        imgui.Spacing();
-    }
 
     g_rendering_ui_section.store("ui:tab:main_new:warnings:multi_version", std::memory_order_release);
     // Multiple Display Commander versions warning

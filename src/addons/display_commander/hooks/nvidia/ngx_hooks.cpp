@@ -2708,8 +2708,6 @@ void CleanupNGXHooks() {
     CleanupNGXHandleTracking();
 }
 
-bool AreNGXInitializationHooksInstalled() { return g_ngx_init_hooks_installed; }
-
 bool AreNGXParameterVTableHooksInstalled() { return g_ngx_vtable_hooks_installed; }
 
 // Feature status checking functions (active if any handle exists)

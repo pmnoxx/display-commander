@@ -1,0 +1,30 @@
+name: Close issues without a reply
+
+# Closes open issues labeled needs-info when the last comment is the repository owner's and older than DAYS.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      DAYS: 21
+    steps:
+      - name: Close
+        run: |
+          set -euo pipefail
+          gh issue list --label needs-info --state open --limit 200 --json number,comments --jq '
+            .[] | select(.comments[-1] | . != null and .author.login == env.OWNER
+              and (.createdAt | fromdateiso8601) < now - (env.DAYS | tonumber) * 86400) | .number' > issues.txt
+          echo "Issues to close: $(tr '\n' ' ' < issues.txt)"
+          while read -r n; do
+            gh issue close "$n" --reason "not planned" --comment "Closed because there was no reply. Feel free to comment with the requested details and we will reopen it."
+          done < issues.txt

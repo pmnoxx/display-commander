@@ -39,6 +39,8 @@ void RegisterReShadeEvents(HMODULE h_module) {
     // Seed default fps limit snapshot
     // GetFpsLimit removed from proxy, use s_fps_limit directly
     reshade::register_event<reshade::addon_event::present>(OnPresentUpdateBefore);
+    // Before OnPresentUpdateAfter, which can wait for the FPS limit (Direct3D 9): that is not part of the frame.
+    reshade::register_event<reshade::addon_event::finish_present>(OnFinishPresent);
     reshade::register_event<reshade::addon_event::finish_present>(OnPresentUpdateAfter);
 
     reshade::register_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
@@ -53,9 +55,6 @@ void RegisterReShadeEvents(HMODULE h_module) {
 
     // Register swapchain/resource lifecycle events
     reshade::register_event<reshade::addon_event::destroy_swapchain>(OnDestroySwapchain);
-
-    // Register present completion event
-    reshade::register_event<reshade::addon_event::finish_present>(OnFinishPresent);
 
     // Register ReShade effect rendering events
     reshade::register_event<reshade::addon_event::reshade_begin_effects>(OnReShadeBeginEffects);

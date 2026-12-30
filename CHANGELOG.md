@@ -4,6 +4,9 @@
 
 **Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
 
+## v1.24.1
+- [ui] **"Feedback" stands out** - The section is green now. Once you have sent your answers it disappears, in all games.
+
 ## v1.24.0
 - [new feature] [ui] **Feedback until January 14, 2027** - Tell us which parts of Display Commander you use, in the new "Feedback" section at the end of the Main tab: tick them and press "Send feedback". You can also say whether the Controller tab and the ReShade tab should go, whether you want to try version 2.0 with its new FPS limiter, and mention bugs or wishes. The controller features (stick settings, button remapping, autofire, Home button shortcuts) may be removed in a later version if hardly anybody uses them, so please vote if you do. Only your answers, the version of Display Commander and a random number (so that everyone counts once) are sent, plus your Windows version, graphics card and graphics API if you tick that, and only when you press the button. No account is needed.
 - [new feature] [ui] **Vote for features** - New button in the "Support" section of the Main tab. It opens the list of ideas on GitHub, where you can vote for new features or for removed ones to come back. "Suggest a feature" now adds your idea to that list.

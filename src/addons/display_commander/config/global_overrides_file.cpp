@@ -2,6 +2,7 @@
 #include "global_overrides_file.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/srwlock_wrapper.hpp"
 #include "../utils/string_utils.hpp"
 #include "../utils/symlink_safe_file.hpp"
 #include "toml_line_parser.hpp"
@@ -18,6 +19,7 @@ namespace {
 
 std::map<std::string, std::string> g_global_overrides_cache;
 bool g_global_overrides_loaded = false;
+SRWLOCK g_global_overrides_lock = SRWLOCK_INIT;
 
 const char* const GLOBAL_OVERRIDES_TEMPLATE = R"(# Display Commander — Global overrides
 # Location: %LocalAppData%\Programs\Display_Commander\global_overrides.toml
@@ -122,6 +124,7 @@ bool SaveGlobalOverridesFile() {
 
 bool GetGlobalOverrideValue(const char* key, std::string& value) {
     if (key == nullptr) return false;
+    ::utils::SRWLockExclusive lock(g_global_overrides_lock);
     if (!g_global_overrides_loaded && !LoadGlobalOverridesFile()) return false;
     auto it = g_global_overrides_cache.find(key);
     if (it == g_global_overrides_cache.end()) return false;
@@ -131,6 +134,7 @@ bool GetGlobalOverrideValue(const char* key, std::string& value) {
 
 void SetGlobalOverrideValue(const char* key, const std::string& value) {
     if (key == nullptr) return;
+    ::utils::SRWLockExclusive lock(g_global_overrides_lock);
     // Read again before every save (another running game may have changed the file); never save over a file that
     // cannot be read.
     const bool can_save = LoadGlobalOverridesFile();

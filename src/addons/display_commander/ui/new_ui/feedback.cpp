@@ -73,11 +73,12 @@ int g_choices[std::size(kQuestions)] = {-1, -1, -1, -1};
 // The form closes then, and the section is gone from old versions too.
 constexpr std::time_t kEnd = 1799971200;  // 2027-01-15 00:00 UTC
 
-// Kept for all games in global_overrides.toml, so that everyone counts once.
+// Kept for all games in global_overrides.toml once the answers are sent: everyone is asked, and counts, once.
 constexpr const char* kIdKey = "Feedback.Id";
 
 enum class SendState { kNone, kSending, kSent, kFailed };
 std::atomic<SendState> g_state{SendState::kNone};
+std::atomic<ULONGLONG> g_sent_ms{0};
 
 bool PostAnswers(const std::string& answers) {
     const HINTERNET session = WinHttpOpen(L"DisplayCommander/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
@@ -127,18 +128,27 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
     if (std::time(nullptr) >= kEnd) return;
     static std::string id;
     static const bool voted_before = display_commander::config::GetGlobalOverrideValue(kIdKey, id);
+    if (voted_before) return;
+    const SendState state = g_state.load();
+    if (state == SendState::kSent && GetTickCount64() - g_sent_ms.load() > 10000) return;
     static char comment[500] = {};
     static bool used[std::size(kParts)] = {};
     static bool send_system = false;
     static std::string answers;
 
-    ui::colors::PushHeaderColors(&imgui);
-    const bool open = imgui.CollapsingHeader(
-        "Feedback", voted_before ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_DefaultOpen);
+    // Green to stand out: yellow and red already mean warning and experimental.
+    ui::colors::PushCollapsingHeaderColors(&imgui, ImVec4(0.10f, 0.36f, 0.17f, 1.0f), ImVec4(0.13f, 0.44f, 0.21f, 1.0f),
+                                           ImVec4(0.15f, 0.50f, 0.24f, 1.0f), ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    const bool open = imgui.CollapsingHeader("Feedback", ImGuiTreeNodeFlags_DefaultOpen);
     ui::colors::PopCollapsingHeaderColors(&imgui);
     if (!open) return;
 
     imgui.Indent();
+    if (state == SendState::kSent) {
+        imgui.TextColored(ui::colors::TEXT_SUCCESS, "Thank you! This section disappears now, in all games.");
+        imgui.Unindent();
+        return;
+    }
     imgui.TextWrapped(
         "Which parts of Display Commander should stay? Parts that nobody uses may be removed. Until January 14, 2027.");
     imgui.Spacing();
@@ -165,7 +175,6 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
     imgui.TextWrapped("%s", system.c_str());
     imgui.Unindent();
 
-    const SendState state = g_state.load();
     const bool can_send = g_choices[0] >= 0 && state != SendState::kSending;
     if (!can_send) imgui.BeginDisabled();
     if (imgui.Button("Send feedback")) {
@@ -173,7 +182,6 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
             std::random_device random;
             // 62 random bits: a TOML number has at most 63.
             id = std::to_string((static_cast<uint64_t>(random() >> 2) << 32) | random());
-            display_commander::config::SetGlobalOverrideValue(kIdKey, id);
         }
         using display_commander::utils::UrlEncode;
         answers = std::string(kEntryVersion) + "=" + UrlEncode(DISPLAY_COMMANDER_VERSION_STRING);
@@ -187,8 +195,11 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
         answers += std::string("&") + kEntryId + "=" + id;
         if (send_system) answers += std::string("&") + kEntrySystem + "=" + UrlEncode(system);
         g_state.store(SendState::kSending);
-        std::thread([body = answers]() {
-            g_state.store(PostAnswers(body) ? SendState::kSent : SendState::kFailed);
+        std::thread([body = answers, sent_id = id]() {
+            const bool sent = PostAnswers(body);
+            if (sent) display_commander::config::SetGlobalOverrideValue(kIdKey, sent_id);
+            g_sent_ms.store(GetTickCount64());
+            g_state.store(sent ? SendState::kSent : SendState::kFailed);
         }).detach();
     }
     if (!can_send) imgui.EndDisabled();
@@ -196,9 +207,6 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
     if (state == SendState::kSending) {
         imgui.SameLine();
         imgui.Text("Sending...");
-    } else if (state == SendState::kSent) {
-        imgui.SameLine();
-        imgui.TextColored(ui::colors::TEXT_SUCCESS, "Thank you! You can change your answers and send them again.");
     } else if (state == SendState::kFailed) {
         imgui.SameLine();
         imgui.TextColored(ui::colors::TEXT_WARNING, "Could not send it.");
@@ -207,6 +215,7 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
             const std::string url =
                 std::string("https://docs.google.com") + kFormPath + "viewform?usp=pp_url&" + answers;
             ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOW);
+            display_commander::config::SetGlobalOverrideValue(kIdKey, id);
         }
     }
     imgui.TextWrapped(

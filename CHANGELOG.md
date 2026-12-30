@@ -1,8 +1,4 @@
-**When releasing:** the version is stored in one place only. Update `src/addons/display_commander/CMakeLists.txt` (`DISPLAY_COMMANDER_VERSION_MAJOR`/`MINOR`/`PATCH`). CMake passes these into the build; `version.hpp` uses them and derives the version string. Do not edit `version.hpp` for version numbers. See `VERSION_BUMPING.md` for the bump script.
-
-**What to write:** only changes an end user notices, in plain, non-technical words (what was broken or new, in which games, what they see now). Leave out internal changes, code details and API names.
-
-**Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
+# Changelog
 
 ## v1.24.2
 - [ui] **No feedback? No problem** - If you do not want to answer, press the new button "No thanks, hide this" in the "Feedback" section: it disappears in all games and nothing is sent. If you only close the section, it is closed in all games too, and you can still answer later.

@@ -6,6 +6,7 @@
 #include "feature/cpu_telemetry/cpu_telemetry.hpp"
 #include "globals.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
+#include "latency/present_mode.hpp"
 #include "latency/reflex_provider.hpp"
 #include "modules/module_registry.hpp"
 #include "nvapi/vrr_status.hpp"
@@ -330,13 +331,17 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
         }
         if (show_flip_status) {
             auto desc_ptr = g_last_swapchain_desc_post.load();
-            if (desc_ptr != nullptr) {
-                const char* present_model = GetPresentationModelLabel(current_api, desc_ptr->present_mode);
+            const char* present_model = display_commander::present_mode::Label();
+            if (present_model == nullptr && desc_ptr != nullptr) {
+                present_model = GetPresentationModelLabel(current_api, desc_ptr->present_mode);
+            }
+            if (present_model != nullptr) {
                 OverlayTableRow_TextUnformatted(
-                    imgui, label_mode, "Model", "Presentation model", present_model, show_tooltips,
-                    "Current swapchain present model from the latest swapchain descriptor captured by ReShade.");
+                    imgui, label_mode, "Mode", "Present mode", present_model, show_tooltips,
+                    "How Windows puts the frames on the screen. Independent Flip: directly, lowest latency. Composed: through "
+                    "the desktop, more latency. When Windows does not tell, the mode the game asked for.");
             } else {
-                OverlayTableRow_TextColored(imgui, label_mode, "Model", "Presentation model", ui::colors::TEXT_DIMMED,
+                OverlayTableRow_TextColored(imgui, label_mode, "Mode", "Present mode", ui::colors::TEXT_DIMMED,
                                             show_tooltips,
                                             "No swapchain descriptor has been captured yet for this process.", "%s",
                                             "N/A");

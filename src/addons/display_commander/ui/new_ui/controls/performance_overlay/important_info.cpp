@@ -254,13 +254,13 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.NextColumn();
 
         bool show_flip_status = settings::g_mainTabSettings.show_flip_status.GetValue();
-        if (imgui.Checkbox("Presentation model", &show_flip_status)) {
+        if (imgui.Checkbox("Present mode", &show_flip_status)) {
             settings::g_mainTabSettings.show_flip_status.SetValue(show_flip_status);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows current swapchain presentation model on the OSD "
-                "(Flip/BitBlt for DXGI, FLIPEX for D3D9, Vulkan/OpenGL present mode where available).");
+                "Shows how Windows puts the frames on the screen: directly (Independent Flip, lowest latency) or through "
+                "the desktop (Composed). In Direct3D 9, OpenGL and some Vulkan games: the mode the game asked for.");
         }
         imgui.NextColumn();
 

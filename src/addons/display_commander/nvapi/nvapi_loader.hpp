@@ -26,6 +26,7 @@ using NvAPI_SYS_GetDriverAndBranchVersion_pfn = NvAPI_Status(__cdecl*)(NvU32* pD
                                                                        NvAPI_ShortString pBuildBranchString);
 using NvAPI_DISP_GetDisplayIdByDisplayName_pfn = NvAPI_Status(__cdecl*)(const char* displayName, NvU32* displayId);
 using NvAPI_Disp_GetVRRInfo_pfn = NvAPI_Status(__cdecl*)(NvU32 displayId, NV_GET_VRR_INFO* pVrrInfo);
+using NvAPI_DISP_GetAdaptiveSyncData_pfn = NvAPI_Status(__cdecl*)(NvU32 displayId, NV_GET_ADAPTIVE_SYNC_DATA* pData);
 
 using NvAPI_EnumPhysicalGPUs_pfn = NvAPI_Status(__cdecl*)(NvPhysicalGpuHandle* nvGPUHandle, NvU32* pGpuCount);
 using NvAPI_GPU_GetDynamicPstatesInfoEx_pfn =
@@ -77,6 +78,7 @@ struct NvApiPtrs {
     NvAPI_SYS_GetDriverAndBranchVersion_pfn SYS_GetDriverAndBranchVersion = nullptr;
     NvAPI_DISP_GetDisplayIdByDisplayName_pfn DISP_GetDisplayIdByDisplayName = nullptr;
     NvAPI_Disp_GetVRRInfo_pfn Disp_GetVRRInfo = nullptr;
+    NvAPI_DISP_GetAdaptiveSyncData_pfn DISP_GetAdaptiveSyncData = nullptr;
     NvAPI_EnumPhysicalGPUs_pfn EnumPhysicalGPUs = nullptr;
     NvAPI_GPU_GetDynamicPstatesInfoEx_pfn GPU_GetDynamicPstatesInfoEx = nullptr;
     NvAPI_GPU_GetThermalSettings_pfn GPU_GetThermalSettings = nullptr;

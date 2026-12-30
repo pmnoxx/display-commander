@@ -4,7 +4,10 @@
 #include "config/display_commander_config.hpp"
 #include "config/override_reshade_settings.hpp"
 #include "globals.hpp"
+#include "hooks/dxgi/dxgi_present_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "latency/frame_ready.hpp"
+#include "latency/present_mode.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "swapchain_events.hpp"
 #include "utils/detour_call_tracker.hpp"
@@ -184,6 +187,17 @@ void OnFinishPresent(reshade::api::command_queue* queue, reshade::api::swapchain
     CALL_GUARD_NO_TS();
     if (queue == nullptr || swapchain == nullptr) {
         return;
+    }
+    // Vulkan: ReShade still holds the queue's lock here. DXGI games report from the Present detours, which also see
+    // presents ReShade does not.
+    const auto api = queue->get_device()->get_api();
+    if (api == reshade::api::device_api::d3d9 || api == reshade::api::device_api::opengl
+        || api == reshade::api::device_api::vulkan) {
+        display_commander::frame_ready::OnPresented(queue, nullptr, 0);
+    }
+    if (api == reshade::api::device_api::vulkan
+        && (display_commander::frame_ready::IsWanted() || display_commander::present_mode::IsWanted())) {
+        [[maybe_unused]] static const bool hooked = display_commanderhooks::dxgi::HookVulkanDriverPresent();
     }
 }
 

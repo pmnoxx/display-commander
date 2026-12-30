@@ -3,7 +3,6 @@
 #include "performance_overlay_internal.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
-#include "latency/frame_ready.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "swapchain_events.hpp"
 #include "ui/forkawesome.h"
@@ -525,15 +524,14 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.Columns(4, "overlay_checkboxes", false);
 
         bool show_frame_time_graph = settings::g_mainTabSettings.show_frame_time_graph.GetValue();
-        if (imgui.Checkbox("Show frame present time graph", &show_frame_time_graph)) {
+        if (imgui.Checkbox("Show frame time graph", &show_frame_time_graph)) {
             settings::g_mainTabSettings.show_frame_time_graph.SetValue(show_frame_time_graph);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows the time between the game's Present calls. With Present the game hands a frame over to be "
-                "displayed; the GPU may still be drawing it. Frames made by frame generation are not included.\n"
-                "Spikes mean the game or the FPS limiter sent frames unevenly. When the GPU finished them is in the "
-                "frame ready time graph (Direct3D 11 and 12).");
+                "Shows the time between frames being ready to display: the game has presented the frame and the GPU has "
+                "finished it, whichever is later. Generated frames are included.\n"
+                "Spikes are stutter, and can make a VRR (G-Sync / FreeSync) display flicker.");
         }
         imgui.NextColumn();
 
@@ -546,21 +544,16 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        if (display_commander::frame_ready::IsSupported(g_last_reshade_device_api.load())) {
-            bool show_frame_ready_time_graph = settings::g_mainTabSettings.show_frame_ready_time_graph.GetValue();
-            if (imgui.Checkbox("Show frame ready time graph", &show_frame_ready_time_graph)) {
-                settings::g_mainTabSettings.show_frame_ready_time_graph.SetValue(show_frame_ready_time_graph);
-            }
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Shows the time between frames being ready to display: the game has presented the frame and the GPU "
-                    "has finished it, whichever is later. Generated frames are included.\n"
-                    "If this graph is spiky while the frame present time graph is flat, the GPU finishes frames unevenly, "
-                    "which can make a VRR display flicker.\n"
-                    "Direct3D 11 and 12 only.");
-            }
-            imgui.NextColumn();
+        bool show_fps_graph = settings::g_mainTabSettings.show_fps_graph.GetValue();
+        if (imgui.Checkbox("Show FPS graph", &show_fps_graph)) {
+            settings::g_mainTabSettings.show_fps_graph.SetValue(show_fps_graph);
         }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Shows the frame rate of the last 15 seconds. With frame generation a second, orange line shows the "
+                "frames the game makes itself.");
+        }
+        imgui.NextColumn();
 
         imgui.Columns(1);
     }

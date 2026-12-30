@@ -2,6 +2,7 @@
 #include "../../features/smooth_motion/smooth_motion.hpp"
 #include "../../globals.hpp"
 #include "../../latency/frame_ready.hpp"
+#include "../../latency/present_mode.hpp"
 #include "../../performance_types.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
@@ -99,6 +100,12 @@ void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* pr
     }
 }
 
+// Of the Vulkan driver: ReShade does not see it, and DC only watches it.
+bool IsVulkanDriverSwapchain(const DCDxgiSwapchainData& data) {
+    return data.command_queue == nullptr
+           && g_last_reshade_device_api.load() == reshade::api::device_api::vulkan;
+}
+
 // Hooked IDXGISwapChain::Present function
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UINT SyncInterval, UINT PresentFlags) {
     display_commanderhooks::dxgi::DCDxgiSwapchainData data{};
@@ -106,6 +113,12 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         display_commanderhooks::dxgi::LoadDCDxgiSwapchainData(This, &data);
     }
     CALL_GUARD_NO_TS();
+    if (IsVulkanDriverSwapchain(data)) {
+        const HRESULT hr = IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
+        display_commander::frame_ready::OnDriverPresented(This, PresentFlags);
+        display_commander::present_mode::OnPresented(This, PresentFlags);
+        return hr;
+    }
 
     if (g_dxgi_present_nested_depth.load() > 0) {
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
@@ -155,8 +168,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
     CALL_GUARD_NO_TS();
 
     CALL_GUARD_NO_TS();
+    display_commander::frame_ready::OnPresent(data.command_queue, PresentFlags);
     auto res = IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
-    display_commander::frame_ready::OnPresented(data.command_queue, PresentFlags);
+    display_commander::frame_ready::OnPresented(data.command_queue, This, PresentFlags);
+    display_commander::present_mode::OnPresented(This, PresentFlags);
     CALL_GUARD_NO_TS();
     {
         static int s_err_count = 0;
@@ -179,6 +194,12 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
     display_commanderhooks::dxgi::DCDxgiSwapchainData data{};
     if (baseSwapChain != nullptr) {
         display_commanderhooks::dxgi::LoadDCDxgiSwapchainData(baseSwapChain, &data);
+    }
+    if (IsVulkanDriverSwapchain(data)) {
+        const HRESULT hr = IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
+        display_commander::frame_ready::OnDriverPresented(This, PresentFlags);
+        display_commander::present_mode::OnPresented(This, PresentFlags);
+        return hr;
     }
 
     CALL_GUARD_NO_TS();
@@ -213,8 +234,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
         return res;
     }
 
+    display_commander::frame_ready::OnPresent(data.command_queue, PresentFlags);
     auto res = IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
-    display_commander::frame_ready::OnPresented(data.command_queue, PresentFlags);
+    display_commander::frame_ready::OnPresented(data.command_queue, This, PresentFlags);
+    display_commander::present_mode::OnPresented(This, PresentFlags);
     g_dxgi_present_nested_depth.fetch_sub(1);
     {
         static int s_err_count = 0;
@@ -456,8 +479,10 @@ bool HookSwapchain(IDXGISwapChain* swapchain) {
     LogInfo("[HookSwapchain] Installing IDXGISwapChain detours (Present, fullscreen, resize; Present1/SC3 if available)");
 
     // Indices 8 Present, 10–11 fullscreen, 13–14 ResizeBuffers/ResizeTarget
-    if (!CreateAndEnableHook(vtable[8], IDXGISwapChain_Present_Detour, (LPVOID*)&IDXGISwapChain_Present_Original,
-                             "IDXGISwapChain::Present")) {
+    // Present and Present1 can be hooked already: HookVulkanDriverPresent
+    if (IDXGISwapChain_Present_Original == nullptr
+        && !CreateAndEnableHook(vtable[8], IDXGISwapChain_Present_Detour, (LPVOID*)&IDXGISwapChain_Present_Original,
+                                "IDXGISwapChain::Present")) {
         LogError("[HookSwapchain] Failed to create and enable IDXGISwapChain::Present hook");
         return false;
     }
@@ -479,7 +504,7 @@ bool HookSwapchain(IDXGISwapChain* swapchain) {
         LogError("[HookSwapchain] Failed to create and enable IDXGISwapChain::ResizeTarget hook");
     }
 
-    if (vtable_version >= 1) {
+    if (vtable_version >= 1 && IDXGISwapChain_Present1_Original == nullptr) {
         if (!CreateAndEnableHook(vtable[22], IDXGISwapChain_Present1_Detour, (LPVOID*)&IDXGISwapChain_Present1_Original,
                                  "IDXGISwapChain1::Present1")) {
             LogError("[HookSwapchain] Failed to create and enable IDXGISwapChain1::Present1 hook");
@@ -502,6 +527,56 @@ bool HookSwapchain(IDXGISwapChain* swapchain) {
 
     return true;
 }
+
+HRESULT CreateUnusedSwapchain(IDXGIFactory2* factory, IUnknown* device, IDXGISwapChain1** swapchain) {
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = desc.Height = 8;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    return factory->CreateSwapChainForComposition(device, &desc, nullptr, swapchain);
+}
+
+bool HookVulkanDriverPresent() {
+    if (display_commanderhooks::HookSuppressionManager::GetInstance().ShouldSuppressHook(
+            display_commanderhooks::HookType::DXGI_SWAPCHAIN)
+        || IDXGISwapChain_Present_Original != nullptr) {
+        return IDXGISwapChain_Present_Original != nullptr;
+    }
+    // All swapchains share the Present functions. ReShade does not wrap WARP devices, so no add-on sees this one, and its
+    // factory is not ReShade's either.
+    const HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    const auto create_device = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(
+        d3d11 != nullptr ? GetProcAddress(d3d11, "D3D11CreateDevice") : nullptr);
+    if (create_device == nullptr) return false;
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device;
+    Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+    Microsoft::WRL::ComPtr<IDXGIFactory2> factory;
+    Microsoft::WRL::ComPtr<IDXGISwapChain1> swapchain;
+    HRESULT hr = create_device(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+                               D3D11_SDK_VERSION, &device, nullptr, nullptr);
+    if (SUCCEEDED(hr)) hr = device.As(&dxgi_device);
+    if (SUCCEEDED(hr)) hr = dxgi_device->GetAdapter(&adapter);
+    if (SUCCEEDED(hr)) hr = adapter->GetParent(IID_PPV_ARGS(&factory));
+    if (SUCCEEDED(hr)) hr = CreateUnusedSwapchain(factory.Get(), device.Get(), &swapchain);
+    if (FAILED(hr)) {
+        LogWarn("[HookVulkanDriverPresent] no swapchain to find Present with: 0x%08X", static_cast<unsigned>(hr));
+        return false;
+    }
+    const MH_STATUS init_status = SafeInitializeMinHook(display_commanderhooks::HookType::DXGI_SWAPCHAIN);
+    if (init_status != MH_OK && init_status != MH_ERROR_ALREADY_INITIALIZED) return false;
+    display_commanderhooks::HookSuppressionManager::GetInstance().MarkHookInstalled(
+        display_commanderhooks::HookType::DXGI_SWAPCHAIN);
+    void** const vtable = *reinterpret_cast<void***>(swapchain.Get());
+    return CreateAndEnableHook(vtable[8], IDXGISwapChain_Present_Detour, (LPVOID*)&IDXGISwapChain_Present_Original,
+                               "IDXGISwapChain::Present (Vulkan driver)")
+           && CreateAndEnableHook(vtable[22], IDXGISwapChain_Present1_Detour, (LPVOID*)&IDXGISwapChain_Present1_Original,
+                                  "IDXGISwapChain1::Present1 (Vulkan driver)");
+}
+
 // GUID for Display Commander per-swapchain data (DCDxgiSwapchainData blob). Do not conflict with ReShade SKID.
 constexpr GUID kDcDxgiSwapchainData = {0xdc7b2f81, 0xc4d5, 0x4e0f, {0x9b, 0x3e, 0x2d, 0x5f, 0x6c, 0x7e, 0x8f, 0x9a}};
 

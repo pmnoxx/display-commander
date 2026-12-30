@@ -1301,6 +1301,8 @@ struct DLSSGSummaryLite {
     int fg_mode = kDlssGFgModeOff;
 };
 DLSSGSummaryLite GetDLSSGSummaryLite();
+// Last time DLSS was asked for a generated frame. fg_mode is only the setting: it also stays on in menus without them.
+extern std::atomic<LONGLONG> g_dlssg_last_generate_ns;
 
 // Function to get DLSS Model Profile
 DLSSModelProfile GetDLSSModelProfile();

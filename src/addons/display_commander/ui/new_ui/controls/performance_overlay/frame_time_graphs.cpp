@@ -10,42 +10,29 @@
 
 namespace ui::new_ui {
 
-static bool IsFrameBeginMode() {
-    return settings::g_mainTabSettings.frame_time_mode.GetEnumValue() == FrameTimeMode::kFrameBegin;
+// Up to `max_count` frame times in ms, oldest first.
+static void CollectFrameTimes(uint32_t max_count, std::vector<float>& out) {
+    out.clear();
+    const auto collect = [&](const auto& ring, const auto& to_seconds) {
+        const uint32_t head = ring.GetHead();
+        for (uint32_t i = (std::min)(ring.GetCountFromHead(head), max_count); i-- > 0;) {
+            out.push_back(1000.0f * to_seconds(ring.GetSampleWithHead(i, head)));
+        }
+    };
+    if (display_commander::frame_ready::Request()) {
+        collect(display_commander::frame_ready::g_ring, [](float dt) { return dt; });
+    } else {
+        collect(::g_perf_ring, [](const ::PerfSample& sample) { return sample.dt; });
+    }
 }
-
-static const char* FrameTimeName() { return IsFrameBeginMode() ? "Frame start time" : "Frame present time"; }
-
-// Present time is that of the game's own frames: g_perf_ring also has the generated ones, which can be presented right
-// after the real ones (XeSS), so its graph jumps between 0 and twice the average.
-static const auto& FrameTimeRing() { return IsFrameBeginMode() ? ::g_perf_ring : ::g_native_frame_time_ring; }
 
 void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
-    const auto& ring = FrameTimeRing();
-    const uint32_t head = ring.GetHead();
-    const uint32_t count = ring.GetCountFromHead(head);
-
-    if (count == 0) {
-        imgui.TextColored(ui::colors::TEXT_DIMMED, "No frame time data available yet...");
-        return;
-    }
-
     static std::vector<float> frame_times;
-    frame_times.clear();
-    const uint32_t samples_to_collect = min(count, 300u);
-    frame_times.reserve(samples_to_collect);
-
-    for (uint32_t i = 0; i < samples_to_collect; ++i) {
-        const ::PerfSample sample = ring.GetSampleWithHead(i, head);
-        if (sample.dt > 0.0f) {
-            frame_times.push_back(1000.0f * sample.dt);
-        }
-    }
-
+    CollectFrameTimes(300, frame_times);
     if (frame_times.empty()) {
-        imgui.TextColored(ui::colors::TEXT_DIMMED, "No valid frame time data available...");
+        imgui.TextColored(ui::colors::TEXT_DIMMED, "No frame time data available yet...");
         return;
     }
 
@@ -62,7 +49,7 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     imgui.Text("Min: %.2f ms | Max: %.2f ms | Avg: %.2f ms | FPS(avg): %.1f", min_frame_time, max_frame_time,
                avg_frame_time, avg_fps);
 
-    std::string overlay_text = std::string(FrameTimeName()) + ": " + std::to_string(frame_times.back()).substr(0, 4) + " ms";
+    std::string overlay_text = "Frame time: " + std::to_string(frame_times.back()).substr(0, 4) + " ms";
 
     ImVec2 graph_size = ImVec2(-1.0f, 200.0f);
     float scale_min = 0.0f;
@@ -73,8 +60,7 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
 
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx(
-            "Time between frames, in milliseconds. Frame present time: when the game calls Present, which hands the frame "
-            "over to be displayed; the GPU may still be drawing it. Generated frames are not included.\n"
+            "Time between frames being ready to display, in milliseconds. Generated frames are included.\n"
             "Lower values = higher FPS, smoother gameplay.\n"
             "Spikes indicate frame drops or stuttering.");
     }
@@ -130,12 +116,30 @@ float AxisTop(const char* plot_id, float wanted, int max_steps) {
 
 }  // namespace
 
-void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::vector<float>& frame_times,
+void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, const std::vector<float>& frame_times,
                               const char* plot_id, const char* caption, bool show_stats, bool show_tooltips) {
+    float total_ms = 0.0f;
+    for (const float ft : frame_times) {
+        total_ms += ft;
+    }
+    DrawOverlayPlot(imgui, {.values = frame_times,
+                            .plot_id = plot_id,
+                            .caption = caption,
+                            .unit = "ms",
+                            .span_s = total_ms / 1000.0f,
+                            .show_stats = show_stats,
+                            .show_tooltips = show_tooltips});
+}
+
+void DrawOverlayPlot(display_commander::ui::IImGuiWrapper& imgui, const OverlayPlot& plot) {
+    const std::vector<float>& frame_times = plot.values;
+    const char* const plot_id = plot.plot_id;
+    const char* const caption = plot.caption;
+    const char* const unit = plot.unit;
+    const float span_s = plot.span_s;
     if (frame_times.empty()) {
         return;
     }
-    std::ranges::reverse(frame_times);  // oldest first: time runs left to right
     const float graph_scale = settings::g_mainTabSettings.overlay_graph_scale.GetValue();
     const float graph_max_scale = settings::g_mainTabSettings.overlay_graph_max_scale.GetValue();
     const float chart_alpha = settings::g_mainTabSettings.overlay_chart_alpha.GetValue();
@@ -162,17 +166,16 @@ void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::
     const int steps = static_cast<int>(std::lround(scale_max / step));
 
     if (label_mode != OverlayLabelMode::kNone) {
-        const float span_s = avg_frame_time * static_cast<float>(frame_times.size()) / 1000.0f;
         if (label_mode == OverlayLabelMode::kShort) {
-            imgui.Text("ms, last %.1f s", span_s);
-        } else if (show_stats) {  // average and maximum are in the line below the graph
-            imgui.Text("%s (ms), last %.1f s", caption, span_s);
+            imgui.Text("%s, last %.1f s", unit, span_s);
+        } else if (plot.show_stats) {  // average and maximum are in the line below the graph
+            imgui.Text("%s (%s), last %.1f s", caption, unit, span_s);
         } else {
             char text[128];
-            std::snprintf(text, sizeof(text), "%s (ms), last %.1f s: avg %.1f, max %.1f", caption, span_s,
+            std::snprintf(text, sizeof(text), "%s (%s), last %.1f s: avg %.1f, max %.1f", caption, unit, span_s,
                           avg_frame_time, max_frame_time);
             if (imgui.CalcTextSize(text).x > graph_size.x) {  // large font: do not make the OSD wider than the graph
-                std::snprintf(text, sizeof(text), "%s (ms): avg %.1f, max %.1f", caption, avg_frame_time,
+                std::snprintf(text, sizeof(text), "%s (%s): avg %.1f, max %.1f", caption, unit, avg_frame_time,
                               max_frame_time);
             }
             imgui.TextUnformatted(text);
@@ -197,10 +200,11 @@ void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::
         label_width = (std::max)(label_width, imgui.CalcTextSize(label(i).c_str()).x);
     }
     const int first_label = graph_size.y >= 2.0f * line_height ? 0 : steps;  // a small graph only fits the top one
+    const float empty = 0.2f * line_height;  // above and below the digits
     for (int i = first_label; i <= steps; ++i) {
         const std::string text = label(i);
-        const float y = (std::clamp)(grid_y(i) - 0.5f * line_height, origin.y,
-                                     (std::max)(origin.y, origin.y + graph_size.y - line_height));
+        const float y = (std::clamp)(grid_y(i) - 0.5f * line_height, origin.y - empty,
+                                     (std::max)(origin.y, origin.y + graph_size.y - line_height) + empty);
         imgui.SetCursorScreenPos(ImVec2(origin.x + label_width - imgui.CalcTextSize(text.c_str()).x, y));
         imgui.TextUnformatted(text.c_str());
     }
@@ -222,9 +226,18 @@ void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::
         for (int i = 0; i <= steps; ++i) {
             draw_list->AddLine(ImVec2(plot_x, grid_y(i)), ImVec2(plot_x + plot_width, grid_y(i)), color);
         }
+        const size_t points = plot.second_values.size();
+        const auto point = [&](size_t i) {  // same place as PlotLines puts it
+            const float x = static_cast<float>(i) / static_cast<float>(points - 1);
+            const float y = (std::clamp)(plot.second_values[i] / scale_max, 0.0f, 1.0f);
+            return ImVec2(plot_x + padding.x + x * (plot_width - 2.0f * padding.x), inner_top + inner_height * (1.0f - y));
+        };
+        for (size_t i = 1; i < points; ++i) {
+            draw_list->AddLine(point(i - 1), point(i), imgui.ColorConvertFloat4ToU32(ui::colors::TEXT_WARNING));
+        }
     }
 
-    if (show_stats) {
+    if (plot.show_stats) {
         float variance = 0.0f;
         for (const float ft : frame_times) {
             const float diff = ft - avg_frame_time;
@@ -234,9 +247,9 @@ void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::
         imgui.Text("Avg: %.2f ms | Dev: %.2f ms | Min: %.2f ms | Max: %.2f ms", avg_frame_time, std::sqrt(variance),
                    min_frame_time, max_frame_time);
     }
-    if (hovered && show_tooltips) {
-        imgui.SetTooltipEx("%s graph (last 256 frames)\nAvg: %.2f ms | Max: %.2f ms", caption, avg_frame_time,
-                           max_frame_time);
+    if (hovered && plot.show_tooltips) {
+        imgui.SetTooltipEx("%s graph (last %.1f s)\nAvg: %.2f %s | Max: %.2f %s", caption, span_s, avg_frame_time, unit,
+                           max_frame_time, unit);
     }
 }
 
@@ -250,43 +263,72 @@ void DrawFrameTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool
 
     perf_measurement::ScopedTimer perf_timer(perf_measurement::Metric::Overlay);
 
-    const auto& ring = FrameTimeRing();
-    const uint32_t head = ring.GetHead();
-    const uint32_t count = ring.GetCountFromHead(head);
-
-    if (count == 0) {
-        return;
-    }
-    const uint32_t samples_to_display = min(count, 256u);
-
     static std::vector<float> frame_times;
-    frame_times.clear();
-    frame_times.reserve(samples_to_display);
-
-    for (uint32_t i = 0; i < samples_to_display; ++i) {
-        const ::PerfSample sample = ring.GetSampleWithHead(i, head);
-        frame_times.push_back(1000.0 * sample.dt);
-    }
-
-    DrawOverlayFrameTimePlot(imgui, frame_times, "##FrameTime", FrameTimeName(),
+    CollectFrameTimes(256, frame_times);
+    DrawOverlayFrameTimePlot(imgui, frame_times, "##FrameTime", "Frame time",
                              settings::g_mainTabSettings.show_frame_time_stats.GetValue(), show_tooltips);
 }
 
-void DrawFrameReadyTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
+FrameRates MeasureFrameRates(double seconds) {
+    const auto average = [seconds](const auto& ring) {
+        const uint32_t head = ring.GetHead();
+        const uint32_t count = ring.GetCountFromHead(head);
+        double total = 0.0;
+        uint32_t frames = 0;
+        while (frames < count && total < seconds) {
+            total += ring.GetSampleWithHead(frames++, head).dt;
+        }
+        return total >= seconds ? static_cast<double>(frames) / total : 0.0;
+    };
+    const double shown = average(::g_perf_ring);
+    double game = average(::g_native_frame_time_ring);
+    if (shown <= 1.25 * game && utils::get_now_ns() - ::g_dlssg_last_generate_ns.load() < utils::SEC_TO_NS) {
+        // Vulkan games whose Reflex markers we do not see: every frame shown was counted as the game's own.
+        game = shown / static_cast<double>((std::max)(GetDLSSGSummaryLite().fg_mode, 1));
+    }
+    // Below 2x is not frame generation but frames the game did not mark; 1.25 leaves room for uneven windows.
+    return {.game = shown > 1.25 * game && game > 0.0 ? game : shown, .shown = shown};
+}
+
+void DrawFpsGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
     CALL_GUARD_NO_TS();
-    const auto& ring = display_commander::frame_ready::g_ring;
-    const uint32_t head = ring.GetHead();
-    const uint32_t count = min(ring.GetCountFromHead(head), 256u);
-    if (count == 0 || !display_commander::frame_ready::IsSupported(::g_last_reshade_device_api.load())) {
+    constexpr double kPointSeconds = 0.25;
+    constexpr size_t kPoints = 60;
+    static std::vector<float> shown;
+    static std::vector<float> game;
+    static LONGLONG next_point_ns = 0;
+    const LONGLONG now_ns = utils::get_now_ns();
+    if (now_ns >= next_point_ns) {
+        const LONGLONG interval_ns = static_cast<LONGLONG>(kPointSeconds * utils::SEC_TO_NS);
+        if (now_ns - next_point_ns > utils::SEC_TO_NS) {  // was turned off
+            shown.clear();
+            game.clear();
+        }
+        next_point_ns = now_ns + interval_ns;
+        const FrameRates rates = MeasureFrameRates(kPointSeconds);
+        if (rates.shown > 0.0) {
+            if (shown.size() >= kPoints) {
+                shown.erase(shown.begin());
+                game.erase(game.begin());
+            }
+            shown.push_back(static_cast<float>(rates.shown));
+            game.push_back(static_cast<float>(rates.game));
+        }
+    }
+    if (shown.size() < 2) {
         return;
     }
-    static std::vector<float> ready_times;
-    ready_times.clear();
-    for (uint32_t i = 0; i < count; ++i) {
-        ready_times.push_back(1000.0f * ring.GetSampleWithHead(i, head));
+    const bool generated = shown != game;
+    DrawOverlayPlot(imgui, {.values = shown,
+                            .second_values = generated ? game : std::vector<float>{},
+                            .plot_id = "##Fps",
+                            .caption = "Frame rate",
+                            .unit = "fps",
+                            .span_s = static_cast<float>(kPointSeconds * static_cast<double>(shown.size())),
+                            .show_tooltips = show_tooltips});
+    if (generated && settings::g_mainTabSettings.overlay_label_mode.GetEnumValue() != OverlayLabelMode::kNone) {
+        imgui.TextColored(ui::colors::TEXT_WARNING, "Before frame generation");
     }
-    DrawOverlayFrameTimePlot(imgui, ready_times, "##FrameReadyTime", "Frame ready time",
-                             settings::g_mainTabSettings.show_frame_time_stats.GetValue(), show_tooltips);
 }
 
 }  // namespace ui::new_ui

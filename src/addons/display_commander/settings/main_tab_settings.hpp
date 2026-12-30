@@ -110,7 +110,7 @@ class MainTabSettings {
     ui::new_ui::BoolSetting show_clock;
     ui::new_ui::BoolSetting show_frame_time_graph;
     ui::new_ui::BoolSetting show_frame_time_stats;
-    ui::new_ui::BoolSetting show_frame_ready_time_graph;
+    ui::new_ui::BoolSetting show_fps_graph;
     ui::new_ui::BoolSetting show_cpu_usage;
     /** Process CPU load (%) on the OSD (GetProcessTimes + GetSystemTimes; cached by cpu_telemetry). */
     ui::new_ui::BoolSetting show_overlay_cpu_process_load;

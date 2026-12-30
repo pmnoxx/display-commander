@@ -30,10 +30,29 @@
 
 namespace ui::new_ui {
 
-// OSD graph of `frame_times` (ms, newest first; reversed in place), the newest frame at the right edge. The Y axis has ms
-// labels and grid lines, starts at 0 and fits the data: 1.5 x the average, more for spikes, up to "Graph Max Value
-// Scale" x the average. Draws nothing without data.
-void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, std::vector<float>& frame_times,
+struct OverlayPlot {
+    const std::vector<float>& values;  // oldest first
+    std::vector<float> second_values;  // optional second line, orange; as many as `values`
+    const char* plot_id;
+    const char* caption;
+    const char* unit;
+    float span_s;
+    bool show_stats = false;  // for frame times
+    bool show_tooltips = false;
+};
+
+// OSD graph, the newest value at the right edge. The Y axis has labels and grid lines, starts at 0 and fits the data:
+// 1.5 x the average, more for spikes, up to "Graph Max Value Scale" x the average. Draws nothing without data.
+void DrawOverlayPlot(display_commander::ui::IImGuiWrapper& imgui, const OverlayPlot& plot);
+
+// The same for frame times in ms, oldest first.
+void DrawOverlayFrameTimePlot(display_commander::ui::IImGuiWrapper& imgui, const std::vector<float>& frame_times,
                               const char* plot_id, const char* caption, bool show_stats, bool show_tooltips);
+
+struct FrameRates {
+    double game;   // the game's own frames; equals `shown` without frame generation
+    double shown;  // 0 without enough data
+};
+FrameRates MeasureFrameRates(double seconds);
 
 }  // namespace ui::new_ui

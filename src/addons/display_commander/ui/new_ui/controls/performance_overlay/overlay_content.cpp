@@ -924,11 +924,11 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     }
 
     // ----- Frame timing visuals (bottom of overlay) -----
+    if (settings::g_mainTabSettings.show_fps_graph.GetValue()) {
+        ui::new_ui::DrawFpsGraphOverlay(imgui, show_tooltips);
+    }
     if (show_frame_time_graph) {
         ui::new_ui::DrawFrameTimeGraphOverlay(imgui, show_tooltips);
-    }
-    if (settings::g_mainTabSettings.show_frame_ready_time_graph.GetValue()) {
-        ui::new_ui::DrawFrameReadyTimeGraphOverlay(imgui, show_tooltips);
     }
 }
 

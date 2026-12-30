@@ -4,29 +4,15 @@
 
 **Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
 
-Known issues:
-- FPS limiter **Low latency mode - experimental** is not working.
-- Dishonored renodx d3d9 -> d3d11 requires to set fps to 2x.
-- Injustice 2/Mortal Kombat 11, alt-tab with prevent fullscreen + continue rendering: prevent minimize doesn't work.
-- Injected reflex is broken after cleanup.
-- DC's main UI when open lowers fps.
-- Crimson Desert (latency estimate doesn't match nvidia overlay PCL (AV)) @fuzzy833 FGx2
-- Redesign hotkeys tab, "..." is confusing.
-- FPS limiter does not notice AMD FSR and Intel XeSS frame generation: the limit applies to the frames the game makes itself, so a limit of 30 shows 60 FPS.
-
-Feature protosal:
-- Add injected reflex support for Vulkan.
-- Add fix for Vulkan games with broken Reflex.
-- Add fix for games with broken native reflex.
-
-
-Planned:
-- FPS limiter: look into support for AMD FSR and Intel XeSS frame generation (not done yet, only NVIDIA DLSS frame generation is taken into account).
-- Hotkeys default off / add UI to enabled/disable them globally.
-- Add option (UI or config only), to not conpensave for fps in cutsecnes/UI, when FG disingegaes. (bottleneck, figured out the UI for it) @maxton
-- Improve OSD, instead of (X/Y) frame rate, show text indicating what's bases fps instead.
-- FG rate counter
-- Show override from NPI for DLSS presets. @adap
+## v1.23.0
+- [ui] **One frame time graph** - The OSD had two frame time graphs, now there is one. It shows when each frame was ready to be displayed, so it is close to what PresentMon and CapFrameX show. It works in all games, also Vulkan. With DLSS frame generation it no longer shows spikes that are not on the screen. When the graphics driver limits the frame rate (for example NVIDIA's low latency mode with G-SYNC), it no longer hides uneven frames in DirectX 11 and 12 games.
+- [new feature] [ui] **FPS graph** - New OSD graph of the frame rate over the last 15 seconds. With frame generation a second line shows the frames the game makes itself. Turn it on with "Show FPS graph" in the OSD settings on the Main tab.
+- [ui] **FPS with frame generation** - The OSD shows both numbers in one line, for example "50.0 -> 100.0 fps": the frames the game makes itself and all frames shown. Works with DLSS, FSR and XeSS frame generation. The separate "Native FPS" is gone.
+- [new feature] [ui] **Present mode** - The OSD can show how Windows really puts the frames on the screen, for example "HW: Independent Flip" or "Composed: Flip". It replaces "Presentation model".
+- [new feature] [ui] **Animation error in games without Reflex** - It now also works without NVIDIA Reflex in DirectX 10, 11 and 12 games and in some Vulkan games, as long as frame generation is off, and is close to what PresentMon and CapFrameX show.
+- [bugfix] **Frozen picture after switching off "Prevent Tearing"** - When it was on at the start of the game and you switched it off while playing, the picture could freeze as soon as the window size or the resolution changed.
+- [bugfix] [ui] **No more boxes over the OSD graphs** - When the mouse was over an OSD graph, a small box with numbers came up, also while playing. Now it only does while the Display Commander window is open.
+- [removal] [ui] **"Frame Time Mode" removed** - The frame time graph no longer needs this choice.
 
 ## v1.22.0
 - [new feature] [ui] **Frame ready time graph** - A new graph for the OSD that shows when the graphics card has finished each frame, for DirectX 11 and 12 games. If it is spiky while the frame present time graph is flat, the graphics card finishes frames unevenly, which can make a VRR (G-Sync / FreeSync) display flicker. Turn it on with "Show frame ready time graph" in the OSD settings on the Main tab.

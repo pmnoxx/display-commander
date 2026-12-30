@@ -77,7 +77,13 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_CheckColorSpaceSupport_Detour(IDXGISwap
 
 bool HookSwapchain(IDXGISwapChain* swapchain);
 
-/** Main tab VSync override for one DXGI Present / Present1: may change SyncInterval and PresentFlags. */
+/** Never shown; to look at how DXGI's own swapchain objects are made. `device`: Direct3D 11 device or 12 command queue. */
+HRESULT CreateUnusedSwapchain(IDXGIFactory2* factory, IUnknown* device, IDXGISwapChain1** swapchain);
+
+/** Native Vulkan: hooks only Present / Present1, to see when the driver presents the frames from its own swapchain. */
+bool HookVulkanDriverPresent();
+
+/** Main tab VSync override for one DXGI Present / Present1; also takes away ALLOW_TEARING where Present would fail. */
 void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags);
 
 struct DCDxgiSwapchainData {

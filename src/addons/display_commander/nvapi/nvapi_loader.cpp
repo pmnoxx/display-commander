@@ -19,6 +19,7 @@ static constexpr NvU32 ID_GetErrorMessage = 0x6c2d048c;
 static constexpr NvU32 ID_SYS_GetDriverAndBranchVersion = 0x2926aaad;
 static constexpr NvU32 ID_DISP_GetDisplayIdByDisplayName = 0xae457190;
 static constexpr NvU32 ID_Disp_GetVRRInfo = 0xdf8fda57;
+static constexpr NvU32 ID_DISP_GetAdaptiveSyncData = 0xb73d1ee9;
 static constexpr NvU32 ID_EnumPhysicalGPUs = 0xe5ac921f;
 static constexpr NvU32 ID_GPU_GetDynamicPstatesInfoEx = 0x60ded2ed;
 static constexpr NvU32 ID_GPU_GetThermalSettings = 0xe3640a56;
@@ -104,6 +105,8 @@ bool Load() {
     g_ptrs.DISP_GetDisplayIdByDisplayName =
         Query<NvAPI_DISP_GetDisplayIdByDisplayName_pfn>(query, ID_DISP_GetDisplayIdByDisplayName);
     g_ptrs.Disp_GetVRRInfo = Query<NvAPI_Disp_GetVRRInfo_pfn>(query, ID_Disp_GetVRRInfo);
+    g_ptrs.DISP_GetAdaptiveSyncData =
+        Query<NvAPI_DISP_GetAdaptiveSyncData_pfn>(query, ID_DISP_GetAdaptiveSyncData);
     g_ptrs.EnumPhysicalGPUs = Query<NvAPI_EnumPhysicalGPUs_pfn>(query, ID_EnumPhysicalGPUs);
     g_ptrs.GPU_GetDynamicPstatesInfoEx =
         Query<NvAPI_GPU_GetDynamicPstatesInfoEx_pfn>(query, ID_GPU_GetDynamicPstatesInfoEx);

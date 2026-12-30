@@ -194,7 +194,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Streamline_Detour(IDXGISwapChai
             RecordNativeFrameTime();
         }
         if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::dxgi_swapchain_streamline_proxy) {
-            RecordFrameTime(FrameTimeMode::kPresent);
+            RecordFrameTime();
         }
     }
     if (IDXGISwapChain_Present_Streamline_Original == nullptr) {
@@ -239,7 +239,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Streamline_Detour(IDXGISwapCha
             RecordNativeFrameTime();
         }
         if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy) {
-            RecordFrameTime(FrameTimeMode::kPresent);
+            RecordFrameTime();
         }
     }
     display_commanderhooks::dxgi::g_dxgi_present_nested_depth.fetch_add(1);

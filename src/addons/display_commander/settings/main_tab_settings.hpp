@@ -97,7 +97,6 @@ class MainTabSettings {
     // OSD (main ReShade overlay widget)
     ui::new_ui::BoolSetting show_performance_overlay;
     ui::new_ui::BoolSetting show_fps_counter;
-    ui::new_ui::BoolSetting show_native_fps;
     ui::new_ui::BoolSetting show_refresh_rate;
     ui::new_ui::BoolSetting show_flip_status;
     ui::new_ui::BoolSetting show_vrr_status;
@@ -110,7 +109,7 @@ class MainTabSettings {
     ui::new_ui::BoolSetting show_clock;
     ui::new_ui::BoolSetting show_frame_time_graph;
     ui::new_ui::BoolSetting show_frame_time_stats;
-    ui::new_ui::BoolSetting show_frame_ready_time_graph;
+    ui::new_ui::BoolSetting show_fps_graph;
     ui::new_ui::BoolSetting show_cpu_usage;
     /** Process CPU load (%) on the OSD (GetProcessTimes + GetSystemTimes; cached by cpu_telemetry). */
     ui::new_ui::BoolSetting show_overlay_cpu_process_load;
@@ -167,9 +166,6 @@ class MainTabSettings {
 
     // GPU Measurement Settings
     ui::new_ui::IntSetting gpu_measurement_enabled;
-
-    // Frame Time Graph Settings
-    ui::new_ui::ComboSettingEnum<FrameTimeMode> frame_time_mode;
 
     // Display Information
     /** Extended device ID of the target display (for window move, Win+Left/Right, etc.). */

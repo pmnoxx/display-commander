@@ -818,9 +818,6 @@ template bool ComboSettingEnumWrapper<ScreensaverMode>(ComboSettingEnum<Screensa
 template class ComboSettingEnum<OnPresentReflexMode>;
 template bool ComboSettingEnumWrapper<OnPresentReflexMode>(ComboSettingEnum<OnPresentReflexMode>&, const char*,
                                                            display_commander::ui::IImGuiWrapper&, float, const ImVec4*);
-template class ComboSettingEnum<FrameTimeMode>;
-template bool ComboSettingEnumWrapper<FrameTimeMode>(ComboSettingEnum<FrameTimeMode>&, const char*,
-                                                     display_commander::ui::IImGuiWrapper&, float, const ImVec4*);
 template class ComboSettingEnum<WindowMode>;
 template bool ComboSettingEnumWrapper<WindowMode>(ComboSettingEnum<WindowMode>&, const char*,
                                                   display_commander::ui::IImGuiWrapper&, float, const ImVec4*);

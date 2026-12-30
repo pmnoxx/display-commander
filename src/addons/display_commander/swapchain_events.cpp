@@ -491,15 +491,7 @@ void HandleOnPresentEnd() {
     }
 }
 
-void RecordFrameTime(FrameTimeMode reason) {
-    // Filter calls based on the selected frame time mode
-    FrameTimeMode frame_time_mode = static_cast<FrameTimeMode>(settings::g_mainTabSettings.frame_time_mode.GetValue());
-
-    // Only record if the call reason matches the selected mode
-    if (reason != frame_time_mode) {
-        return;  // Skip recording for this call reason
-    }
-
+void RecordFrameTime() {
     static LONGLONG previous_ns = utils::get_now_ns();
     LONGLONG now_ns = utils::get_now_ns();
     const double elapsed = static_cast<double>(now_ns - previous_ns) / static_cast<double>(utils::SEC_TO_NS);
@@ -1136,8 +1128,6 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
 
     modules::TickEnabledModules();
     HandleOnPresentEnd();
-
-    RecordFrameTime(FrameTimeMode::kFrameBegin);
 }
 
 float GetTargetFps() {
@@ -1255,9 +1245,6 @@ bool ShouldActivateFg2Limiter() {
     if (!GetEffectiveFpsLimiterFg2Enabled()) {
         return false;
     }
-   // if (static_cast<FrameTimeMode>(settings::g_mainTabSettings.frame_time_mode.GetValue()) != FrameTimeMode::kPresent) {
-  //      return false;
-  //  }
   //  if (!s_fps_limiter_enabled.load(std::memory_order_relaxed)
   //      || s_fps_limiter_mode.load(std::memory_order_relaxed) != FpsLimiterMode::kOnPresentSync) {
   //      return false;
@@ -1698,7 +1685,7 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
         && frame_loc != FpsLimiterCallSite::dxgi_swapchain_streamline_proxy
         && frame_loc != FpsLimiterCallSite::opengl_swapbuffers && frame_loc != FpsLimiterCallSite::vk_queue_present_khr
         && frame_loc != FpsLimiterCallSite::dx9_present && frame_loc != FpsLimiterCallSite::dx9_presentex) {
-        RecordFrameTime(FrameTimeMode::kPresent);
+        RecordFrameTime();
     }
 
     auto ok_to_initialize_reflex = IsNativeReflexActive() || IsInjectedReflexEnabled();

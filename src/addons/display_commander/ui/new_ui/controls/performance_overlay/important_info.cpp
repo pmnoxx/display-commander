@@ -3,7 +3,6 @@
 #include "performance_overlay_internal.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
-#include "latency/frame_ready.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "swapchain_events.hpp"
 #include "ui/forkawesome.h"
@@ -221,11 +220,13 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.NextColumn();
 
         bool show_fps_counter = settings::g_mainTabSettings.show_fps_counter.GetValue();
-        if (imgui.Checkbox("Present FPS", &show_fps_counter)) {
+        if (imgui.Checkbox("FPS", &show_fps_counter)) {
             settings::g_mainTabSettings.show_fps_counter.SetValue(show_fps_counter);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows the FPS counter representing frames actually displayed on the screen.");
+            imgui.SetTooltipEx(
+                "Frames per second. With frame generation: the game's own frames -> all frames shown, for example "
+                "50.0 -> 100.0 fps.");
         }
         imgui.NextColumn();
 
@@ -237,23 +238,6 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             imgui.SetTooltipEx(
                 "Shows the percentage of recent frames where OnPresentSync FPS limiter started late. "
                 "Computed from 0.1 second buckets (30s history), showing only the last 5 seconds.");
-        }
-        imgui.NextColumn();
-
-        bool show_native_fps = settings::g_mainTabSettings.show_native_fps.GetValue();
-        const bool native_reflex_active = IsNativeReflexActive();
-        if (!native_reflex_active) {
-            imgui.BeginDisabled();
-        }
-        if (imgui.Checkbox("Native FPS", &show_native_fps)) {
-            settings::g_mainTabSettings.show_native_fps.SetValue(show_native_fps);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows the fps counter representing frames rendered by the game.");
-        }
-        if (!native_reflex_active) {
-            imgui.EndDisabled();
         }
         imgui.NextColumn();
 
@@ -270,13 +254,13 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.NextColumn();
 
         bool show_flip_status = settings::g_mainTabSettings.show_flip_status.GetValue();
-        if (imgui.Checkbox("Presentation model", &show_flip_status)) {
+        if (imgui.Checkbox("Present mode", &show_flip_status)) {
             settings::g_mainTabSettings.show_flip_status.SetValue(show_flip_status);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows current swapchain presentation model on the OSD "
-                "(Flip/BitBlt for DXGI, FLIPEX for D3D9, Vulkan/OpenGL present mode where available).");
+                "Shows how Windows puts the frames on the screen: directly (Independent Flip, lowest latency) or through "
+                "the desktop (Composed). In Direct3D 9, OpenGL and some Vulkan games: the mode the game asked for.");
         }
         imgui.NextColumn();
 
@@ -431,18 +415,16 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
 
         imgui.Columns(1);
-        if (!is_d3d9) {
-            bool show_animation_error_nvapi =
-                settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
-            if (imgui.Checkbox("Animation error", &show_animation_error_nvapi)) {
-                settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error_nvapi);
-            }
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Computes animation error from frame-to-frame average changes in the NVAPI Reflex latency estimate "
-                    "(overlay line). Requires Reflex latency reporting (NvAPI_D3D_GetLatency); not Intel PresentMon "
-                    "MsAnimationError.");
-            }
+        bool show_animation_error = settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
+        if (imgui.Checkbox("Animation error", &show_animation_error)) {
+            settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Shows how much the time between frames on the screen differs from the time between them in the game, on "
+                "average. High values look like stutter.\n"
+                "Direct3D 10, 11, 12 and some Vulkan games. With frame generation and in other games: only with Reflex, and "
+                "only a rough estimate that is usually too low.");
         }
 
         imgui.Separator();
@@ -525,15 +507,14 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.Columns(4, "overlay_checkboxes", false);
 
         bool show_frame_time_graph = settings::g_mainTabSettings.show_frame_time_graph.GetValue();
-        if (imgui.Checkbox("Show frame present time graph", &show_frame_time_graph)) {
+        if (imgui.Checkbox("Show frame time graph", &show_frame_time_graph)) {
             settings::g_mainTabSettings.show_frame_time_graph.SetValue(show_frame_time_graph);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows the time between the game's Present calls. With Present the game hands a frame over to be "
-                "displayed; the GPU may still be drawing it. Frames made by frame generation are not included.\n"
-                "Spikes mean the game or the FPS limiter sent frames unevenly. When the GPU finished them is in the "
-                "frame ready time graph (Direct3D 11 and 12).");
+                "Shows the time between frames being ready to display: the game has presented the frame and the GPU has "
+                "finished it, whichever is later. Generated frames are included.\n"
+                "Spikes are stutter, and can make a VRR (G-Sync / FreeSync) display flicker.");
         }
         imgui.NextColumn();
 
@@ -546,21 +527,16 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        if (display_commander::frame_ready::IsSupported(g_last_reshade_device_api.load())) {
-            bool show_frame_ready_time_graph = settings::g_mainTabSettings.show_frame_ready_time_graph.GetValue();
-            if (imgui.Checkbox("Show frame ready time graph", &show_frame_ready_time_graph)) {
-                settings::g_mainTabSettings.show_frame_ready_time_graph.SetValue(show_frame_ready_time_graph);
-            }
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Shows the time between frames being ready to display: the game has presented the frame and the GPU "
-                    "has finished it, whichever is later. Generated frames are included.\n"
-                    "If this graph is spiky while the frame present time graph is flat, the GPU finishes frames unevenly, "
-                    "which can make a VRR display flicker.\n"
-                    "Direct3D 11 and 12 only.");
-            }
-            imgui.NextColumn();
+        bool show_fps_graph = settings::g_mainTabSettings.show_fps_graph.GetValue();
+        if (imgui.Checkbox("Show FPS graph", &show_fps_graph)) {
+            settings::g_mainTabSettings.show_fps_graph.SetValue(show_fps_graph);
         }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Shows the frame rate of the last 15 seconds. With frame generation a second, orange line shows the "
+                "frames the game makes itself.");
+        }
+        imgui.NextColumn();
 
         imgui.Columns(1);
     }

@@ -135,7 +135,9 @@ void OnPerformanceOverlay_TestWindow(reshade::api::effect_runtime* runtime, bool
     if (overlay_wrapper.Begin("Test Window", nullptr,
                               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize
                                   | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar
-                                  | ImGuiWindowFlags_AlwaysAutoResize)) {
+                                  | ImGuiWindowFlags_AlwaysAutoResize
+                                  // A graph shows its values under the mouse pointer.
+                                  | (show_tooltips ? 0 : ImGuiWindowFlags_NoMouseInputs))) {
         ui::new_ui::DrawPerformanceOverlayContent(overlay_wrapper, ui::new_ui::GetGraphicsApiFromRuntime(runtime),
                                                   show_tooltips);
     }

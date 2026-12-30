@@ -310,7 +310,7 @@ static VkResult VKAPI_CALL vkQueuePresentKHR_Detour(VkQueue queue, const VkPrese
         RecordNativeFrameTime();
     }
     if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::vk_queue_present_khr) {
-        RecordFrameTime(FrameTimeMode::kPresent);
+        RecordFrameTime();
     }
 
     // Stats: capture present ID from game when available (for debug UI).

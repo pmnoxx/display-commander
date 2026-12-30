@@ -1432,6 +1432,9 @@ static void UpdateDLSSGEnableInterpFromEvaluate(const NVSDK_NGX_Handle* InFeatur
             NVSDK_NGX_Parameter_GetI_Original(const_cast<NVSDK_NGX_Parameter*>(InParameters), "DLSSG.EnableInterp",
                                               &enable_interp))) {
         g_ngx_parameters.update_int("DLSSG.EnableInterp", enable_interp);
+        if (enable_interp == 1) {
+            g_dlssg_last_generate_ns.store(utils::get_now_ns());
+        }
     }
 
     // The count the provider really gets: slDLSSGSetOptions reports the game's value, but add-ons (MFG Unlock)

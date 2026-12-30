@@ -91,7 +91,7 @@ bool GetFpsLimiterLateFramesPercentage(double* out_percentage);
 // ============================================================================
 
 // Record per-frame FPS sample for background aggregation
-void RecordFrameTime(FrameTimeMode reason = FrameTimeMode::kPresent);
+void RecordFrameTime();
 
 // Record native frame time (for frames shown to display via native swapchain Present)
 // Similar to RecordFrameTime but specifically for native Present frames

@@ -1247,6 +1247,8 @@ bool ShouldShowDlssInformationSection() {
     return false;
 }
 
+std::atomic<LONGLONG> g_dlssg_last_generate_ns{0};
+
 // Lite version: any_dlss_active, dlss_active, dlss_g_active, ray_reconstruction_active, fg_mode (call every frame from
 // FPS limiter / overlay)
 DLSSGSummaryLite GetDLSSGSummaryLite() {

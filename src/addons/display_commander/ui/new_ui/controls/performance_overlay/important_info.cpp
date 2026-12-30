@@ -236,8 +236,8 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows how many frames of the last 5 seconds the game finished too late for the FPS limit. High: it cannot "
-                "keep up with the limit.");
+                "Shows how many frames of the last 5 seconds came more than 10% later than the FPS limit asks for, because "
+                "the processor or the graphics card was too slow.");
         }
         imgui.NextColumn();
 

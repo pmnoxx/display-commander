@@ -334,21 +334,18 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
                                             "Which hook site is applying the FPS limiter.");
         }
         if (show_fps_limiter_late_frames_pct) {
-            double late_frames_pct = 0.0;
-            if (GetFpsLimiterLateFramesPercentage(&late_frames_pct)) {
-                OverlayTableRow_Text(
-                    imgui, label_mode, "Late %", "FPS limiter late frames", show_tooltips,
-                    "Frames of the last 5 seconds that the game finished too late for the FPS limit. High: it cannot "
-                    "keep up with the limit.",
-                    "%.1f%%", late_frames_pct);
-            } else {
-                OverlayTableRow_TextColored(
-                    imgui, label_mode, "Late %", "FPS limiter late frames", ui::colors::TEXT_DIMMED, show_tooltips,
-                    "The FPS limiter is off or uses Reflex.", "%s", "N/A");
+            const double late = MeasureSmoothness().late_percent;
+            char buf[32] = "-";
+            if (late >= 0.0) {
+                (void)snprintf(buf, sizeof(buf), "%.1f%%", late);
             }
+            OverlayTableRow_TextUnformatted(
+                imgui, label_mode, "Late %", "FPS limiter late frames", buf, show_tooltips,
+                "Frames of the last 5 seconds that came more than 10% later than the FPS limit asks for, because the "
+                "processor or the graphics card was too slow. \"-\": no FPS limit.");
         }
         if (show_stuttering) {
-            const double stuttering = MeasureStuttering();
+            const double stuttering = MeasureSmoothness().stuttering_percent;
             char buf[32] = "-";
             if (stuttering >= 0.0) {
                 (void)snprintf(buf, sizeof(buf), "%.1f%%", stuttering);

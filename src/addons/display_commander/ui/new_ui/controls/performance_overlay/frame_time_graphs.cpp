@@ -271,14 +271,14 @@ FrameRates MeasureFrameRates(double seconds) {
     return {.game = shown > 1.25 * game && game > 0.0 ? game : shown, .shown = shown};
 }
 
-double MeasureStuttering() {
+Smoothness MeasureSmoothness() {
     constexpr float kWindowMs = 5000.0f;
     static std::vector<float> frame_times;
     static LONGLONG next_ns = 0;
-    static double percent = -1.0;
+    static Smoothness result;
     const LONGLONG now_ns = utils::get_now_ns();
     if (now_ns < next_ns) {
-        return percent;
+        return result;
     }
     next_ns = now_ns + utils::SEC_TO_NS / 4;
     CollectFrameTimes(4096, frame_times);
@@ -287,13 +287,25 @@ double MeasureStuttering() {
     while (count < frame_times.size() && total_ms < kWindowMs) {
         total_ms += frame_times[frame_times.size() - ++count];
     }
-    const float limit_ms = 2.5f * total_ms / static_cast<float>((std::max)(count, size_t{1}));
-    float long_ms = 0.0f;
-    for (size_t i = frame_times.size() - count; i < frame_times.size(); ++i) {
-        long_ms += frame_times[i] > limit_ms ? frame_times[i] : 0.0f;
+    result = {};
+    if (total_ms <= 1000.0f) {
+        return result;
     }
-    percent = total_ms > 1000.0f ? 100.0 * long_ms / total_ms : -1.0;
-    return percent;
+    const float long_ms = 2.5f * total_ms / static_cast<float>(count);
+    // shortcut: an FPS limit for the frames before frame generation finds no late frames, needs the limiter's own target
+    const float limit_fps = s_fps_limiter_enabled.load() ? GetTargetFps() : 0.0f;
+    const float late_ms = limit_fps > 0.0f ? 1100.0f / limit_fps : 0.0f;
+    float stuttering_ms = 0.0f;
+    size_t late = 0;
+    for (size_t i = frame_times.size() - count; i < frame_times.size(); ++i) {
+        stuttering_ms += frame_times[i] > long_ms ? frame_times[i] : 0.0f;
+        late += frame_times[i] > late_ms ? 1 : 0;
+    }
+    result.stuttering_percent = 100.0 * stuttering_ms / total_ms;
+    if (limit_fps > 0.0f) {
+        result.late_percent = 100.0 * static_cast<double>(late) / static_cast<double>(count);
+    }
+    return result;
 }
 
 void DrawFpsGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {

@@ -2,7 +2,10 @@
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.
-- [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit.
+- [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit, and it showed 0% when the graphics card was late. It now counts the frames that came more than 10% later than the limit asks for, from the same frame times as the graph.
+- [new feature] [ui] **AMD graphics cards on the OSD** - "GPU" on the OSD (temperature, clock and usage) works with AMD graphics cards too.
+- [ui] **Nothing for NVIDIA on other graphics cards** - Reflex, "DLSS Control", and "Show latency" and the DLSS rows in the OSD settings are hidden when the game does not run on an NVIDIA graphics card, unless the game really uses them.
+- [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

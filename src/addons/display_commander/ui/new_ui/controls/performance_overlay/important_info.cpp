@@ -220,11 +220,13 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.NextColumn();
 
         bool show_fps_counter = settings::g_mainTabSettings.show_fps_counter.GetValue();
-        if (imgui.Checkbox("Present FPS", &show_fps_counter)) {
+        if (imgui.Checkbox("FPS", &show_fps_counter)) {
             settings::g_mainTabSettings.show_fps_counter.SetValue(show_fps_counter);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows the FPS counter representing frames actually displayed on the screen.");
+            imgui.SetTooltipEx(
+                "Frames per second. With frame generation: the game's own frames -> all frames shown, for example "
+                "50.0 -> 100.0 fps.");
         }
         imgui.NextColumn();
 
@@ -236,23 +238,6 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             imgui.SetTooltipEx(
                 "Shows the percentage of recent frames where OnPresentSync FPS limiter started late. "
                 "Computed from 0.1 second buckets (30s history), showing only the last 5 seconds.");
-        }
-        imgui.NextColumn();
-
-        bool show_native_fps = settings::g_mainTabSettings.show_native_fps.GetValue();
-        const bool native_reflex_active = IsNativeReflexActive();
-        if (!native_reflex_active) {
-            imgui.BeginDisabled();
-        }
-        if (imgui.Checkbox("Native FPS", &show_native_fps)) {
-            settings::g_mainTabSettings.show_native_fps.SetValue(show_native_fps);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows the fps counter representing frames rendered by the game.");
-        }
-        if (!native_reflex_active) {
-            imgui.EndDisabled();
         }
         imgui.NextColumn();
 

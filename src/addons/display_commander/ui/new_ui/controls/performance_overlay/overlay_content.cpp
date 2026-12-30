@@ -257,25 +257,15 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     const bool playtime_row_valid = show_playtime_setting && game_start_time_ns_for_playtime > 0;
 
     // ----- Table: frame rate + limiter (optional clock/playtime rows first) -----
-    bool table1_any = show_clock_setting || playtime_row_valid || settings::g_mainTabSettings.show_native_fps.GetValue();
-    bool fps_samples_ok = false;
-    double average_fps = 0.0;
-    if (show_present_fps || settings::g_mainTabSettings.show_native_fps.GetValue()) {
-        const uint32_t head = ::g_perf_ring.GetHead();
-        const uint32_t count = ::g_perf_ring.GetCountFromHead(head);
-        double total_time = 0.0;
-        uint32_t sample_count = 0;
-        for (uint32_t i = 0; i < count && i < ::kPerfRingCapacity; ++i) {
-            const ::PerfSample sample = ::g_perf_ring.GetSampleWithHead(i, head);
-            if (sample.dt == 0.0f || total_time >= 1.0) break;
-            sample_count++;
-            total_time += sample.dt;
-        }
-        if (sample_count > 0 && total_time >= 1.0) {
-            fps_samples_ok = true;
-            average_fps = sample_count / total_time;
-            table1_any = true;
-        }
+    bool table1_any = show_clock_setting || playtime_row_valid;
+    const FrameRates rates = MeasureFrameRates(1.0);
+    const bool fps_samples_ok = rates.shown > 0.0;
+    const bool frame_generation = rates.shown > rates.game;
+    if (show_present_fps && fps_samples_ok) {
+        table1_any = true;
+    }
+    if (show_overlay_nvapi_latency_jitter_abs) {
+        table1_any = true;
     }
     if (show_fps_limiter_src) {
         table1_any = true;
@@ -309,27 +299,14 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
         }
         if (fps_samples_ok && show_present_fps) {
             char buf[64];
-            (void)snprintf(buf, sizeof(buf), "%.1f fps", average_fps);
-            OverlayTableRow_TextUnformatted(imgui, label_mode, "Present", "Present FPS", buf, show_tooltips,
-                                            "FPS measured on the present path (ReShade overlay sampling).");
-        }
-        if (settings::g_mainTabSettings.show_native_fps.GetValue()) {
-            char buf[64];
-            uint64_t last_sleep_timestamp = ::g_nvapi_last_sleep_timestamp_ns.load();
-            uint64_t current_time = utils::get_now_ns();
-            bool is_recent =
-                (last_sleep_timestamp > 0) && (current_time - last_sleep_timestamp) < (5 * utils::SEC_TO_NS);
-            LONGLONG native_sleep_ns_smooth = ::g_sleep_reflex_native_ns_smooth.load();
-            double native_fps = 0.0;
-            if (is_recent && native_sleep_ns_smooth > 0 && native_sleep_ns_smooth < 1 * utils::SEC_TO_NS) {
-                native_fps = static_cast<double>(utils::SEC_TO_NS) / static_cast<double>(native_sleep_ns_smooth);
+            if (frame_generation) {
+                (void)snprintf(buf, sizeof(buf), "%.1f -> %.1f fps", rates.game, rates.shown);
+            } else {
+                (void)snprintf(buf, sizeof(buf), "%.1f fps", rates.shown);
             }
-            if (native_fps > 0.0) {
-                (void)snprintf(buf, sizeof(buf), "%.1f fps", native_fps);
-                OverlayTableRow_TextUnformatted(
-                    imgui, label_mode, "Native", "Native FPS", buf, show_tooltips,
-                    "Estimated display-side FPS from native Reflex sleep smoothing (requires active native Reflex).");
-            }
+            OverlayTableRow_TextUnformatted(imgui, label_mode, "FPS", "FPS", buf, show_tooltips,
+                                            "Frames per second. With frame generation: the game's own frames -> all "
+                                            "frames shown.");
         }
 
         if (show_fps_limiter_src) {

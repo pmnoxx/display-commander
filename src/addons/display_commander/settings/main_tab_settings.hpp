@@ -97,7 +97,6 @@ class MainTabSettings {
     // OSD (main ReShade overlay widget)
     ui::new_ui::BoolSetting show_performance_overlay;
     ui::new_ui::BoolSetting show_fps_counter;
-    ui::new_ui::BoolSetting show_native_fps;
     ui::new_ui::BoolSetting show_refresh_rate;
     ui::new_ui::BoolSetting show_flip_status;
     ui::new_ui::BoolSetting show_vrr_status;

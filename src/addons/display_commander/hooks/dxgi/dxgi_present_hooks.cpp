@@ -276,7 +276,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChai
                                                                    IDXGIOutput* pTarget) {
     CALL_GUARD_NO_TS();
 
-    if (Fullscreen == g_last_set_fullscreen_state.load() && pTarget == g_last_set_fullscreen_target.load()) {
+    // Otherwise the game has to be able to ask again: Windows refuses the request of a window that is not in front, and
+    // takes fullscreen away with the focus.
+    if (ShouldPreventExclusiveFullscreen() && Fullscreen == g_last_set_fullscreen_state.load()
+        && pTarget == g_last_set_fullscreen_target.load()) {
         return S_OK;
     }
 

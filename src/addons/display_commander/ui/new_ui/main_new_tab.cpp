@@ -304,26 +304,6 @@ void DrawMiscSection(display_commander::ui::IImGuiWrapper& imgui) {
 void DrawAdvancedSettings(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
-    // Advanced Settings Control
-    {
-        bool advanced_settings = settings::g_mainTabSettings.advanced_settings_enabled.GetValue();
-        if (imgui.Checkbox(ICON_FK_FILE_CODE " Show All Tabs", &advanced_settings)) {
-            settings::g_mainTabSettings.advanced_settings_enabled.SetValue(advanced_settings);
-            LogInfo("Advanced settings %s", advanced_settings ? "enabled" : "disabled");
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Enable advanced settings to show advanced tabs (Advanced, Debug, etc.).\n"
-                "When disabled, advanced tabs will be hidden to simplify the interface.");
-        }
-    }
-
-    imgui.Spacing();
-
-    // Individual Tab Visibility Settings
-    imgui.Text("Show Individual Tabs:");
-    imgui.Indent();
-
     if (ui::new_ui::g_tab_manager.HasTab("hotkeys")) {
         if (CheckboxSetting(settings::g_mainTabSettings.show_hotkeys_tab, "Show Hotkeys Tab", imgui)) {
             LogInfo("Show Hotkeys tab %s",
@@ -333,30 +313,6 @@ void DrawAdvancedSettings(display_commander::ui::IImGuiWrapper& imgui) {
             imgui.SetTooltipEx("Show the Hotkeys tab (keyboard shortcuts for volume, overlay, window actions, etc.).");
         }
     }
-
-
-    if (ui::new_ui::g_tab_manager.HasTab("controller")) {
-        if (CheckboxSetting(settings::g_mainTabSettings.show_controller_tab, "Show Controller Tab", imgui)) {
-            LogInfo("Show Controller tab %s",
-                    settings::g_mainTabSettings.show_controller_tab.GetValue() ? "enabled" : "disabled");
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows the Controller tab (XInput monitoring and remapping) even when 'Show All Tabs' is disabled.");
-        }
-    }
-
-    if (ui::new_ui::g_tab_manager.HasTab("reshade")) {
-        if (CheckboxSetting(settings::g_mainTabSettings.show_reshade_tab, "Show ReShade Tab", imgui)) {
-            LogInfo("Show ReShade tab %s",
-                    settings::g_mainTabSettings.show_reshade_tab.GetValue() ? "enabled" : "disabled");
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows the ReShade/Addons tab even when 'Show All Tabs' is disabled.");
-        }
-    }
-
-    imgui.Unindent();
 
     const std::vector<modules::ModuleDescriptor> modules_list = modules::GetModules();
     if (!modules_list.empty()) {

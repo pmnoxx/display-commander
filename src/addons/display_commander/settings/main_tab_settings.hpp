@@ -180,17 +180,10 @@ class MainTabSettings {
     // Prevent display sleep & screensaver
     ui::new_ui::ComboSettingEnum<ScreensaverMode> screensaver_mode;
 
-    // Advanced Settings
-    ui::new_ui::BoolSetting advanced_settings_enabled;
-
     // Logging Level
     ui::new_ui::ComboSettingEnum<LogLevel> log_level;
 
-    // Individual Tab Visibility Settings
     ui::new_ui::BoolSetting show_hotkeys_tab;
-    ui::new_ui::BoolSetting show_important_info_tab;
-    ui::new_ui::BoolSetting show_controller_tab;
-    ui::new_ui::BoolSetting show_reshade_tab;
 
     /** When enabled, install NvLowLatencyVk hooks when NvLowLatencyVk.dll is loaded (Vulkan Reflex frame pacing). */
     ui::new_ui::BoolSetting vulkan_nvll_hooks_enabled;

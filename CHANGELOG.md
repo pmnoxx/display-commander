@@ -5,6 +5,7 @@
 - [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit, and it showed 0% when the graphics card was late. It now counts the frames that came more than 10% later than the limit asks for, from the same frame times as the graph.
 - [new feature] [ui] **AMD graphics cards on the OSD** - "GPU" on the OSD (temperature, clock and usage) works with AMD graphics cards too.
 - [ui] **Nothing for NVIDIA on other graphics cards** - Reflex, "DLSS Control", and "Show latency" and the DLSS rows in the OSD settings are hidden when the game does not run on an NVIDIA graphics card, unless the game really uses them.
+- [bugfix] [ui] **One switch for each tab** - "Show Controller Tab" and "Show ReShade Tab" in the "Modules" section of the Main tab did nothing: these tabs follow the "Tab" checkbox beside the module. They are gone now, and so is "Show All Tabs", which only brought the Hotkeys tab back.
 - [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
 
 ## v1.25.0

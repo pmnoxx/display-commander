@@ -376,7 +376,6 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             imgui.NextColumn();
         }
 
-        imgui.Columns(1);
         bool show_animation_error = settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
         if (imgui.Checkbox("Animation error", &show_animation_error)) {
             settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error);
@@ -389,6 +388,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
                 "only a rough estimate that is usually too low.");
         }
 
+        imgui.Columns(1);
         imgui.Separator();
         imgui.TextUnformatted("Misc");
         imgui.Columns(4, "overlay_checkboxes", false);

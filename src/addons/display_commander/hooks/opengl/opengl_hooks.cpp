@@ -35,7 +35,7 @@ BOOL WINAPI wglSwapBuffers_Detour(HDC hdc) {
         RecordNativeFrameTime();
     }
     if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::opengl_swapbuffers) {
-        RecordFrameTime(FrameTimeMode::kPresent);
+        RecordFrameTime();
     }
 
     BOOL result = wglSwapBuffers_Original(hdc);

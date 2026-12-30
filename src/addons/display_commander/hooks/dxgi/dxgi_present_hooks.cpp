@@ -157,7 +157,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
 
     CALL_GUARD_NO_TS();
     if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::dxgi_swapchain) {
-        RecordFrameTime(FrameTimeMode::kPresent);
+        RecordFrameTime();
     }
 
     CALL_GUARD_NO_TS();
@@ -223,7 +223,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
         RecordNativeFrameTime();
     }
     if (GetChosenFrameTimeLocation() == FpsLimiterCallSite::dxgi_swapchain1) {
-        RecordFrameTime(FrameTimeMode::kPresent);
+        RecordFrameTime();
     }
     g_dxgi_present_nested_depth.fetch_add(1);
     if (IDXGISwapChain_Present1_Original == nullptr) {

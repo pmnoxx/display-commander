@@ -64,25 +64,6 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
             "Lower values = higher FPS, smoother gameplay.\n"
             "Spikes indicate frame drops or stuttering.");
     }
-
-    imgui.Spacing();
-    imgui.Text("Frame Time Mode:");
-    imgui.SameLine();
-
-    int current_mode = static_cast<int>(settings::g_mainTabSettings.frame_time_mode.GetValue());
-    const char* mode_items[] = {"Present-to-Present", "Frame Begin-to-Frame Begin"};
-
-    if (imgui.Combo("##frame_time_mode", &current_mode, mode_items, 2)) {
-        settings::g_mainTabSettings.frame_time_mode.SetValue(current_mode);
-        LogInfo("Frame time mode changed to: %s", mode_items[current_mode]);
-    }
-
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Select which timing events to record for the frame time graph:\n"
-            "- Present-to-Present: Records time between Present calls\n"
-            "- Frame Begin-to-Frame Begin: Records time between frame begin events");
-    }
 }
 
 namespace {

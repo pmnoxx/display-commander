@@ -168,9 +168,6 @@ class MainTabSettings {
     // GPU Measurement Settings
     ui::new_ui::IntSetting gpu_measurement_enabled;
 
-    // Frame Time Graph Settings
-    ui::new_ui::ComboSettingEnum<FrameTimeMode> frame_time_mode;
-
     // Display Information
     /** Extended device ID of the target display (for window move, Win+Left/Right, etc.). */
     ui::new_ui::StringSetting target_extended_display_device_id;

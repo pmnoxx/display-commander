@@ -2,7 +2,7 @@
 
 namespace nvapi {
 
-/** Temperature (°C), core clock (MHz) and usage (%) of the NVIDIA graphics card. -1 = unknown. */
+/** Temperature (°C), core clock (MHz) and usage (%) of the graphics card that the game uses. -1 = unknown. */
 struct GpuStatus {
     int temperature = -1;
     int clock = -1;

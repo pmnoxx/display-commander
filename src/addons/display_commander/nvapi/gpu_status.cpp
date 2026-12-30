@@ -1,5 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files
 #include "gpu_status.hpp"
+#include "../amd/adl_gpu_status.hpp"
+#include "../dxgi/vram_info.hpp"
 #include "nvapi_init.hpp"
 #include "nvapi_loader.hpp"
 
@@ -13,9 +15,7 @@ std::atomic<int> s_temperature{-1};
 std::atomic<int> s_clock{-1};
 std::atomic<int> s_usage{-1};
 
-}  // namespace
-
-void UpdateGpuStatus() {
+GpuStatus QueryNvidia() {
     GpuStatus status;
     NvPhysicalGpuHandle gpus[NVAPI_MAX_PHYSICAL_GPUS] = {};
     NvU32 count = 0;
@@ -46,6 +46,19 @@ void UpdateGpuStatus() {
             && api->GPU_GetDynamicPstatesInfoEx(gpus[0], &usage) == NVAPI_OK && usage.utilization[0].bIsPresent != 0) {
             status.usage = static_cast<int>(usage.utilization[0].percentage);
         }
+    }
+    return status;
+}
+
+}  // namespace
+
+void UpdateGpuStatus() {
+    const display_commander::dxgi::GpuId gpu = display_commander::dxgi::GetGameGpu();
+    GpuStatus status;
+    if (gpu.vendor_id == 0x1002) {
+        status = amd::QueryGpuStatus(gpu.device_id);
+    } else if (display_commander::dxgi::IsGameOnNvidia()) {
+        status = QueryNvidia();
     }
     s_temperature.store(status.temperature);
     s_clock.store(status.clock);

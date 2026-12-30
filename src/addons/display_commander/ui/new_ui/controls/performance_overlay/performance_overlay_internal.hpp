@@ -55,8 +55,11 @@ struct FrameRates {
 };
 FrameRates MeasureFrameRates(double seconds);
 
-// Percent of the last 5 seconds spent in frames that took more than 2.5 times as long as the average one, as in
-// CapFrameX. Negative without enough data.
-double MeasureStuttering();
+// Of the last 5 seconds, from the same frame times as the graph. Negative: not enough data.
+struct Smoothness {
+    double stuttering_percent = -1.0;  // time spent in frames of more than 2.5 times the average, as in CapFrameX
+    double late_percent = -1.0;        // frames that took over 10 % longer than the FPS limit allows; negative: no limit
+};
+Smoothness MeasureSmoothness();
 
 }  // namespace ui::new_ui

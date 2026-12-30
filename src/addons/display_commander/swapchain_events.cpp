@@ -1,4 +1,5 @@
 #include "config/display_commander_config.hpp"
+#include "dxgi/vram_info.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "globals.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
@@ -231,6 +232,12 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
         g_last_api_version.store(api_version);
         LogInfo("[hookToSwapChain] Device API version/feature level: 0x%x", api_version);
     }
+    display_commander::dxgi::GpuId gpu;
+    if (swapchain->get_device()->get_property(reshade::api::device_properties::vendor_id, &gpu.vendor_id)
+        && swapchain->get_device()->get_property(reshade::api::device_properties::device_id, &gpu.device_id)) {
+        display_commander::dxgi::SetGameGpu(gpu);
+        LogInfo("[hookToSwapChain] Graphics card: vendor 0x%04X, device 0x%04X", gpu.vendor_id, gpu.device_id);
+    }
 
     // Schedule auto-apply even on resizes (generation counter ensures only latest
     // runs)
@@ -351,84 +358,6 @@ std::atomic<LONGLONG> g_render_submit_end_time_ns{0};
 
 // Render submit duration tracking (nanoseconds)
 std::atomic<LONGLONG> g_render_submit_duration_ns{0};
-
-namespace {
-
-constexpr LONGLONG k_fps_limiter_late_frames_bucket_width_ns = 100 * utils::NS_TO_MS;
-constexpr uint32_t k_fps_limiter_late_frames_bucket_count = 300;
-constexpr LONGLONG k_fps_limiter_late_frames_visible_window_seconds = 5;
-
-struct FpsLimiterLateFramesBucket {
-    LONGLONG bucket_id = -1;
-    uint32_t frames_count = 0;
-    uint32_t late_frames_count = 0;
-};
-
-FpsLimiterLateFramesBucket g_fps_limiter_late_frames_buckets[k_fps_limiter_late_frames_bucket_count];
-SRWLOCK g_fps_limiter_late_frames_lock = SRWLOCK_INIT;
-
-void RecordFpsLimiterLateFrameSample(const LONGLONG frame_start_ns, const bool was_late) {
-    if (frame_start_ns <= 0) {
-        return;
-    }
-
-    const LONGLONG bucket_id = frame_start_ns / k_fps_limiter_late_frames_bucket_width_ns;
-    if (bucket_id < 0) {
-        return;
-    }
-    const uint32_t slot = static_cast<uint32_t>(bucket_id % k_fps_limiter_late_frames_bucket_count);
-
-    utils::SRWLockExclusive lock(g_fps_limiter_late_frames_lock);
-    FpsLimiterLateFramesBucket& bucket = g_fps_limiter_late_frames_buckets[slot];
-    if (bucket.bucket_id != bucket_id) {
-        bucket.bucket_id = bucket_id;
-        bucket.frames_count = 0;
-        bucket.late_frames_count = 0;
-    }
-
-    ++bucket.frames_count;
-    if (was_late) {
-        ++bucket.late_frames_count;
-    }
-}
-
-}  // namespace
-
-bool GetFpsLimiterLateFramesPercentage(double* out_percentage) {
-    if (out_percentage == nullptr) {
-        return false;
-    }
-
-    utils::SRWLockShared lock(g_fps_limiter_late_frames_lock);
-    const LONGLONG now_ns = utils::get_now_ns();
-    if (now_ns <= 0) {
-        return false;
-    }
-
-    const LONGLONG current_bucket_id = now_ns / k_fps_limiter_late_frames_bucket_width_ns;
-    const LONGLONG visible_window_bucket_count =
-        (k_fps_limiter_late_frames_visible_window_seconds * utils::SEC_TO_NS) / k_fps_limiter_late_frames_bucket_width_ns;
-    const LONGLONG first_included_bucket_id = current_bucket_id - (visible_window_bucket_count - 1);
-
-    uint32_t frames_count = 0;
-    uint32_t late_frames_count = 0;
-    for (uint32_t i = 0; i < k_fps_limiter_late_frames_bucket_count; ++i) {
-        const FpsLimiterLateFramesBucket& bucket = g_fps_limiter_late_frames_buckets[i];
-        if (bucket.bucket_id < first_included_bucket_id || bucket.bucket_id > current_bucket_id) {
-            continue;
-        }
-
-        frames_count += bucket.frames_count;
-        late_frames_count += bucket.late_frames_count;
-    }
-
-    if (frames_count == 0) {
-        return false;
-    }
-
-    *out_percentage = 100.0 * static_cast<double>(late_frames_count) / static_cast<double>(frames_count);
-    return true;
-}
 
 void HandleRenderStartAndEndTimes() {
     LONGLONG expected = 0;
@@ -1395,8 +1324,6 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
                     // When delay_bias = 0: pre_sleep = frame_time, so we sleep for the full frame time
                     // When delay_bias = 1.0: pre_sleep = 0, so we start immediately
                     CALL_GUARD(start_time_ns);
-                    // Not whether this wait is skipped: with all of the wait after Present it always is.
-                    const bool was_late = start_time_ns - post_sleep_ns > previous_frame_start_ns + frame_time_ns;
                     if (ideal_frame_start_ns - post_sleep_ns > start_time_ns) {
                         // On time - sleep until calculated time (ensures we sleep for pre_sleep_ns)
                         LONGLONG wait_target_ns = ideal_frame_start_ns - post_sleep_ns;
@@ -1417,7 +1344,6 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
                         late_amount_ns.store(start_time_ns - ideal_frame_start_ns);
                         g_onpresent_sync_pre_sleep_ns.store(0);
                     }
-                    RecordFpsLimiterLateFrameSample(start_time_ns, was_late);
                     CALL_GUARD(start_time_ns);
                     // Record when frame processing actually started
                     g_onpresent_sync_frame_start_ns.store(ideal_frame_start_ns);
@@ -1700,35 +1626,6 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
     }
 
     perf_timer.resume();
-
-    // Extract DXGI output device name from swapchain (shared via atomic; g_got_device_name tracks first
-    // success)
-    {
-        auto api = swapchain->get_device()->get_api();
-        if (api == reshade::api::device_api::d3d11 || api == reshade::api::device_api::d3d12
-            || api == reshade::api::device_api::d3d10) {
-            IUnknown* iunknown = reinterpret_cast<IUnknown*>(swapchain->get_native());
-            if (iunknown != nullptr) {
-                Microsoft::WRL::ComPtr<IDXGISwapChain> dxgi_swapchain;
-                if (SUCCEEDED(iunknown->QueryInterface(IID_PPV_ARGS(&dxgi_swapchain)))) {
-                    Microsoft::WRL::ComPtr<IDXGIOutput> output;
-                    if (SUCCEEDED(dxgi_swapchain->GetContainingOutput(&output))) {
-                        Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
-                        if (SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(&output6)))) {
-                            DXGI_OUTPUT_DESC1 desc1 = {};
-                            if (SUCCEEDED(output6->GetDesc1(&desc1))) {
-                                if (desc1.DeviceName[0] != L'\0') {
-                                    auto device_name = std::make_shared<const std::wstring>(desc1.DeviceName);
-                                    g_dxgi_output_device_name.store(device_name);
-                                    g_got_device_name.store(true);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     if (is_dxgi && dxgi_swapchain_for_save != nullptr && changed) {
         display_commanderhooks::dxgi::SaveDCDxgiSwapchainData(dxgi_swapchain_for_save, &private_data);

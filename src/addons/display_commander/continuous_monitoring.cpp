@@ -302,31 +302,17 @@ static void Every1sVrrStatus() {
 
         if (now_ns - last_nvapi_update_ns >= nvapi_update_interval_ns) {
             last_nvapi_update_ns = now_ns;
-            if (g_got_device_name.load()) {
-                auto device_name_ptr = g_dxgi_output_device_name.load();
-                if (device_name_ptr != nullptr) {
-                    const wchar_t* output_device_name = device_name_ptr->c_str();
-
-                    auto cached_name = vrr_status::cached_output_device_name.load();
-                    if (!cached_name || *cached_name != *device_name_ptr) {
-                        vrr_status::cached_output_device_name.store(
-                            std::make_shared<const std::wstring>(*device_name_ptr));
-                    }
-
-                    nvapi::VrrStatus vrr{};
-                    bool ok = nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(output_device_name, vrr);
-                    vrr_status::cached_nvapi_ok.store(ok);
-                    vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
-                } else {
-                    vrr_status::cached_nvapi_ok.store(false);
-                    vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>());
-                    vrr_status::cached_output_device_name.store(nullptr);
-                }
-            } else {
-                vrr_status::cached_nvapi_ok.store(false);
-                vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>());
-                vrr_status::cached_output_device_name.store(nullptr);
-            }
+            // The window's screen, not the swapchain's output: a screen can be plugged into another graphics card.
+            MONITORINFOEXW monitor = {};
+            monitor.cbSize = sizeof(monitor);
+            nvapi::VrrStatus vrr{};
+            const bool ok =
+                GetMonitorInfoW(MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY),
+                                &monitor)
+                != FALSE
+                && nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(monitor.szDevice, vrr);
+            vrr_status::cached_nvapi_ok.store(ok);
+            vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
         }
     }
 }

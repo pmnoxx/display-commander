@@ -1,4 +1,5 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
+#include "../../../dxgi/vram_info.hpp"
 #include "../../../features/nvidia_profile_inspector/nvidia_profile_inspector.hpp"
 #include "../../../globals.hpp"
 #include "../../../hooks/nvidia/ngx_hooks.hpp"
@@ -31,6 +32,7 @@ namespace ui::new_ui {
 void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                                          display_commander::ui::IImGuiWrapper& imgui) {
     if (api == display_commander::ui::GraphicsApi::D3D9) return;  // no DLSS / NGX on D3D9
+    if (!display_commander::dxgi::IsGameOnNvidia() && !ShouldShowDlssInformationSection()) return;
     imgui.Spacing();
     const bool is_dxgi = api == display_commander::ui::GraphicsApi::D3D10
                          || api == display_commander::ui::GraphicsApi::D3D11

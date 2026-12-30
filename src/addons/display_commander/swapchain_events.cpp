@@ -1,4 +1,5 @@
 #include "config/display_commander_config.hpp"
+#include "dxgi/vram_info.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "globals.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
@@ -230,6 +231,12 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
     if (swapchain->get_device()->get_property(reshade::api::device_properties::api_version, &api_version)) {
         g_last_api_version.store(api_version);
         LogInfo("[hookToSwapChain] Device API version/feature level: 0x%x", api_version);
+    }
+    display_commander::dxgi::GpuId gpu;
+    if (swapchain->get_device()->get_property(reshade::api::device_properties::vendor_id, &gpu.vendor_id)
+        && swapchain->get_device()->get_property(reshade::api::device_properties::device_id, &gpu.device_id)) {
+        display_commander::dxgi::SetGameGpu(gpu);
+        LogInfo("[hookToSwapChain] Graphics card: vendor 0x%04X, device 0x%04X", gpu.vendor_id, gpu.device_id);
     }
 
     // Schedule auto-apply even on resizes (generation counter ensures only latest

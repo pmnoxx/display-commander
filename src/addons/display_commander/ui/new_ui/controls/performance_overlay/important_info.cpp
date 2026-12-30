@@ -1,6 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 // Headers <Display Commander>
 #include "performance_overlay_internal.hpp"
+#include "dxgi/vram_info.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
 #include "nvapi/nvapi_init.hpp"
@@ -298,77 +299,79 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        imgui.Columns(1);
-        imgui.Separator();
-        imgui.TextUnformatted("DLSS / NGX");
-        imgui.Columns(4, "overlay_checkboxes", false);
+        if (display_commander::dxgi::IsGameOnNvidia() || ShouldShowDlssInformationSection()) {
+            imgui.Columns(1);
+            imgui.Separator();
+            imgui.TextUnformatted("DLSS / NGX");
+            imgui.Columns(4, "overlay_checkboxes", false);
 
-        const DLSSGSummary dlss_overlay_summary = GetDLSSGSummary();
-        const bool dlss_ngx_seen =
-            dlss_overlay_summary.any_dlss_was_active_once || dlss_overlay_summary.any_dlss_dll_loaded;
-        if (!dlss_ngx_seen) {
-            imgui.BeginDisabled();
-        }
+            const DLSSGSummary dlss_overlay_summary = GetDLSSGSummary();
+            const bool dlss_ngx_seen =
+                dlss_overlay_summary.any_dlss_was_active_once || dlss_overlay_summary.any_dlss_dll_loaded;
+            if (!dlss_ngx_seen) {
+                imgui.BeginDisabled();
+            }
 
-        bool show_fg_mode = settings::g_mainTabSettings.show_fg_mode.GetValue();
-        if (imgui.Checkbox("FG Mode", &show_fg_mode)) {
-            settings::g_mainTabSettings.show_fg_mode.SetValue(show_fg_mode);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows DLSS Frame Generation mode (OFF / 2x / 3x / 4x) on the OSD.%s",
-                               dlss_ngx_seen ? "" : " Requires a game that uses DLSS/NGX.");
-        }
-        imgui.NextColumn();
+            bool show_fg_mode = settings::g_mainTabSettings.show_fg_mode.GetValue();
+            if (imgui.Checkbox("FG Mode", &show_fg_mode)) {
+                settings::g_mainTabSettings.show_fg_mode.SetValue(show_fg_mode);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx("Shows DLSS Frame Generation mode (OFF / 2x / 3x / 4x) on the OSD.%s",
+                                   dlss_ngx_seen ? "" : " Requires a game that uses DLSS/NGX.");
+            }
+            imgui.NextColumn();
 
-        bool show_dlss_status = settings::g_mainTabSettings.show_dlss_status.GetValue();
-        if (imgui.Checkbox("DLSS Status", &show_dlss_status)) {
-            settings::g_mainTabSettings.show_dlss_status.SetValue(show_dlss_status);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows DLSS on/off status on the OSD.");
-        }
-        imgui.NextColumn();
+            bool show_dlss_status = settings::g_mainTabSettings.show_dlss_status.GetValue();
+            if (imgui.Checkbox("DLSS Status", &show_dlss_status)) {
+                settings::g_mainTabSettings.show_dlss_status.SetValue(show_dlss_status);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx("Shows DLSS on/off status on the OSD.");
+            }
+            imgui.NextColumn();
 
-        bool show_dlss_quality_preset = settings::g_mainTabSettings.show_dlss_quality_preset.GetValue();
-        imgui.SetNextItemWidth(300.0f);
-        if (imgui.Checkbox("DLSS Quality Preset", &show_dlss_quality_preset)) {
-            settings::g_mainTabSettings.show_dlss_quality_preset.SetValue(show_dlss_quality_preset);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows DLSS quality preset (Performance, Balanced, Quality, Ultra Performance, Ultra Quality, DLAA) on "
-                "the OSD.");
-        }
-        imgui.NextColumn();
+            bool show_dlss_quality_preset = settings::g_mainTabSettings.show_dlss_quality_preset.GetValue();
+            imgui.SetNextItemWidth(300.0f);
+            if (imgui.Checkbox("DLSS Quality Preset", &show_dlss_quality_preset)) {
+                settings::g_mainTabSettings.show_dlss_quality_preset.SetValue(show_dlss_quality_preset);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx(
+                    "Shows DLSS quality preset (Performance, Balanced, Quality, Ultra Performance, Ultra Quality, DLAA) on "
+                    "the OSD.");
+            }
+            imgui.NextColumn();
 
-        if (!dlss_ngx_seen) {
-            imgui.EndDisabled();
-        }
+            if (!dlss_ngx_seen) {
+                imgui.EndDisabled();
+            }
 
-        bool show_driver_dlss_sr_preset = settings::g_mainTabSettings.show_driver_dlss_sr_preset.GetValue();
-        if (imgui.Checkbox("SR preset", &show_driver_dlss_sr_preset)) {
-            settings::g_mainTabSettings.show_driver_dlss_sr_preset.SetValue(show_driver_dlss_sr_preset);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "One overlay line for **DLSS-SR render preset**: NVIDIA **driver profile** (DRS) when it overrides the "
-                "default, otherwise your **Display Commander** combo value (or **Preset override off**). Tooltip lists "
-                "both. Driver data is read once per session until you use **Refresh driver preset info** in DLSS Control "
-                "or restart.");
-        }
-        imgui.NextColumn();
+            bool show_driver_dlss_sr_preset = settings::g_mainTabSettings.show_driver_dlss_sr_preset.GetValue();
+            if (imgui.Checkbox("SR preset", &show_driver_dlss_sr_preset)) {
+                settings::g_mainTabSettings.show_driver_dlss_sr_preset.SetValue(show_driver_dlss_sr_preset);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx(
+                    "One overlay line for DLSS-SR render preset: NVIDIA driver profile (DRS) when it overrides the "
+                    "default, otherwise your Display Commander combo value (or \"Preset override off\"). Tooltip lists "
+                    "both. Driver data is read once per session until you use \"Refresh driver preset info\" in DLSS Control "
+                    "or restart.");
+            }
+            imgui.NextColumn();
 
-        bool show_driver_dlss_rr_preset = settings::g_mainTabSettings.show_driver_dlss_rr_preset.GetValue();
-        if (imgui.Checkbox("RR preset", &show_driver_dlss_rr_preset)) {
-            settings::g_mainTabSettings.show_driver_dlss_rr_preset.SetValue(show_driver_dlss_rr_preset);
+            bool show_driver_dlss_rr_preset = settings::g_mainTabSettings.show_driver_dlss_rr_preset.GetValue();
+            if (imgui.Checkbox("RR preset", &show_driver_dlss_rr_preset)) {
+                settings::g_mainTabSettings.show_driver_dlss_rr_preset.SetValue(show_driver_dlss_rr_preset);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx(
+                    "One overlay line for DLSS-RR render preset: driver profile (DRS) when it overrides, else your DC "
+                    "combo (or \"Preset override off\"). Tooltip lists both. Driver data is cached until Refresh in DLSS "
+                    "Control or restart.");
+            }
+            imgui.NextColumn();
         }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "One overlay line for **DLSS-RR render preset**: driver profile (DRS) when it overrides, else your DC "
-                "combo (or **Preset override off**). Tooltip lists both. Driver data is cached until Refresh in DLSS "
-                "Control or restart.");
-        }
-        imgui.NextColumn();
 
         imgui.Columns(1);
         imgui.Separator();
@@ -380,7 +383,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             settings::g_mainTabSettings.show_overlay_gpu.SetValue(show_overlay_gpu);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows temperature, clock and usage of the graphics card on the OSD (NVIDIA only).");
+            imgui.SetTooltipEx("Shows temperature, clock and usage of the graphics card on the OSD (NVIDIA and AMD).");
         }
         imgui.NextColumn();
 
@@ -404,10 +407,14 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        // GPU fences and NVAPI Reflex latency have no D3D9 path.
-        const bool is_d3d9 = g_last_reshade_device_api.load() == reshade::api::device_api::d3d9;
+        // The value comes from NVAPI's Reflex latency report.
+        const reshade::api::device_api api = g_last_reshade_device_api.load();
+        const bool has_reflex_latency =
+            display_commander::dxgi::IsGameOnNvidia()
+            && (api == reshade::api::device_api::d3d10 || api == reshade::api::device_api::d3d11
+                || api == reshade::api::device_api::d3d12);
         const bool smooth_motion_latency = display_commander::features::smooth_motion::IsSmoothMotionLoaded();
-        if (!is_d3d9) {
+        if (has_reflex_latency) {
             if (smooth_motion_latency) {
                 imgui.BeginDisabled();
             }
@@ -417,18 +424,16 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             }
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
-                    "Measures time from Present call to GPU completion using fences.\n"
-                    "Requires D3D11 with Windows 10+ or D3D12.\n"
-                    "Shows as 'GPU Duration' in the timing metrics below.");
+                    "Shows an estimate of the time from the start of a frame in the game until the graphics card has "
+                    "finished it, measured by NVIDIA Reflex. Only shown while the game uses Reflex or \"Inject Reflex\" "
+                    "is on.");
             }
             if (smooth_motion_latency) {
                 imgui.EndDisabled();
                 imgui.SameLine();
                 imgui.TextColored(ui::colors::TEXT_WARNING, "(Disabled due to Smooth Motion)");
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx(
-                        "nvpresent DLL is loaded; GPU completion measurement is suppressed while Smooth Motion is "
-                        "active.");
+                    imgui.SetTooltipEx("NVIDIA Smooth Motion is on (its nvpresent DLL is loaded).");
                 }
             }
             imgui.NextColumn();

@@ -1,6 +1,7 @@
 #include "vram_info.hpp"
 #include "../globals.hpp"
 #include "../utils/srwlock_wrapper.hpp"
+#include <atomic>
 #include <cwchar>
 #include <dxgi1_4.h>
 #include <wrl/client.h>
@@ -12,8 +13,9 @@ namespace {
 
 SRWLOCK g_vram_adapter_srwlock = SRWLOCK_INIT;
 Microsoft::WRL::ComPtr<IDXGIAdapter3> g_vram_adapter;
+std::atomic<uint64_t> g_game_gpu{0};  // vendor ID in the upper half
 
-// Returns true if adapter was obtained (cached or newly created). Uses shared factory and caches adapter 0.
+// Returns true if adapter was obtained (cached or newly created). Uses shared factory and caches the game's adapter.
 bool GetOrCreateVramAdapter(IDXGIAdapter3** out_adapter) {
     if (out_adapter == nullptr) {
         return false;
@@ -40,6 +42,17 @@ bool GetOrCreateVramAdapter(IDXGIAdapter3** out_adapter) {
     }
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter1;
     HRESULT hr = factory->EnumAdapters1(0, &adapter1);
+    const GpuId game = GetGameGpu();
+    // shortcut: two cards of the same model look the same here, compare LUIDs when somebody has that
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> candidate;
+    for (UINT i = 0; game.vendor_id != 0 && factory->EnumAdapters1(i, &candidate) == S_OK; ++i) {
+        DXGI_ADAPTER_DESC1 desc = {};
+        if (SUCCEEDED(candidate->GetDesc1(&desc)) && desc.VendorId == game.vendor_id
+            && desc.DeviceId == game.device_id) {
+            adapter1 = candidate;
+            break;
+        }
+    }
     if (FAILED(hr) || adapter1 == nullptr) {
         return false;
     }
@@ -60,6 +73,21 @@ void ClearVramAdapterCache() {
 }
 
 }  // namespace
+
+void SetGameGpu(GpuId gpu) {
+    const uint64_t value = static_cast<uint64_t>(gpu.vendor_id) << 32 | gpu.device_id;
+    if (g_game_gpu.exchange(value) != value) ClearVramAdapterCache();
+}
+
+GpuId GetGameGpu() {
+    const uint64_t value = g_game_gpu.load();
+    return {static_cast<uint32_t>(value >> 32), static_cast<uint32_t>(value)};
+}
+
+bool IsGameOnNvidia() {
+    const uint32_t vendor_id = GetGameGpu().vendor_id;
+    return vendor_id == 0x10DE || vendor_id == 0;
+}
 
 bool GetVramInfo(uint64_t* out_used_bytes, uint64_t* out_total_bytes) {
     if (out_used_bytes == nullptr || out_total_bytes == nullptr) {

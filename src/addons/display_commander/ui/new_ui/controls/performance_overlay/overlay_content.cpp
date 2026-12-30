@@ -121,7 +121,7 @@ void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, Over
         if (gpu.usage >= 0) text += std::to_string(gpu.usage) + " %";
         OverlayTableRow_TextUnformatted(imgui, label_mode, "GPU", "GPU", text.empty() ? "N/A" : text.c_str(),
                                         show_tooltips,
-                                        "Temperature, clock and usage of the graphics card (NVIDIA only).");
+                                        "Temperature, clock and usage of the graphics card (NVIDIA and AMD).");
     }
     if (show_overlay_vram) {
         uint64_t vram_used = 0;

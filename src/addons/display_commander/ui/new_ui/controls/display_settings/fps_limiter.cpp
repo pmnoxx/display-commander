@@ -1,14 +1,16 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "display_settings_internal.hpp"
+#include "../../../../dxgi/vram_info.hpp"
 
 namespace ui::new_ui {
 
 namespace {
 
-// NVIDIA Reflex does not support Direct3D 9 or OpenGL.
+// NVIDIA Reflex does not support Direct3D 9 or OpenGL. Other graphics cards only have it when a mod adds it to the game.
 static bool HasReflexPath() {
     const reshade::api::device_api api = g_last_reshade_device_api.load();
-    return api != reshade::api::device_api::d3d9 && api != reshade::api::device_api::opengl;
+    return api != reshade::api::device_api::d3d9 && api != reshade::api::device_api::opengl
+           && (display_commander::dxgi::IsGameOnNvidia() || IsNativeReflexActive());
 }
 
 // Width for FPS limit sliders and FPS Limiter Mode combo in Main tab
@@ -404,7 +406,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
     // (fps limiter mode selection) — align with slider rows (checkbox + SameLine offset above)
     // PushFpsLimiterSliderColumnAlign(imgui, fps_limiter_checkbox_column_gutter);
     // imgui.Indent();
-    // D3D9 and OpenGL games only see the mode combo to leave a saved Reflex mode.
+    // Without Reflex the mode combo is only there to leave a saved Reflex mode.
     const bool show_mode_combo = HasReflexPath() || current_item == static_cast<int>(FpsLimiterMode::kReflex);
     if (!fps_limit_enabled) {
         imgui.BeginDisabled();
@@ -861,8 +863,8 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
                                                  const std::function<void()>& drawPclStatsCheckbox) {
     if (!HasReflexPath()) {
         imgui.TextColored(ui::colors::TEXT_WARNING,
-                          ICON_FK_WARNING " Reflex does not work with Direct3D 9 and OpenGL: switch FPS Limiter Mode to "
-                                          "DC's fps limiter");
+                          ICON_FK_WARNING " Reflex needs an NVIDIA graphics card and does not work with Direct3D 9 and "
+                                          "OpenGL: switch FPS Limiter Mode to DC's fps limiter");
         return;
     } else {
         uint64_t now_ns = utils::get_now_ns();

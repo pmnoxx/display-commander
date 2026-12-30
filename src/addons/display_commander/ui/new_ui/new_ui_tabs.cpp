@@ -74,6 +74,14 @@ struct FontScaledUiLayoutScope {
 // Global tab manager instance
 TabManager g_tab_manager;
 
+// A module's tab follows the "Tab" checkbox of the module, the Hotkeys tab has its own checkbox.
+static bool IsTabVisible(const std::string& tab_id) {
+    if (tab_id == "hotkeys") {
+        return settings::g_mainTabSettings.show_hotkeys_tab.GetValue();
+    }
+    return modules::IsModuleTabVisible(tab_id);
+}
+
 // TabManager implementation
 TabManager::TabManager() : active_tab_(0) {
     // Initialize with empty vector
@@ -81,13 +89,13 @@ TabManager::TabManager() : active_tab_(0) {
 }
 
 void TabManager::AddTab(const std::string& name, const std::string& id,
-                        std::function<void(reshade::api::effect_runtime* runtime)> on_draw, bool is_advanced_tab) {
+                        std::function<void(reshade::api::effect_runtime* runtime)> on_draw) {
     // Get current tabs atomically
     auto current_tabs = tabs_.load();
 
     // Create new vector with existing tabs plus the new one
     auto new_tabs = std::make_shared<std::vector<Tab>>(*current_tabs);
-    new_tabs->push_back({name, id, on_draw, true, is_advanced_tab});
+    new_tabs->push_back({name, id, on_draw});
 
     // Atomically replace the tabs with const version
     // This ensures thread-safe updates with copy-on-write semantics
@@ -127,35 +135,7 @@ void TabManager::Draw(reshade::api::effect_runtime* runtime, display_commander::
     int first_visible_tab_index = -1;
 
     for (size_t i = 0; i < current_tabs->size(); ++i) {
-        // Check if tab should be visible
-        bool should_show = (*current_tabs)[i].is_visible;
-
-        // Check individual tab settings for advanced tabs
-        if ((*current_tabs)[i].is_advanced_tab) {
-            bool tab_enabled = false;
-            const std::string& tab_id = (*current_tabs)[i].id;
-
-            // Check individual tab setting or fall back to "Show All Tabs"
-            if (tab_id == "hotkeys") {
-                tab_enabled = settings::g_mainTabSettings.show_hotkeys_tab.GetValue();
-            } else if (tab_id == "controller") {
-                tab_enabled = settings::g_mainTabSettings.show_controller_tab.GetValue();
-            } else if (tab_id == "reshade") {
-                tab_enabled = settings::g_mainTabSettings.show_reshade_tab.GetValue();
-            }
-
-            // Module "Tab" checkbox (show_tab) should surface the tab even when "Show All Tabs" is off.
-            const bool module_tab_requested = modules::IsRegisteredModuleTabId(tab_id) &&
-                                                modules::IsModuleTabVisible(tab_id);
-
-            // Show tab if individual setting is enabled OR "Show All Tabs" is enabled OR module requests it
-            should_show = should_show &&
-                          (settings::g_mainTabSettings.advanced_settings_enabled.GetValue() || tab_enabled ||
-                           module_tab_requested);
-        }
-        should_show = should_show && modules::IsModuleTabVisible((*current_tabs)[i].id);
-
-        if (should_show) {
+        if (IsTabVisible((*current_tabs)[i].id)) {
             visible_tab_count++;
             if (first_visible_tab_index == -1) {
                 first_visible_tab_index = static_cast<int>(i);
@@ -186,33 +166,7 @@ void TabManager::Draw(reshade::api::effect_runtime* runtime, display_commander::
             // The saved tab, whenever the window (re)appears: also after a restart or a recreated ImGui context.
             const bool restore = ImGui::IsWindowAppearing();
             for (size_t i = 0; i < current_tabs->size(); ++i) {
-                // Check if tab should be visible
-                bool should_show = (*current_tabs)[i].is_visible;
-
-                // Check individual tab settings for advanced tabs
-                if ((*current_tabs)[i].is_advanced_tab) {
-                    bool tab_enabled = false;
-                    const std::string& tab_id = (*current_tabs)[i].id;
-
-                    // Check individual tab setting or fall back to "Show All Tabs"
-                    if (tab_id == "hotkeys") {
-                        tab_enabled = settings::g_mainTabSettings.show_hotkeys_tab.GetValue();
-                    } else if (tab_id == "controller") {
-                        tab_enabled = settings::g_mainTabSettings.show_controller_tab.GetValue();
-                    } else if (tab_id == "reshade") {
-                        tab_enabled = settings::g_mainTabSettings.show_reshade_tab.GetValue();
-                    }
-
-                    const bool module_tab_requested = modules::IsRegisteredModuleTabId(tab_id) &&
-                                                        modules::IsModuleTabVisible(tab_id);
-
-                    should_show = should_show &&
-                                  (settings::g_mainTabSettings.advanced_settings_enabled.GetValue() || tab_enabled ||
-                                   module_tab_requested);
-                }
-                should_show = should_show && modules::IsModuleTabVisible((*current_tabs)[i].id);
-
-                if (!should_show) {
+                if (!IsTabVisible((*current_tabs)[i].id)) {
                     continue;
                 }
 
@@ -269,8 +223,7 @@ void InitializeNewUI() {
             } catch (...) {
                 LogError("Unknown error drawing main new tab");
             }
-        },
-        false);  // Main tab is not advanced
+        });
 
     g_tab_manager.AddTab(
         "Hotkeys", "hotkeys",
@@ -284,8 +237,7 @@ void InitializeNewUI() {
             } catch (...) {
                 LogError("Unknown error drawing hotkeys tab");
             }
-        },
-        true);  // Hotkeys tab: visibility gated by show_hotkeys_tab (default on)
+        });
 
     const std::vector<modules::ModuleDescriptor> modules_list = modules::GetModules();
     for (const modules::ModuleDescriptor& module : modules_list) {
@@ -306,8 +258,7 @@ void InitializeNewUI() {
                 } catch (...) {
                     LogError("Unknown error drawing module tab '%s'", module_id.c_str());
                 }
-            },
-            module.is_advanced_tab);
+            });
     }
 
 #if defined(DISPLAY_COMMANDER_DEBUG_TABS)
@@ -324,8 +275,7 @@ void InitializeNewUI() {
             } catch (...) {
                 LogError("Unknown error drawing Debug tab");
             }
-        },
-        false);
+        });
 #endif
 }
 

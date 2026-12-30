@@ -15,8 +15,6 @@ struct Tab {
     std::string name;
     std::string id;
     std::function<void(reshade::api::effect_runtime* runtime)> on_draw;
-    bool is_visible = true;
-    bool is_advanced_tab = false;
 };
 
 // Main tab manager class
@@ -28,7 +26,7 @@ class TabManager {
 
     // Add a new tab (thread-safe)
     void AddTab(const std::string& name, const std::string& id,
-                std::function<void(reshade::api::effect_runtime* runtime)> on_draw, bool is_advanced_tab = false);
+                std::function<void(reshade::api::effect_runtime* runtime)> on_draw);
 
     // Draw the tab bar and content (thread-safe). Uses gui for all ImGui calls.
     void Draw(reshade::api::effect_runtime* runtime, display_commander::ui::IImGuiWrapper& gui);

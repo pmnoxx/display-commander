@@ -4,6 +4,7 @@
 // Source Code <Display Commander>
 #include "../../globals.hpp"
 #include "../../ui/imgui_wrapper_base.hpp"
+#include "../../ui/new_ui/feedback.hpp"
 #include "../../utils/timing.hpp"
 #include "remapping_widget.hpp"
 #include "xinput_hooks.hpp"
@@ -66,6 +67,8 @@ void DrawControllerPollingRatesSection(display_commander::ui::IImGuiWrapper& img
 }  // namespace
 
 void DrawControllerTab(display_commander::ui::IImGuiWrapper& imgui) {
+    ui::new_ui::DrawFeedbackSection(imgui);
+    imgui.Spacing();
     DrawControllerPollingRatesSection(imgui);
     imgui.Spacing();
     display_commander::widgets::xinput_widget::XInputWidget::DrawIfReady(imgui);

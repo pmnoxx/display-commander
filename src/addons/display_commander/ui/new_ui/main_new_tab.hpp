@@ -3,9 +3,14 @@
 #include <reshade_imgui.hpp>
 #include "../imgui_wrapper_base.hpp"
 
+#include <string>
+
 namespace ui::new_ui {
 
 void InitMainNewTab();
+
+/** Windows version, graphics card, graphics API and bitness, separated by " | ". No names or paths. */
+std::string GetSystemSummary();
 
 // Convert ReShade runtime to device API enum (for callers that have effect_runtime*).
 display_commander::ui::GraphicsApi GetGraphicsApiFromRuntime(reshade::api::effect_runtime* runtime);

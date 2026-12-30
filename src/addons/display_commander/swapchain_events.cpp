@@ -44,8 +44,14 @@ static bool GetReflexSleepEnabled();
 static bool GetReflexSendMarkers();
 
 // Streamline games offer Reflex in their own settings; DC's injected Sleep does not pace through the Streamline proxy device.
+bool CanInjectReflex() {
+    const reshade::api::device_api api = g_last_reshade_device_api.load();
+    return api == reshade::api::device_api::d3d11 || api == reshade::api::device_api::d3d12;
+}
+
 bool IsInjectedReflexEnabled() {
-    return settings::g_mainTabSettings.inject_reflex.GetValue() && !g_streamline_loaded.load(std::memory_order_acquire);
+    return settings::g_mainTabSettings.inject_reflex.GetValue() && CanInjectReflex()
+           && !g_streamline_loaded.load(std::memory_order_acquire);
 }
 
 #include <algorithm>

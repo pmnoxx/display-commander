@@ -209,7 +209,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
                 "Shows how Windows puts the frames on the screen: directly (Independent Flip, lowest latency) or through "
-                "the desktop (Composed). In Direct3D 9, OpenGL and some Vulkan games: the mode the game asked for.");
+                "the desktop (Composed). In Direct3D 9 and some Vulkan games: the mode the game asked for. Not in OpenGL.");
         }
         imgui.NextColumn();
 
@@ -236,7 +236,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        if (display_commander::dxgi::IsGameOnNvidia() || ShouldShowDlssInformationSection()) {
+        if (ShouldOfferDlssSettings()) {
             imgui.Columns(1);
             imgui.Separator();
             imgui.TextUnformatted("DLSS / NGX");
@@ -346,10 +346,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
 
         // The value comes from NVAPI's Reflex latency report.
         const reshade::api::device_api api = g_last_reshade_device_api.load();
-        const bool has_reflex_latency =
-            display_commander::dxgi::IsGameOnNvidia()
-            && (api == reshade::api::device_api::d3d10 || api == reshade::api::device_api::d3d11
-                || api == reshade::api::device_api::d3d12);
+        const bool has_reflex_latency = display_commander::dxgi::IsGameOnNvidia() && CanInjectReflex();
         const bool smooth_motion_latency = display_commander::features::smooth_motion::IsSmoothMotionLoaded();
         if (has_reflex_latency) {
             if (smooth_motion_latency) {
@@ -376,16 +373,18 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             imgui.NextColumn();
         }
 
-        bool show_animation_error = settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
-        if (imgui.Checkbox("Animation error", &show_animation_error)) {
-            settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error);
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows how much the time between frames on the screen differs from the time between them in the game, on "
-                "average. High values look like stutter.\n"
-                "Direct3D 10, 11, 12 and some Vulkan games. With frame generation and in other games: only with Reflex, and "
-                "only a rough estimate that is usually too low.");
+        if (api != reshade::api::device_api::d3d9 && api != reshade::api::device_api::opengl) {
+            bool show_animation_error = settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
+            if (imgui.Checkbox("Animation error", &show_animation_error)) {
+                settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx(
+                    "Shows how much the time between frames on the screen differs from the time between them in the game, on "
+                    "average. High values look like stutter.\n"
+                    "Direct3D 10, 11, 12 and some Vulkan games. With frame generation and in other Vulkan games: only with "
+                    "Reflex, and only a rough estimate that is usually too low.");
+            }
         }
 
         imgui.Columns(1);

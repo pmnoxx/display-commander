@@ -1280,6 +1280,8 @@ DLSSGSummary GetDLSSGSummary();
 
 // Main tab optional \"DLSS Control\" panel: cheap gate before calling GetDLSSGSummary (DLSS DLL loaded / feature seen).
 bool ShouldShowDlssInformationSection();
+// DLSS was seen or could still come: NVIDIA graphics card, and not Direct3D 9 or OpenGL.
+bool ShouldOfferDlssSettings();
 
 // DLSSGSummaryLite::fg_mode — frame-generation multiplier (call GetDLSSGSummaryLite every frame)
 inline constexpr int kDlssGFgModeOff = 0;              // FG disabled

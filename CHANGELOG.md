@@ -4,6 +4,9 @@
 
 **Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
 
+## v1.23.1
+- [bugfix] **Exclusive fullscreen did not come back** - With the window mode "No changes", a game that lost exclusive fullscreen or did not get it at the start (for example because you had switched to another window) could not get it again until it was restarted.
+
 ## v1.23.0
 - [ui] **One frame time graph** - The OSD had two frame time graphs, now there is one. It shows when each frame was ready to be displayed, so it is close to what PresentMon and CapFrameX show. It works in all games, also Vulkan. With DLSS frame generation it no longer shows spikes that are not on the screen. When the graphics driver limits the frame rate (for example NVIDIA's low latency mode with G-SYNC), it no longer hides uneven frames in DirectX 11 and 12 games.
 - [new feature] [ui] **FPS graph** - New OSD graph of the frame rate over the last 15 seconds. With frame generation a second line shows the frames the game makes itself. Turn it on with "Show FPS graph" in the OSD settings on the Main tab.

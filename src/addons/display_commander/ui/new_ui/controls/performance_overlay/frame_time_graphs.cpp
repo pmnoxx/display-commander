@@ -10,19 +10,22 @@
 
 namespace ui::new_ui {
 
-// Up to `max_count` frame times in ms, oldest first.
-static void CollectFrameTimes(uint32_t max_count, std::vector<float>& out) {
+// Up to `max_count` frame times in ms, oldest first, and the FPS limit that each frame had.
+static void CollectFrameTimes(uint32_t max_count, std::vector<float>& out, std::vector<float>* limits = nullptr) {
     out.clear();
-    const auto collect = [&](const auto& ring, const auto& to_seconds) {
+    if (limits != nullptr) limits->clear();
+    const auto collect = [&](const auto& ring) {
         const uint32_t head = ring.GetHead();
         for (uint32_t i = (std::min)(ring.GetCountFromHead(head), max_count); i-- > 0;) {
-            out.push_back(1000.0f * to_seconds(ring.GetSampleWithHead(i, head)));
+            const ::PerfSample sample = ring.GetSampleWithHead(i, head);
+            out.push_back(1000.0f * sample.dt);
+            if (limits != nullptr) limits->push_back(sample.limit_fps);
         }
     };
     if (display_commander::frame_ready::Request()) {
-        collect(display_commander::frame_ready::g_ring, [](float dt) { return dt; });
+        collect(display_commander::frame_ready::g_ring);
     } else {
-        collect(::g_perf_ring, [](const ::PerfSample& sample) { return sample.dt; });
+        collect(::g_perf_ring);
     }
 }
 
@@ -274,6 +277,7 @@ FrameRates MeasureFrameRates(double seconds) {
 Smoothness MeasureSmoothness() {
     constexpr float kWindowMs = 5000.0f;
     static std::vector<float> frame_times;
+    static std::vector<float> limits;
     static LONGLONG next_ns = 0;
     static Smoothness result;
     const LONGLONG now_ns = utils::get_now_ns();
@@ -281,7 +285,7 @@ Smoothness MeasureSmoothness() {
         return result;
     }
     next_ns = now_ns + utils::SEC_TO_NS / 4;
-    CollectFrameTimes(4096, frame_times);
+    CollectFrameTimes(4096, frame_times, &limits);
     float total_ms = 0.0f;
     size_t count = 0;
     while (count < frame_times.size() && total_ms < kWindowMs) {
@@ -292,17 +296,15 @@ Smoothness MeasureSmoothness() {
         return result;
     }
     const float long_ms = 2.5f * total_ms / static_cast<float>(count);
-    // shortcut: an FPS limit for the frames before frame generation finds no late frames, needs the limiter's own target
-    const float limit_fps = s_fps_limiter_enabled.load() ? GetTargetFps() : 0.0f;
-    const float late_ms = limit_fps > 0.0f ? 1100.0f / limit_fps : 0.0f;
     float stuttering_ms = 0.0f;
     size_t late = 0;
     for (size_t i = frame_times.size() - count; i < frame_times.size(); ++i) {
         stuttering_ms += frame_times[i] > long_ms ? frame_times[i] : 0.0f;
-        late += frame_times[i] > late_ms ? 1 : 0;
+        // shortcut: an FPS limit for the frames before frame generation finds no late frames, needs the limiter's own target
+        late += limits[i] > 0.0f && frame_times[i] > 1100.0f / limits[i] ? 1 : 0;
     }
     result.stuttering_percent = 100.0 * stuttering_ms / total_ms;
-    if (limit_fps > 0.0f) {
+    if (GetTargetFps() > 0.0f) {
         result.late_percent = 100.0 * static_cast<double>(late) / static_cast<double>(count);
     }
     return result;

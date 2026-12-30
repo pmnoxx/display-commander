@@ -433,7 +433,7 @@ void RecordFrameTime() {
     g_perf_time_seconds.store(elapsed, std::memory_order_release);
     const double dt = elapsed;
     if (dt > 0.0) {
-        PerfSample sample{.dt = static_cast<float>(dt)};
+        PerfSample sample{.dt = static_cast<float>(dt), .limit_fps = GetTargetFps()};
         g_perf_ring.Record(sample);
         previous_ns = now_ns;
     }

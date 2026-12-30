@@ -99,7 +99,5 @@ extern std::atomic<std::shared_ptr<DCDxgiSwapchainData>> g_last_d3d9_dc_swapchai
 
 void SaveDCDxgiSwapchainDataForD3D9(const DCDxgiSwapchainData* data);
 
-void CleanupGPUMeasurementFences();
-
 void HandlePresentAfter(bool frame_generation_aware);
 }  // namespace display_commanderhooks::dxgi

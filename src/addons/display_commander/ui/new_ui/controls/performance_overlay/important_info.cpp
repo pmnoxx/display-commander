@@ -3,6 +3,7 @@
 #include "performance_overlay_internal.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
+#include "latency/frame_ready.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "swapchain_events.hpp"
 #include "ui/forkawesome.h"
@@ -97,42 +98,7 @@ static void DrawImportantInfo_FpsCounterAndReset(display_commander::ui::IImGuiWr
 }
 
 static void DrawImportantInfo_FrameTimeGraphContent(display_commander::ui::IImGuiWrapper& imgui) {
-    if (settings::g_mainTabSettings.gpu_measurement_enabled.GetValue() != 0) {
-        const char* failure_reason = ::g_gpu_fence_failure_reason.load();
-        if (failure_reason != nullptr) {
-            imgui.Indent();
-            imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ERROR);
-            imgui.TextUnformatted(ICON_FK_WARNING);
-            imgui.PopStyleColor();
-            imgui.SameLine();
-            imgui.TextColored(ui::colors::TEXT_ERROR, "GPU Fence Failed: %s", failure_reason);
-            imgui.Unindent();
-        } else {
-            imgui.Indent();
-            imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_SUCCESS);
-            imgui.TextUnformatted(ICON_FK_OK);
-            imgui.PopStyleColor();
-            imgui.SameLine();
-            imgui.TextColored(ui::colors::TEXT_SUCCESS, "GPU Fence Active");
-            imgui.Unindent();
-        }
-    }
-
-    imgui.Spacing();
     DrawFrameTimeGraph(imgui);
-
-    imgui.Spacing();
-    imgui.Separator();
-    imgui.Spacing();
-
-    imgui.Text("Native Frame Time Graph");
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Shows frame times for frames actually displayed via native swapchain Present.");
-    }
-    imgui.Spacing();
-
-    DrawNativeFrameTimeGraph(imgui);
 
     imgui.Spacing();
 
@@ -559,11 +525,15 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.Columns(4, "overlay_checkboxes", false);
 
         bool show_frame_time_graph = settings::g_mainTabSettings.show_frame_time_graph.GetValue();
-        if (imgui.Checkbox("Show frame time graph", &show_frame_time_graph)) {
+        if (imgui.Checkbox("Show frame present time graph", &show_frame_time_graph)) {
             settings::g_mainTabSettings.show_frame_time_graph.SetValue(show_frame_time_graph);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows a graph of frame times in the overlay.");
+            imgui.SetTooltipEx(
+                "Shows the time between the game's Present calls. With Present the game hands a frame over to be "
+                "displayed; the GPU may still be drawing it. Frames made by frame generation are not included.\n"
+                "Spikes mean the game or the FPS limiter sent frames unevenly. When the GPU finished them is in the "
+                "frame ready time graph (Direct3D 11 and 12).");
         }
         imgui.NextColumn();
 
@@ -576,16 +546,21 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 
-        bool show_native_frame_time_graph = settings::g_mainTabSettings.show_native_frame_time_graph.GetValue();
-        if (imgui.Checkbox("Show native frame time graph", &show_native_frame_time_graph)) {
-            settings::g_mainTabSettings.show_native_frame_time_graph.SetValue(show_native_frame_time_graph);
+        if (display_commander::frame_ready::IsSupported(g_last_reshade_device_api.load())) {
+            bool show_frame_ready_time_graph = settings::g_mainTabSettings.show_frame_ready_time_graph.GetValue();
+            if (imgui.Checkbox("Show frame ready time graph", &show_frame_ready_time_graph)) {
+                settings::g_mainTabSettings.show_frame_ready_time_graph.SetValue(show_frame_ready_time_graph);
+            }
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx(
+                    "Shows the time between frames being ready to display: the game has presented the frame and the GPU "
+                    "has finished it, whichever is later. Generated frames are included.\n"
+                    "If this graph is spiky while the frame present time graph is flat, the GPU finishes frames unevenly, "
+                    "which can make a VRR display flicker.\n"
+                    "Direct3D 11 and 12 only.");
+            }
+            imgui.NextColumn();
         }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows a graph of native frame times (frames shown to display via native swapchain Present) in the "
-                "overlay.");
-        }
-        imgui.NextColumn();
 
         imgui.Columns(1);
     }

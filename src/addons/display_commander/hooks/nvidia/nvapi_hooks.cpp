@@ -120,13 +120,13 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
     bool is_effective_sim_start =  marker_type == marker_types.simulation_start;
 
     if (native_pacing_sim_start_only) {
+        if (marker_type == marker_types.present_start) {
+            RecordNativeFrameTime();  // present time also when the frame start is paced
+        }
         if (is_effective_sim_start) {
 
             OnPresentFlags2(false,
                             true);  // Called from wrapper, not present_detour
-
-            // Record native frame time for frames shown to display
-            RecordNativeFrameTime();
             // display_commanderhooks::dxgi::HandlePresentBefore2();
             display_commanderhooks::dxgi::HandlePresentAfter(true);
         }

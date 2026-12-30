@@ -2,11 +2,11 @@
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "globals.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
-#include "hooks/dxgi/dxgi_gpu_completion.hpp"
 #include "hooks/dxgi/dxgi_present_hooks.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
 #include "hooks/windows_hooks/window_proc_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "latency/frame_ready.hpp"
 #include "latency/reflex_provider.hpp"
 #include "modules/module_registry.hpp"
 #include "nvapi/reflex_manager.hpp"
@@ -170,8 +170,7 @@ void OnDestroyDevice(reshade::api::device* device) {
     // Clean up NGX handle tracking
     CleanupNGXHooks();
 
-    // Clean up GPU measurement fences
-    display_commanderhooks::dxgi::CleanupGPUMeasurementFences();
+    display_commander::frame_ready::OnDestroyDevice(device);
 
     // Clean up device-specific resources
     // Note: Most cleanup is handled in DLL_PROCESS_DETACH, but this provides
@@ -1022,9 +1021,6 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
         }
     }
 
-    // Track that OnPresentUpdateAfter2 was called (used for FG detection gating).
-    g_present_update_after2_called.store(true);
-
     LONGLONG g_present_duration_new_ns =
         (start_time_ns - g_present_start_time_ns.load());  // Convert QPC ticks to seconds (QPC
                                                            // frequency is typically 10MHz)
@@ -1678,23 +1674,6 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
     }
     // Always flush command queue before present to reduce latency
     g_flush_before_present_time_ns.store(utils::get_now_ns());
-
-    // Enqueue GPU completion measurement using this swapchain's private data (command_queue from
-    // DCDxgiSwapchainData). Optional (default on) via Advanced tab. Skip when Smooth Motion (nvpresent) is
-    // loaded - frame generation makes GPU completion timing misleading.
-    const bool smooth_motion_loaded = display_commander::features::smooth_motion::IsSmoothMotionLoaded();
-    if ((idx_dx12 || dx_dx11) && settings::g_advancedTabSettings.enqueue_gpu_completion.GetValue()
-        && !smooth_motion_loaded) {
-        perf_timer.pause();
-        EnqueueGPUCompletionFromRecordedState(dxgi_swapchain_for_save, &private_data);
-        perf_timer.resume();
-    } else if ((idx_dx12 || dx_dx11) && settings::g_advancedTabSettings.enqueue_gpu_completion.GetValue()
-               && smooth_motion_loaded) {
-        static std::atomic<bool> s_smooth_motion_suppress_logged{false};
-        if (!s_smooth_motion_suppress_logged.exchange(true, std::memory_order_relaxed)) {
-            LogInfo("Enqueue GPU completion suppressed due to Smooth Motion (nvpresent DLL loaded).");
-        }
-    }
 
     // ReShade present-before: notify enabled modules (e.g. Controller screenshot trigger)
     modules::NotifyEnabledModulesReshadePresentBefore();

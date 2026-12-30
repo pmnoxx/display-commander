@@ -973,13 +973,6 @@ extern std::atomic<uint64_t> g_fps_limiter_debug_pre_entry_count;
 extern std::atomic<uint64_t> g_fps_limiter_debug_pre_active_count;
 extern std::atomic<uint64_t> g_fps_limiter_debug_post_entry_count;
 
-// GPU completion failure tracking
-extern std::atomic<const char*>
-    g_gpu_fence_failure_reason;  // Reason why GPU fence creation/usage failed (nullptr if no failure)
-
-// Tracks if OnPresentUpdateAfter2 was called (used for DLSS-FG detection gating)
-extern std::atomic<bool> g_present_update_after2_called;
-
 // NVIDIA Reflex minimal controls
 
 // Snapshot from DLL_PROCESS_ATTACH init path: true if vulkan-1.dll was already loaded during startup/init.

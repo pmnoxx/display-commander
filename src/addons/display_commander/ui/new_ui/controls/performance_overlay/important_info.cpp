@@ -236,8 +236,19 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows the percentage of recent frames where OnPresentSync FPS limiter started late. "
-                "Computed from 0.1 second buckets (30s history), showing only the last 5 seconds.");
+                "Shows how many frames of the last 5 seconds the game finished too late for the FPS limit. High: it cannot "
+                "keep up with the limit.");
+        }
+        imgui.NextColumn();
+
+        bool show_stuttering = settings::g_mainTabSettings.show_stuttering.GetValue();
+        if (imgui.Checkbox("Stuttering %", &show_stuttering)) {
+            settings::g_mainTabSettings.show_stuttering.SetValue(show_stuttering);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Shows how much of the last 5 seconds went into frames that took more than 2.5 times as long as the "
+                "average one, like \"Stuttering\" in CapFrameX. 0% is smooth.");
         }
         imgui.NextColumn();
 

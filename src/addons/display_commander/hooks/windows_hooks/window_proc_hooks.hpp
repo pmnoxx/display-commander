@@ -6,6 +6,7 @@
 #pragma once
 
 #include <windows.h>
+#include <atomic>
 #include <vector>
 
 namespace display_commanderhooks {
@@ -16,6 +17,9 @@ struct WindowMessageRecord {
 
 // True if window has caption or thick frame (standard bordered window). Borderless windows return false.
 bool WindowHasBorder(HWND hwnd);
+
+// Windows has said that a display or its mode has changed; whoever reacts to it resets this.
+inline std::atomic<bool> g_displays_changed{false};
 
 // Window procedure hook functions
 bool InstallWindowProcHooks(HWND hwnd);

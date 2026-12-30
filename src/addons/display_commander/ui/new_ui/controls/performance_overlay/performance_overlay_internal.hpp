@@ -55,4 +55,8 @@ struct FrameRates {
 };
 FrameRates MeasureFrameRates(double seconds);
 
+// Percent of the last 5 seconds spent in frames that took more than 2.5 times as long as the average one, as in
+// CapFrameX. Negative without enough data.
+double MeasureStuttering();
+
 }  // namespace ui::new_ui

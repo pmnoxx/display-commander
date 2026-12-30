@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.26.0
+- [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.
+- [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit.
+
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.
 - [new feature] **VSync choice in OpenGL games** - "VSync" under "VSync & Tearing" works in OpenGL games now: always on, reduced (every 2nd to 4th refresh), or off, without restarting the game. How exactly the reduced steps are kept is up to the graphics driver; in a window it can be one step less.

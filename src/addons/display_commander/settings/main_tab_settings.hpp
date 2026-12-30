@@ -153,6 +153,8 @@ class MainTabSettings {
     ui::new_ui::BoolSetting show_fps_limiter_late_frames_pct;
     ui::new_ui::BoolSetting show_playtime;
     ui::new_ui::BoolSetting show_overlay_vu_bars;
+    /** Temperature, clock and usage of the graphics card on the OSD (NVIDIA only). */
+    ui::new_ui::BoolSetting show_overlay_gpu;
     /** DXGI GPU video memory used / budget on the OSD. */
     ui::new_ui::BoolSetting show_overlay_vram;
     /** System RAM in use (and process working set when available) on the OSD. */

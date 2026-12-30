@@ -12,6 +12,7 @@
 
 // Libraries <standard C++>
 #include <atomic>
+#include <climits>
 
 // Libraries <Windows> (Windows types via opengl_hooks.hpp; MinHook follows)
 #include <MinHook.h>
@@ -21,6 +22,38 @@ static wglSwapBuffers_pfn wglSwapBuffers_ptr = nullptr;
 wglSwapBuffers_pfn wglSwapBuffers_Original = nullptr;
 
 static std::atomic<bool> g_opengl_hooks_installed{false};
+
+// "VSync" on the Main tab. The interval belongs to the game's OpenGL context, so it is checked before every swap.
+// shortcut: a game that sets the very interval we have set is not noticed: "No override" then brings back the one it
+// had before. Hook wglSwapIntervalEXT when somebody notices.
+static void ApplyVsyncOverride() {
+    constexpr int kNone = INT_MIN;  // -1 is a real interval (adaptive VSync)
+    static int s_ours = kNone;
+    static int s_game = 0;
+    const int wanted = display_commanderhooks::dxgi::GetVsyncOverrideInterval();
+    if (wanted < 0 && s_ours == kNone) return;
+
+    using GetProc_pfn = PROC(WINAPI*)(LPCSTR);
+    static const auto get_proc =
+        reinterpret_cast<GetProc_pfn>(GetProcAddress(GetModuleHandleW(L"opengl32.dll"), "wglGetProcAddress"));
+    static const auto get =
+        reinterpret_cast<int(WINAPI*)()>(get_proc != nullptr ? get_proc("wglGetSwapIntervalEXT") : nullptr);
+    static const auto set =
+        reinterpret_cast<BOOL(WINAPI*)(int)>(get_proc != nullptr ? get_proc("wglSwapIntervalEXT") : nullptr);
+    if (get == nullptr || set == nullptr) return;
+
+    const int now = get();
+    if (now != s_ours) s_game = now;
+    const int interval = wanted >= 0 ? wanted : s_game;
+    if (now != interval) {
+        static bool s_failed = false;  // tried again with every frame, but logged once
+        const bool done = set(interval) != FALSE;
+        if (done || !s_failed) LogInfo("OpenGL VSync: interval %d -> %d%s", now, interval, done ? "" : " (failed)");
+        s_failed = !done;
+        if (!done) return;
+    }
+    s_ours = wanted >= 0 ? wanted : kNone;
+}
 
 BOOL WINAPI wglSwapBuffers_Detour(HDC hdc) {
     const LONGLONG now_ns = utils::get_now_ns();
@@ -38,6 +71,7 @@ BOOL WINAPI wglSwapBuffers_Detour(HDC hdc) {
         RecordFrameTime();
     }
 
+    ApplyVsyncOverride();
     BOOL result = wglSwapBuffers_Original(hdc);
 
     // End of frame only from the chosen pacing site; otherwise that site (e.g. the ReShade event) does it, once.

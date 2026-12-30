@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.25.0
+- [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.
+- [new feature] **VSync choice in OpenGL games** - "VSync" under "VSync & Tearing" works in OpenGL games now: always on, reduced (every 2nd to 4th refresh), or off, without restarting the game. How exactly the reduced steps are kept is up to the graphics driver; in a window it can be one step less.
+
 ## v1.24.2
 - [ui] **No feedback? No problem** - If you do not want to answer, press the new button "No thanks, hide this" in the "Feedback" section: it disappears in all games and nothing is sent. If you only close the section, it is closed in all games too, and you can still answer later.
 

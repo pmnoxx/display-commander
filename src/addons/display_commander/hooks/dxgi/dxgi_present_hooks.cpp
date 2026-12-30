@@ -80,12 +80,17 @@ void HandlePresentAfter(bool frame_generation_aware) {
 
 std::atomic<int> g_dxgi_present_nested_depth{0};
 
-void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags) {
+int GetVsyncOverrideInterval() {
     // Combo index -> SyncInterval: 0 = no override, 1 = Force ON, 2-4 = 1/2-1/4, 5 = FORCED OFF.
     static const int kMap[] = {-1, 1, 2, 3, 4, 0};
     const int index = settings::g_mainTabSettings.vsync_override.GetValue();
-    const bool forced_off = index == 5;
-    if (index > 0 && index <= 5) *sync_interval = static_cast<UINT>(kMap[index]);
+    return index > 0 && index <= 5 ? kMap[index] : -1;
+}
+
+void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags) {
+    const int interval = GetVsyncOverrideInterval();
+    const bool forced_off = interval == 0;
+    if (interval >= 0) *sync_interval = static_cast<UINT>(interval);
     if (!forced_off && (*present_flags & DXGI_PRESENT_ALLOW_TEARING) == 0) return;
     // ALLOW_TEARING is valid only without VSync on a windowed swapchain created with DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
     // anywhere else Present fails and the game freezes (issue #11: RE Engine). The game itself can ask for it on a

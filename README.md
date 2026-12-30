@@ -24,8 +24,9 @@ Display Commander is a ReShade addon that provides in-game control over display,
 - **FPS limiter**: Custom limiter with foreground and optional background caps; OnPresentSync or Reflex mode, plus an experimental Safe Mode
 - **Background FPS**: Optional separate FPS limit when game is in background (checkbox + slider)
 - **Pre-FG FPS limit**: Caps the game's real frame rate before DLSS frame generation adds frames
-- **VSync**: Game setting, on, every 2nd/3rd/4th refresh, or off
+- **VSync**: Game setting, on, every 2nd/3rd/4th refresh, or off (DirectX 10-12 and OpenGL)
 - **Flip model upgrade** (experimental): Switches DirectX 9/10/11 games to the modern flip model for lower latency, VRR and fast alt-tab
+- **Graphics card on the OSD**: Temperature, clock and usage (NVIDIA only)
 - **Live indicators**: Flip state (composed/independent), VRR status, present mode (DXGI/Vulkan/OpenGL)
 
 ### Audio

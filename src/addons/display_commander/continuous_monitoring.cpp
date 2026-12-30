@@ -7,6 +7,7 @@
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "nvapi/gpu_status.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "nvapi/nvapi_loader.hpp"
 #include "nvapi/vrr_status.hpp"
@@ -342,6 +343,11 @@ void every1s_tasks() {
     }
     if (kMonitorVrrStatus) {
         Every1sVrrStatus();
+    }
+    if (settings::g_mainTabSettings.show_performance_overlay.GetValue()
+        && settings::g_mainTabSettings.show_overlay_gpu.GetValue()) {
+        g_continuous_monitoring_section.store("every1s_tasks:gpu_status", std::memory_order_release);
+        nvapi::UpdateGpuStatus();
     }
 }
 

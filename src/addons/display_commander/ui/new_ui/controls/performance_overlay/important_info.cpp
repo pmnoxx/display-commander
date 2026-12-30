@@ -364,6 +364,15 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.TextUnformatted("GPU & memory");
         imgui.Columns(4, "overlay_checkboxes", false);
 
+        bool show_overlay_gpu = settings::g_mainTabSettings.show_overlay_gpu.GetValue();
+        if (imgui.Checkbox("GPU", &show_overlay_gpu)) {
+            settings::g_mainTabSettings.show_overlay_gpu.SetValue(show_overlay_gpu);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx("Shows temperature, clock and usage of the graphics card on the OSD (NVIDIA only).");
+        }
+        imgui.NextColumn();
+
         bool show_overlay_vram = settings::g_mainTabSettings.show_overlay_vram.GetValue();
         if (imgui.Checkbox("VRAM", &show_overlay_vram)) {
             settings::g_mainTabSettings.show_overlay_vram.SetValue(show_overlay_vram);

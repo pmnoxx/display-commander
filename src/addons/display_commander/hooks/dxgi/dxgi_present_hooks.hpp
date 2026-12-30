@@ -83,6 +83,8 @@ HRESULT CreateUnusedSwapchain(IDXGIFactory2* factory, IUnknown* device, IDXGISwa
 /** Native Vulkan: hooks only Present / Present1, to see when the driver presents the frames from its own swapchain. */
 bool HookVulkanDriverPresent();
 
+/** Sync interval chosen under "VSync" on the Main tab, -1 = the game's. */
+int GetVsyncOverrideInterval();
 /** Main tab VSync override for one DXGI Present / Present1; also takes away ALLOW_TEARING where Present would fail. */
 void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* present_flags);
 

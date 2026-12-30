@@ -509,12 +509,7 @@ SwapchainTrackingManager g_swapchainTrackingManager;
 namespace vrr_status {
 std::atomic<bool> cached_nvapi_ok{false};
 std::atomic<std::shared_ptr<nvapi::VrrStatus>> cached_nvapi_vrr{std::make_shared<nvapi::VrrStatus>()};
-std::atomic<std::shared_ptr<const std::wstring>> cached_output_device_name{nullptr};
 }  // namespace vrr_status
-
-// DXGI output device name tracking (shared between swapchain_events and continuous_monitoring)
-std::atomic<bool> g_got_device_name{false};
-std::atomic<std::shared_ptr<const std::wstring>> g_dxgi_output_device_name{nullptr};
 
 // Backbuffer dimensions
 std::atomic<int> g_last_backbuffer_width{0};

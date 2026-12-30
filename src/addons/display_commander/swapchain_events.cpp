@@ -1627,35 +1627,6 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
 
     perf_timer.resume();
 
-    // Extract DXGI output device name from swapchain (shared via atomic; g_got_device_name tracks first
-    // success)
-    {
-        auto api = swapchain->get_device()->get_api();
-        if (api == reshade::api::device_api::d3d11 || api == reshade::api::device_api::d3d12
-            || api == reshade::api::device_api::d3d10) {
-            IUnknown* iunknown = reinterpret_cast<IUnknown*>(swapchain->get_native());
-            if (iunknown != nullptr) {
-                Microsoft::WRL::ComPtr<IDXGISwapChain> dxgi_swapchain;
-                if (SUCCEEDED(iunknown->QueryInterface(IID_PPV_ARGS(&dxgi_swapchain)))) {
-                    Microsoft::WRL::ComPtr<IDXGIOutput> output;
-                    if (SUCCEEDED(dxgi_swapchain->GetContainingOutput(&output))) {
-                        Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
-                        if (SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(&output6)))) {
-                            DXGI_OUTPUT_DESC1 desc1 = {};
-                            if (SUCCEEDED(output6->GetDesc1(&desc1))) {
-                                if (desc1.DeviceName[0] != L'\0') {
-                                    auto device_name = std::make_shared<const std::wstring>(desc1.DeviceName);
-                                    g_dxgi_output_device_name.store(device_name);
-                                    g_got_device_name.store(true);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if (is_dxgi && dxgi_swapchain_for_save != nullptr && changed) {
         display_commanderhooks::dxgi::SaveDCDxgiSwapchainData(dxgi_swapchain_for_save, &private_data);
     }

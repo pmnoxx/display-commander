@@ -684,12 +684,7 @@ extern SwapchainTrackingManager g_swapchainTrackingManager;
 namespace vrr_status {
 extern std::atomic<bool> cached_nvapi_ok;
 extern std::atomic<std::shared_ptr<nvapi::VrrStatus>> cached_nvapi_vrr;
-extern std::atomic<std::shared_ptr<const std::wstring>> cached_output_device_name;
 }  // namespace vrr_status
-
-// DXGI output device name tracking (shared between swapchain_events and continuous_monitoring)
-extern std::atomic<bool> g_got_device_name;
-extern std::atomic<std::shared_ptr<const std::wstring>> g_dxgi_output_device_name;
 
 // Present duration tracking
 extern std::atomic<LONGLONG> g_present_duration_ns;

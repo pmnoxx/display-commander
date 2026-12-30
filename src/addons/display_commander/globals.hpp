@@ -479,6 +479,7 @@ class SwapchainTrackingManager {
 struct PerfSample {
     // double timestamp_seconds;
     float dt;
+    float limit_fps = 0.0f;  // GetTargetFps() at that time; not in g_native_frame_time_ring
 };
 
 // External variable declarations - centralized here to avoid duplication

@@ -5,6 +5,7 @@
 #include "../hooks/dxgi/dxgi_present_hooks.hpp"
 #include "../nvapi/nvapi_loader.hpp"
 #include "../nvapi/vrr_status.hpp"
+#include "../swapchain_events.hpp"
 #include "../utils/logging.hpp"
 #include "../utils/perf_measurement.hpp"
 #include "../utils/srwlock_wrapper.hpp"
@@ -25,7 +26,7 @@
 
 namespace display_commander::frame_ready {
 
-utils::LockFreeRingBuffer<float, 4096> g_ring;
+utils::LockFreeRingBuffer<PerfSample, 4096> g_ring;
 
 namespace {
 
@@ -91,7 +92,7 @@ LONGLONG GetFlipNs() {
 }
 
 void RecordFrameTime(LONGLONG time_ns) {
-    g_ring.Record(static_cast<float>(static_cast<double>(time_ns) / utils::SEC_TO_NS));
+    g_ring.Record({.dt = static_cast<float>(static_cast<double>(time_ns) / utils::SEC_TO_NS), .limit_fps = GetTargetFps()});
 }
 
 // False when the driver does not tell.

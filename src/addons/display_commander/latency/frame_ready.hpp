@@ -3,6 +3,7 @@
 #include <dxgi.h>
 #include <reshade.hpp>
 
+#include "globals.hpp"
 #include "utils/ring_buffer.hpp"
 
 // Frame time graph: when each frame was ready to be displayed. D3D11, D3D12, Vulkan: presented and finished by the GPU.
@@ -13,7 +14,7 @@
 namespace display_commander::frame_ready {
 
 // Seconds from frame to frame. Empty until something calls Request().
-extern utils::LockFreeRingBuffer<float, 4096> g_ring;
+extern utils::LockFreeRingBuffer<PerfSample, 4096> g_ring;
 
 // Keeps the measurement running for another second. True when g_ring has samples.
 bool Request();

@@ -1,6 +1,7 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 // Headers <Display Commander>
 #include "performance_overlay_internal.hpp"
+#include "latency/frame_ready.hpp"
 #include "utils.hpp"
 
 // Libraries <C++>
@@ -9,11 +10,22 @@
 
 namespace ui::new_ui {
 
+static bool IsFrameBeginMode() {
+    return settings::g_mainTabSettings.frame_time_mode.GetEnumValue() == FrameTimeMode::kFrameBegin;
+}
+
+static const char* FrameTimeName() { return IsFrameBeginMode() ? "Frame start time" : "Frame present time"; }
+
+// Present time is that of the game's own frames: g_perf_ring also has the generated ones, which can be presented right
+// after the real ones (XeSS), so its graph jumps between 0 and twice the average.
+static const auto& FrameTimeRing() { return IsFrameBeginMode() ? ::g_perf_ring : ::g_native_frame_time_ring; }
+
 void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
-    const uint32_t head = ::g_perf_ring.GetHead();
-    const uint32_t count = ::g_perf_ring.GetCountFromHead(head);
+    const auto& ring = FrameTimeRing();
+    const uint32_t head = ring.GetHead();
+    const uint32_t count = ring.GetCountFromHead(head);
 
     if (count == 0) {
         imgui.TextColored(ui::colors::TEXT_DIMMED, "No frame time data available yet...");
@@ -26,9 +38,9 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     frame_times.reserve(samples_to_collect);
 
     for (uint32_t i = 0; i < samples_to_collect; ++i) {
-        const ::PerfSample sample = ::g_perf_ring.GetSampleWithHead(i, head);
+        const ::PerfSample sample = ring.GetSampleWithHead(i, head);
         if (sample.dt > 0.0f) {
-            frame_times.push_back(sample.dt);
+            frame_times.push_back(1000.0f * sample.dt);
         }
     }
 
@@ -45,23 +57,24 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     }
     avg_frame_time /= static_cast<float>(frame_times.size());
 
-    float avg_fps = (avg_frame_time > 0.0f) ? (1.0f / avg_frame_time) : 0.0f;
+    float avg_fps = (avg_frame_time > 0.0f) ? (1000.0f / avg_frame_time) : 0.0f;
 
     imgui.Text("Min: %.2f ms | Max: %.2f ms | Avg: %.2f ms | FPS(avg): %.1f", min_frame_time, max_frame_time,
                avg_frame_time, avg_fps);
 
-    std::string overlay_text = "Frame Time: " + std::to_string(frame_times.back()).substr(0, 4) + " ms";
+    std::string overlay_text = std::string(FrameTimeName()) + ": " + std::to_string(frame_times.back()).substr(0, 4) + " ms";
 
     ImVec2 graph_size = ImVec2(-1.0f, 200.0f);
     float scale_min = 0.0f;
     float scale_max = avg_frame_time * 4.f;
 
-    imgui.PlotLines("Frame Time (ms)", frame_times.data(), static_cast<int>(frame_times.size()), 0,
+    imgui.PlotLines("##FrameTimeMs", frame_times.data(), static_cast<int>(frame_times.size()), 0,
                     overlay_text.c_str(), scale_min, scale_max, graph_size);
 
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx(
-            "Frame time graph showing recent frame times in milliseconds.\n"
+            "Time between frames, in milliseconds. Frame present time: when the game calls Present, which hands the frame "
+            "over to be displayed; the GPU may still be drawing it. Generated frames are not included.\n"
             "Lower values = higher FPS, smoother gameplay.\n"
             "Spikes indicate frame drops or stuttering.");
     }
@@ -71,9 +84,9 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     imgui.SameLine();
 
     int current_mode = static_cast<int>(settings::g_mainTabSettings.frame_time_mode.GetValue());
-    const char* mode_items[] = {"Present-to-Present", "Frame Begin-to-Frame Begin", "Display Timing (GPU Completion)"};
+    const char* mode_items[] = {"Present-to-Present", "Frame Begin-to-Frame Begin"};
 
-    if (imgui.Combo("##frame_time_mode", &current_mode, mode_items, 3)) {
+    if (imgui.Combo("##frame_time_mode", &current_mode, mode_items, 2)) {
         settings::g_mainTabSettings.frame_time_mode.SetValue(current_mode);
         LogInfo("Frame time mode changed to: %s", mode_items[current_mode]);
     }
@@ -82,9 +95,7 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
         imgui.SetTooltipEx(
             "Select which timing events to record for the frame time graph:\n"
             "- Present-to-Present: Records time between Present calls\n"
-            "- Frame Begin-to-Frame Begin: Records time between frame begin events\n"
-            "- Display Timing: Records when frames are actually displayed (based on GPU completion)\n"
-            "  Note: Display Timing requires GPU measurement to be enabled");
+            "- Frame Begin-to-Frame Begin: Records time between frame begin events");
     }
 }
 
@@ -239,8 +250,9 @@ void DrawFrameTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool
 
     perf_measurement::ScopedTimer perf_timer(perf_measurement::Metric::Overlay);
 
-    const uint32_t head = ::g_perf_ring.GetHead();
-    const uint32_t count = ::g_perf_ring.GetCountFromHead(head);
+    const auto& ring = FrameTimeRing();
+    const uint32_t head = ring.GetHead();
+    const uint32_t count = ring.GetCountFromHead(head);
 
     if (count == 0) {
         return;
@@ -252,11 +264,28 @@ void DrawFrameTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool
     frame_times.reserve(samples_to_display);
 
     for (uint32_t i = 0; i < samples_to_display; ++i) {
-        const ::PerfSample sample = ::g_perf_ring.GetSampleWithHead(i, head);
+        const ::PerfSample sample = ring.GetSampleWithHead(i, head);
         frame_times.push_back(1000.0 * sample.dt);
     }
 
-    DrawOverlayFrameTimePlot(imgui, frame_times, "##FrameTime", "Frame time",
+    DrawOverlayFrameTimePlot(imgui, frame_times, "##FrameTime", FrameTimeName(),
+                             settings::g_mainTabSettings.show_frame_time_stats.GetValue(), show_tooltips);
+}
+
+void DrawFrameReadyTimeGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
+    CALL_GUARD_NO_TS();
+    const auto& ring = display_commander::frame_ready::g_ring;
+    const uint32_t head = ring.GetHead();
+    const uint32_t count = min(ring.GetCountFromHead(head), 256u);
+    if (count == 0 || !display_commander::frame_ready::IsSupported(::g_last_reshade_device_api.load())) {
+        return;
+    }
+    static std::vector<float> ready_times;
+    ready_times.clear();
+    for (uint32_t i = 0; i < count; ++i) {
+        ready_times.push_back(1000.0f * ring.GetSampleWithHead(i, head));
+    }
+    DrawOverlayFrameTimePlot(imgui, ready_times, "##FrameReadyTime", "Frame ready time",
                              settings::g_mainTabSettings.show_frame_time_stats.GetValue(), show_tooltips);
 }
 

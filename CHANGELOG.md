@@ -12,6 +12,7 @@ Known issues:
 - DC's main UI when open lowers fps.
 - Crimson Desert (latency estimate doesn't match nvidia overlay PCL (AV)) @fuzzy833 FGx2
 - Redesign hotkeys tab, "..." is confusing.
+- FPS limiter does not notice AMD FSR and Intel XeSS frame generation: the limit applies to the frames the game makes itself, so a limit of 30 shows 60 FPS.
 
 Feature protosal:
 - Add injected reflex support for Vulkan.
@@ -20,11 +21,19 @@ Feature protosal:
 
 
 Planned:
+- FPS limiter: look into support for AMD FSR and Intel XeSS frame generation (not done yet, only NVIDIA DLSS frame generation is taken into account).
 - Hotkeys default off / add UI to enabled/disable them globally.
 - Add option (UI or config only), to not conpensave for fps in cutsecnes/UI, when FG disingegaes. (bottleneck, figured out the UI for it) @maxton
 - Improve OSD, instead of (X/Y) frame rate, show text indicating what's bases fps instead.
 - FG rate counter
 - Show override from NPI for DLSS presets. @adap
+
+## v1.22.0
+- [new feature] [ui] **Frame ready time graph** - A new graph for the OSD that shows when the graphics card has finished each frame, for DirectX 11 and 12 games. If it is spiky while the frame present time graph is flat, the graphics card finishes frames unevenly, which can make a VRR (G-Sync / FreeSync) display flicker. Turn it on with "Show frame ready time graph" in the OSD settings on the Main tab.
+- [ui] **Frame time graph is now called "Frame present time"** - It shows when the game sends each frame to be displayed, which is not when the graphics card has finished it. With frame generation it shows only the frames the game made itself. The tooltip explains the difference.
+- [removal] [ui] **"Show native frame time graph" removed** - The frame present time graph now shows the same thing.
+- [bugfix] [ui] **Frame time graph on the Main tab** - It showed wrong numbers (0.01 ms instead of 10 ms).
+- [bugfix] [ui] **"Display Timing (GPU Completion)" removed** - This frame time mode no longer did anything and stopped the frame time graph. If you had it selected, the graph works again.
 
 ## v1.21.0
 - [ui] **"Loaded too late" warning removed** - The Main tab no longer shows "Display Commander was loaded too late for DLSS information to be displayed (consider loading DC as a DLL proxy)".

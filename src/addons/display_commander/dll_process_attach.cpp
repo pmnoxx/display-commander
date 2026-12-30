@@ -13,6 +13,7 @@
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "hooks/windows_hooks/window_proc_hooks.hpp"
 #include "init_without_hwnd.hpp"
+#include "latency/frame_ready.hpp"
 #include "latency/reflex_provider.hpp"
 #include "host/reshade_vulkan_layer.hpp"
 #include "reshade_addon_handlers.hpp"
@@ -765,6 +766,7 @@ void OnProcessDetach(HMODULE h_module) {
     UninstallNvLowLatencyVkHooks();
 
     StopContinuousMonitoring();
+    display_commander::frame_ready::Stop();
     modules::display_controls::StopQueryWorker();
 
     if (g_reflexProvider) {

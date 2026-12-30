@@ -219,7 +219,6 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     bool show_volume = settings::g_experimentalTabSettings.show_volume.GetValue();
     bool show_gpu_measurement = (settings::g_mainTabSettings.gpu_measurement_enabled.GetValue() != 0);
     bool show_frame_time_graph = settings::g_mainTabSettings.show_frame_time_graph.GetValue();
-    bool show_native_frame_time_graph = settings::g_mainTabSettings.show_native_frame_time_graph.GetValue();
     bool show_cpu_usage = settings::g_mainTabSettings.show_cpu_usage.GetValue();
     bool show_overlay_cpu_process_load = settings::g_mainTabSettings.show_overlay_cpu_process_load.GetValue();
     bool show_overlay_cpu_system_load = settings::g_mainTabSettings.show_overlay_cpu_system_load.GetValue();
@@ -928,8 +927,8 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     if (show_frame_time_graph) {
         ui::new_ui::DrawFrameTimeGraphOverlay(imgui, show_tooltips);
     }
-    if (show_native_frame_time_graph) {
-        ui::new_ui::DrawNativeFrameTimeGraphOverlay(imgui, show_tooltips);
+    if (settings::g_mainTabSettings.show_frame_ready_time_graph.GetValue()) {
+        ui::new_ui::DrawFrameReadyTimeGraphOverlay(imgui, show_tooltips);
     }
 }
 

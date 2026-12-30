@@ -634,13 +634,6 @@ std::atomic<uint64_t> g_fps_limiter_debug_pre_entry_count{0};
 std::atomic<uint64_t> g_fps_limiter_debug_pre_active_count{0};
 std::atomic<uint64_t> g_fps_limiter_debug_post_entry_count{0};
 
-// GPU completion failure tracking
-std::atomic<const char*> g_gpu_fence_failure_reason{
-    nullptr};  // Reason why GPU fence creation/usage failed (nullptr if no failure)
-
-// Tracks if OnPresentUpdateAfter2 was called (used for DLSS-FG detection gating)
-std::atomic<bool> g_present_update_after2_called{false};
-
 // Frame data cyclic buffer (see docs/FRAME_DATA_CYCLIC_BUFFER.md). Not populated yet.
 FrameData g_frame_data[kFrameDataBufferSize] = {};
 

@@ -906,7 +906,7 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
             if (DidNativeReflexSleepRecently(now_ns)) {
                 imgui.TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f),
                                   ICON_FK_WARNING
-                                  " Warning: Both native and injected Reflex are active - this may cause conflicts! (FIXME)");
+                                  " Warning: Both native and injected Reflex are active - this may cause conflicts!");
             }
 
             drawPclStatsCheckbox();

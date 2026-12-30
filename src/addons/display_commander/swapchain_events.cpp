@@ -1395,7 +1395,8 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
                     // When delay_bias = 0: pre_sleep = frame_time, so we sleep for the full frame time
                     // When delay_bias = 1.0: pre_sleep = 0, so we start immediately
                     CALL_GUARD(start_time_ns);
-                    bool was_late = false;
+                    // Not whether this wait is skipped: with all of the wait after Present it always is.
+                    const bool was_late = start_time_ns - post_sleep_ns > previous_frame_start_ns + frame_time_ns;
                     if (ideal_frame_start_ns - post_sleep_ns > start_time_ns) {
                         // On time - sleep until calculated time (ensures we sleep for pre_sleep_ns)
                         LONGLONG wait_target_ns = ideal_frame_start_ns - post_sleep_ns;
@@ -1415,7 +1416,6 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
                         // utils::wait_until_ns(ideal_frame_start_ns);
                         late_amount_ns.store(start_time_ns - ideal_frame_start_ns);
                         g_onpresent_sync_pre_sleep_ns.store(0);
-                        was_late = true;
                     }
                     RecordFpsLimiterLateFrameSample(start_time_ns, was_late);
                     CALL_GUARD(start_time_ns);

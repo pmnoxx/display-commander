@@ -6,6 +6,7 @@
 #include "globals.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
+#include "hooks/windows_hooks/window_proc_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
 #include "nvapi/gpu_status.hpp"
 #include "nvapi/nvapi_init.hpp"
@@ -44,8 +45,7 @@ constexpr bool kMonitorFpsAggregate = true;
 constexpr bool kMonitorVrrStatus = true;
 constexpr bool kMonitorExclusiveKeyGroups = true;
 constexpr bool kMonitorReflexAutoConfigure = true;
-constexpr bool kMonitorDisplayCache = true;
-constexpr int kMonitorDisplayCacheIntervalSec = 2;
+constexpr int kMonitorDisplayCacheIntervalSec = 2;  // only while our settings are open
 }  // namespace
 
 // Stuck detection: last time the continuous monitoring loop started an iteration (real time ns)
@@ -616,13 +616,15 @@ void ContinuousMonitoringThread() {
         {
             CALL_GUARD_NO_TS();
             LONGLONG now_ns = utils::get_now_ns();
-            if (kMonitorDisplayCache) {
-                const int cache_interval_sec = kMonitorDisplayCacheIntervalSec;
-                if (now_ns - last_cache_refresh_ns >= static_cast<LONGLONG>(cache_interval_sec) * utils::SEC_TO_NS) {
-                    g_continuous_monitoring_section.store("display_cache_refresh", std::memory_order_release);
-                    display_cache::g_displayCache.Refresh();
-                    last_cache_refresh_ns = now_ns;
-                }
+            // Windows tells the game's window when a display changes; otherwise only while our settings can be seen.
+            const bool displays_changed = display_commanderhooks::g_displays_changed.exchange(false);
+            if (displays_changed
+                || (display_commanderhooks::ReShadeControlsCursor()
+                    && now_ns - last_cache_refresh_ns >= kMonitorDisplayCacheIntervalSec * utils::SEC_TO_NS)) {
+                g_continuous_monitoring_section.store("display_cache_refresh", std::memory_order_release);
+                if (displays_changed) LogInfo("A display or its mode has changed");
+                display_cache::g_displayCache.Refresh();
+                last_cache_refresh_ns = now_ns;
             }
             g_continuous_monitoring_section.store("after_cache_refresh", std::memory_order_release);
         }

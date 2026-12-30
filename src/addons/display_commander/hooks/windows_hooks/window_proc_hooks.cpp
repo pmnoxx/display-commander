@@ -211,6 +211,8 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
             // Handle focus changes - always allow focus gained
             break;
 
+        case WM_DISPLAYCHANGE: g_displays_changed.store(true); break;
+
         case WM_KILLFOCUS:
             // Handle focus loss - suppress if continue rendering is enabled
             if (continue_rendering_enabled) {

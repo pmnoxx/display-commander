@@ -247,6 +247,7 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     bool show_driver_dlss_rr_preset = settings::g_mainTabSettings.show_driver_dlss_rr_preset.GetValue();
     bool show_fps_limiter_src = settings::g_mainTabSettings.show_fps_limiter_src.GetValue();
     bool show_fps_limiter_late_frames_pct = settings::g_mainTabSettings.show_fps_limiter_late_frames_pct.GetValue();
+    bool show_stuttering = settings::g_mainTabSettings.show_stuttering.GetValue();
     bool show_overlay_gpu = settings::g_mainTabSettings.show_overlay_gpu.GetValue();
     bool show_overlay_vram = settings::g_mainTabSettings.show_overlay_vram.GetValue();
     bool show_overlay_ram = settings::g_mainTabSettings.show_overlay_ram.GetValue();
@@ -288,7 +289,7 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     if (show_fps_limiter_src) {
         table1_any = true;
     }
-    if (show_fps_limiter_late_frames_pct) {
+    if (show_fps_limiter_late_frames_pct || show_stuttering) {
         table1_any = true;
     }
     if (show_flip_status) {
@@ -337,14 +338,24 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
             if (GetFpsLimiterLateFramesPercentage(&late_frames_pct)) {
                 OverlayTableRow_Text(
                     imgui, label_mode, "Late %", "FPS limiter late frames", show_tooltips,
-                    "Percent of frames marked late by OnPresentSync FPS limiter over the last 5 seconds "
-                    "(computed from 0.1 second buckets kept for up to 30 seconds).",
+                    "Frames of the last 5 seconds that the game finished too late for the FPS limit. High: it cannot "
+                    "keep up with the limit.",
                     "%.1f%%", late_frames_pct);
             } else {
                 OverlayTableRow_TextColored(
                     imgui, label_mode, "Late %", "FPS limiter late frames", ui::colors::TEXT_DIMMED, show_tooltips,
-                    "Not enough OnPresentSync limiter samples yet.", "%s", "N/A");
+                    "The FPS limiter is off or uses Reflex.", "%s", "N/A");
             }
+        }
+        if (show_stuttering) {
+            const double stuttering = MeasureStuttering();
+            char buf[32] = "-";
+            if (stuttering >= 0.0) {
+                (void)snprintf(buf, sizeof(buf), "%.1f%%", stuttering);
+            }
+            OverlayTableRow_TextUnformatted(
+                imgui, label_mode, "Stutter", "Stuttering", buf, show_tooltips,
+                "How much of the last 5 seconds went into frames that took more than 2.5 times as long as the average one.");
         }
         if (show_flip_status) {
             auto desc_ptr = g_last_swapchain_desc_post.load();

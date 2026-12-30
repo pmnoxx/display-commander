@@ -271,6 +271,31 @@ FrameRates MeasureFrameRates(double seconds) {
     return {.game = shown > 1.25 * game && game > 0.0 ? game : shown, .shown = shown};
 }
 
+double MeasureStuttering() {
+    constexpr float kWindowMs = 5000.0f;
+    static std::vector<float> frame_times;
+    static LONGLONG next_ns = 0;
+    static double percent = -1.0;
+    const LONGLONG now_ns = utils::get_now_ns();
+    if (now_ns < next_ns) {
+        return percent;
+    }
+    next_ns = now_ns + utils::SEC_TO_NS / 4;
+    CollectFrameTimes(4096, frame_times);
+    float total_ms = 0.0f;
+    size_t count = 0;
+    while (count < frame_times.size() && total_ms < kWindowMs) {
+        total_ms += frame_times[frame_times.size() - ++count];
+    }
+    const float limit_ms = 2.5f * total_ms / static_cast<float>((std::max)(count, size_t{1}));
+    float long_ms = 0.0f;
+    for (size_t i = frame_times.size() - count; i < frame_times.size(); ++i) {
+        long_ms += frame_times[i] > limit_ms ? frame_times[i] : 0.0f;
+    }
+    percent = total_ms > 1000.0f ? 100.0 * long_ms / total_ms : -1.0;
+    return percent;
+}
+
 void DrawFpsGraphOverlay(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
     CALL_GUARD_NO_TS();
     constexpr double kPointSeconds = 0.25;

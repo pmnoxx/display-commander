@@ -4,7 +4,6 @@
 #include "dxgi/vram_info.hpp"
 #include "features/smooth_motion/smooth_motion.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
-#include "nvapi/nvapi_init.hpp"
 #include "swapchain_events.hpp"
 #include "ui/forkawesome.h"
 #include "../../settings_wrapper.hpp"
@@ -15,68 +14,6 @@ namespace ui::new_ui {
 namespace {
 
 static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapper& imgui);
-
-// Draw NVAPI stats subsection (5 checkboxes + warning + refresh poll slider). Whole subsection is disabled when NVAPI
-// is not initialized. (Optional NVAPI overlay stats remain 64-bit build only via is_64_bit().)
-static void DrawNvapiStatsOverlaySubsection(display_commander::ui::IImGuiWrapper& imgui) {
-    imgui.Columns(1);
-    imgui.Separator();
-    imgui.TextWrapped(
-        "NVIDIA API stats");
-    imgui.Columns(4, "overlay_checkboxes", false);
-
-    const bool nvapi_initialized = nvapi::EnsureNvApiInitialized();
-    const bool nvapi_stats_available = nvapi_initialized && is_64_bit();
-    if (!nvapi_stats_available) {
-        imgui.BeginDisabled();
-    }
-
-    #if 0
-    bool show_vrr_status = settings::g_mainTabSettings.show_vrr_status.GetValue();
-    if (imgui.Checkbox("VRR Status", &show_vrr_status)) {
-        settings::g_mainTabSettings.show_vrr_status.SetValue(show_vrr_status);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Shows whether Variable Refresh Rate (VRR) is active on the OSD. "
-            "Uses NVAPI (NVIDIA only; may cause occasional hiccups).");
-    }
-    imgui.NextColumn();
-
-    bool vrr_debug_mode = settings::g_mainTabSettings.vrr_debug_mode.GetValue();
-    if (imgui.Checkbox("VRR Debug Mode", &vrr_debug_mode)) {
-        settings::g_mainTabSettings.vrr_debug_mode.SetValue(vrr_debug_mode);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Shows detailed VRR debugging on the OSD: Fixed Hz, Threshold, Samples, and NVAPI "
-            "fields from NvAPI_Disp_GetVRRInfo (NV_GET_VRR_INFO):\n"
-            "  enabled: VRR is enabled for the display (driver/app has enabled it).\n"
-            "  req: VRR has been requested (e.g. by the application or swap chain).\n"
-            "  poss: The display and link support VRR (capability).\n"
-            "  in_mode: The display is currently operating in VRR mode (authoritative hardware state).\n"
-            "Uses NVAPI (NVIDIA only; may cause occasional hiccups).");
-    }
-    imgui.NextColumn();
-    #endif
-
-   /*/ bool show_nvapi_latency_stats = settings::g_mainTabSettings.show_nvapi_latency_stats.GetValue();
-    if (imgui.Checkbox("Latency PCL(AV)", &show_nvapi_latency_stats)) {
-        settings::g_mainTabSettings.show_nvapi_latency_stats.SetValue(show_nvapi_latency_stats);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Shows NVIDIA Reflex NVAPI latency stats (PC latency and GPU frame time) on the OSD.\n"
-            "Requires a D3D11/D3D12 device with Reflex latency reporting available. Uses NvAPI_D3D_GetLatency, "
-            "which may add minor overhead when enabled.");
-    }*/
-
-    imgui.Columns(1);
-
-    if (!nvapi_stats_available) {
-        imgui.EndDisabled();
-    }
-}
 
 static void DrawImportantInfo_FpsCounterAndReset(display_commander::ui::IImGuiWrapper& imgui);
 static void DrawImportantInfo_FrameTimeGraphContent(display_commander::ui::IImGuiWrapper& imgui);
@@ -474,7 +411,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         imgui.NextColumn();
 #endif
-        DrawNvapiStatsOverlaySubsection(imgui);
+        imgui.Columns(1);
 
         imgui.Spacing();
         if (SliderFloatSetting(settings::g_mainTabSettings.overlay_background_alpha, "Overlay Background Opacity",

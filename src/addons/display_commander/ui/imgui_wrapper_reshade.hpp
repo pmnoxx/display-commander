@@ -82,6 +82,7 @@ struct ImGuiWrapperReshade : IImGuiWrapper {
     }
     bool IsItemHovered() override { return ImGui::IsItemHovered(); }
     bool IsItemActive() override { return ImGui::IsItemActive(); }
+    bool IsItemToggledOpen() override { return ImGui::IsItemToggledOpen(); }
     bool IsItemDeactivatedAfterEdit() override { return ImGui::IsItemDeactivatedAfterEdit(); }
     void SetTooltip(const char* fmt, ...) override {
         va_list args;

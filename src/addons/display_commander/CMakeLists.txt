@@ -1,7 +1,7 @@
 # Version (single source of truth for addon; used by compile definitions and version.rc)
 set(DISPLAY_COMMANDER_VERSION_MAJOR 1)
 set(DISPLAY_COMMANDER_VERSION_MINOR 24)
-set(DISPLAY_COMMANDER_VERSION_PATCH 1)
+set(DISPLAY_COMMANDER_VERSION_PATCH 2)
 
 # Repository root (this file: src/addons/display_commander/CMakeLists.txt → ../../..).
 set(_dc_repo_root "${CMAKE_CURRENT_LIST_DIR}/../../..")
@@ -75,6 +75,12 @@ set(_dc_link_exports_def "${CMAKE_CURRENT_LIST_DIR}/proxy_dll/exports.def")
 target_sources(zzz_display_commander PRIVATE ${_dc_link_exports_def})
 if(EXPERIMENTAL_TAB)
   target_compile_definitions(zzz_display_commander PRIVATE EXPERIMENTAL_TAB=1)
+endif()
+# The "Feedback" section ends then (2027-01-15 00:00 UTC): older builds hide it, builds made later do not contain it.
+set(_dc_feedback_end 1799971200)
+string(TIMESTAMP _dc_now "%s" UTC)
+if(_dc_now LESS _dc_feedback_end)
+  target_compile_definitions(zzz_display_commander PRIVATE DC_FEEDBACK_END=${_dc_feedback_end})
 endif()
 if(EXPERIMENTAL_FEATURES)
   target_compile_definitions(zzz_display_commander PRIVATE EXPERIMENTAL_FEATURES=1)

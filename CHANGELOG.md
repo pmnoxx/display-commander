@@ -4,6 +4,9 @@
 
 **Used tags** (multiple allowed per entry): `[new feature]` – New user-facing capability. `[bugfix]` – Fix for incorrect or broken behavior. `[critical]` – Severe bug (crashes, wrong module/DLL, data loss risk). `[cleanup]` – Code or docs refactor; behavior unchanged. `[ui]` – UI/UX change only. `[settings]` – Config, defaults, or persistence. `[hooks]` – Hook install/suppress/behavior. `[removal]` – Feature removed or disabled. `[compatibility]` – Interop with other software (e.g. ReFramework, ReShade). `[experimental]` – Experimental or optional feature.
 
+## v1.24.2
+- [ui] **No feedback? No problem** - If you do not want to answer, press the new button "No thanks, hide this" in the "Feedback" section: it disappears in all games and nothing is sent. If you only close the section, it is closed in all games too, and you can still answer later.
+
 ## v1.24.1
 - [ui] **"Feedback" stands out** - The section is green now. Once you have sent your answers it disappears, in all games.
 

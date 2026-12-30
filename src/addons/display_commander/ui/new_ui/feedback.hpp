@@ -7,6 +7,10 @@
 namespace ui::new_ui {
 
 /** Collapsible "Feedback" section: which features the user uses, sent when they press Send. Gone after that, and after the end date. */
+#ifdef DC_FEEDBACK_END  // not in builds made after the end date
 void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui);
+#else
+inline void DrawFeedbackSection(display_commander::ui::IImGuiWrapper&) {}
+#endif
 
 }  // namespace ui::new_ui

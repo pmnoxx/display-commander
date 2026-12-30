@@ -6,7 +6,7 @@
 
 namespace ui::new_ui {
 
-/** Collapsible "Feedback" section: which features the user uses, sent when they press Send. Open until they did; gone after the end date. */
+/** Collapsible "Feedback" section: which features the user uses, sent when they press Send. Gone after that, and after the end date. */
 void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui);
 
 }  // namespace ui::new_ui

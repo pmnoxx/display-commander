@@ -3,6 +3,7 @@
 
 // Libraries <standard C++>
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 
 // Libraries <Windows.h> — before other Windows headers
@@ -71,6 +72,21 @@ std::string TrimAsciiWhitespace(std::string_view value) {
     }).base();
 
     return std::string(begin, end);
+}
+
+std::string UrlEncode(std::string_view value) {
+    static const char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const unsigned char c : value) {
+        if (std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += kHex[c >> 4];
+            out += kHex[c & 15];
+        }
+    }
+    return out;
 }
 
 }  // namespace display_commander::utils

@@ -28,6 +28,7 @@
 #include "../../utils/logging.hpp"
 #include "new_ui_tabs.hpp"
 #include "settings_wrapper.hpp"
+#include "feedback.hpp"
 #include "controls/main_tab_optional_panels.hpp"
 #include "controls/display_settings/display_settings.hpp"
 #include "controls/performance_overlay/important_info.hpp"
@@ -69,21 +70,6 @@ namespace ui::new_ui {
 
 namespace {
 
-std::string UrlEncode(const std::string& s) {
-    static const char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (const unsigned char c : s) {
-        if (std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') {
-            out += static_cast<char>(c);
-        } else {
-            out += '%';
-            out += kHex[c >> 4];
-            out += kHex[c & 15];
-        }
-    }
-    return out;
-}
-
 // Store SDK loaded in the game (Steam is checked first: Steam games may also load EOS for crossplay).
 const char* DetectGameStore(const std::wstring& exe_path) {
     if (GetModuleHandleW(L"steam_api64.dll") != nullptr || GetModuleHandleW(L"steam_api.dll") != nullptr
@@ -103,10 +89,46 @@ const char* DetectGameStore(const std::wstring& exe_path) {
     return "(Steam / GOG / Epic / Microsoft Store / other)";
 }
 
+std::string WindowsVersionText() {
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    std::string windows = "unknown";
+    using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
+    if (const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
+            GetProcAddress(ntdll, "RtlGetVersion"))) {
+        OSVERSIONINFOEXW os = {};
+        os.dwOSVersionInfoSize = sizeof(os);
+        if (rtl_get_version(&os) == 0) {
+            // Windows 11 still calls itself 10.0.
+            windows = os.dwBuildNumber >= 22000 ? std::string("11")
+                                                : std::to_string(os.dwMajorVersion) + "." + std::to_string(os.dwMinorVersion);
+            windows += " build " + std::to_string(os.dwBuildNumber);
+        }
+    }
+    if (GetProcAddress(ntdll, "wine_get_version") != nullptr) windows += " (Wine / Proton)";
+    return windows;
+}
+
+std::string GraphicsApiText() {
+    const reshade::api::device_api api = g_last_reshade_device_api.load();
+    const uint32_t api_version = g_last_api_version.load();
+    if (api == static_cast<reshade::api::device_api>(0)) return "unknown";
+    return api_version != 0 ? GetDeviceApiVersionString(api, api_version) : GetDeviceApiString(api);
+}
+
+std::string GpuText() {
+    const std::string gpu = display_commander::utils::WideToUtf8(display_commander::dxgi::GetGpuDescription());
+    return gpu.empty() ? "unknown" : gpu;
+}
+
 }  // anonymous namespace
 
-// GitHub "new issue" link with the title and body filled in: questions for the user (bug report or feature
-// request), then system info. No paths: they can contain the Windows user name and the issue is public.
+std::string GetSystemSummary() {
+    return "Windows " + WindowsVersionText() + " | " + GpuText() + " | " + GraphicsApiText()
+           + (is_64_bit() ? " | 64-bit" : " | 32-bit");
+}
+
+// GitHub link with the title and body filled in, a new issue or a new idea in the discussions, where people can vote:
+// questions for the user, then system info. No paths: they can contain the Windows user name and the issue is public.
 std::string BuildIssueUrl(bool feature_request) {
     wchar_t exe_buf[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
@@ -122,18 +144,6 @@ std::string BuildIssueUrl(bool feature_request) {
         game = display_commander::utils::WideToUtf8(title_buf) + " (" + exe_name + ")";
     }
 
-    std::string windows = "unknown";
-    using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
-    if (const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
-            GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"))) {
-        OSVERSIONINFOEXW os = {};
-        os.dwOSVersionInfoSize = sizeof(os);
-        if (rtl_get_version(&os) == 0) {
-            windows = std::to_string(os.dwMajorVersion) + "." + std::to_string(os.dwMinorVersion) + " build "
-                      + std::to_string(os.dwBuildNumber);
-        }
-    }
-
     std::string reshade = "unknown";
     for (const auto& m : g_reshade_debug_info.modules) {
         if (!m.version.empty() && (reshade == "unknown" || m.handle == g_reshade_module.load())) {
@@ -141,14 +151,6 @@ std::string BuildIssueUrl(bool feature_request) {
         }
     }
 
-    const reshade::api::device_api api = g_last_reshade_device_api.load();
-    const uint32_t api_version = g_last_api_version.load();
-    std::string api_text = "unknown";
-    if (api != static_cast<reshade::api::device_api>(0)) {
-        api_text = api_version != 0 ? GetDeviceApiVersionString(api, api_version) : GetDeviceApiString(api);
-    }
-
-    const std::string gpu = display_commander::utils::WideToUtf8(display_commander::dxgi::GetGpuDescription());
     const int render_w = g_game_render_width.load();
     const int render_h = g_game_render_height.load();
 
@@ -165,15 +167,15 @@ std::string BuildIssueUrl(bool feature_request) {
     body += "**System**\n";
     body += "- Game: " + game + "\n";
     body += "- Store: " + std::string(DetectGameStore(exe_path)) + "\n";
-    body += "- GPU: " + (gpu.empty() ? std::string("unknown") : gpu) + "\n";
-    body += "- Windows: " + windows + "\n";
+    body += "- GPU: " + GpuText() + "\n";
+    body += "- Windows: " + WindowsVersionText() + "\n";
 #ifdef _WIN64
     body += "- Display Commander: " DISPLAY_COMMANDER_VERSION_STRING " (64-bit)\n";
 #else
     body += "- Display Commander: " DISPLAY_COMMANDER_VERSION_STRING " (32-bit)\n";
 #endif
     body += "- ReShade: " + reshade + "\n";
-    body += "- Graphics API: " + api_text + "\n";
+    body += "- Graphics API: " + GraphicsApiText() + "\n";
     if (render_w > 0 && render_h > 0) {
         body += "- Render resolution: " + std::to_string(render_w) + "x" + std::to_string(render_h) + "\n";
     }
@@ -185,8 +187,11 @@ std::string BuildIssueUrl(bool feature_request) {
     if (const size_t dot = title_game.find_last_of('.'); dot != std::string::npos) {
         title_game.resize(dot);
     }
-    const std::string title = feature_request ? std::string("Feature request: ") : title_game + ": ";
-    return "https://github.com/pmnoxx/display-commander/issues/new?title=" + UrlEncode(title)
+    using display_commander::utils::UrlEncode;
+    if (feature_request) {
+        return "https://github.com/pmnoxx/display-commander/discussions/new?category=ideas&body=" + UrlEncode(body);
+    }
+    return "https://github.com/pmnoxx/display-commander/issues/new?title=" + UrlEncode(title_game + ": ")
            + "&body=" + UrlEncode(body);
 }
 
@@ -717,6 +722,10 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     }
 
     imgui.Spacing();
+    g_rendering_ui_section.store("ui:tab:main_new:feedback", std::memory_order_release);
+    DrawFeedbackSection(imgui);
+
+    imgui.Spacing();
     g_rendering_ui_section.store("ui:tab:main_new:support", std::memory_order_release);
     ui::colors::PushHeaderColors(&imgui);
     const bool support_open = imgui.CollapsingHeader("Support", ImGuiTreeNodeFlags_None);
@@ -732,13 +741,25 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
                 "info. Nothing is sent until you submit it there.");
         }
         imgui.SameLine();
+        if (imgui.Button(ICON_FK_OK " Vote for features")) {
+            ShellExecuteA(nullptr, "open",
+                          "https://github.com/pmnoxx/display-commander/discussions/categories/ideas"
+                          "?discussions_q=is%3Aopen+category%3AIdeas+sort%3Atop",
+                          nullptr, nullptr, SW_SHOW);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Opens the list of ideas on GitHub in your browser, the most wanted first. Vote for new features, or "
+                "for removed ones to come back. Voting needs a GitHub account.");
+        }
+        imgui.SameLine();
         if (imgui.Button(ICON_FK_PENCIL " Suggest a feature")) {
             ShellExecuteA(nullptr, "open", BuildIssueUrl(true).c_str(), nullptr, nullptr, SW_SHOW);
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Opens a new feature request on GitHub in your browser, filled in with the game, GPU, Windows and "
-                "version info. Nothing is sent until you submit it there.");
+                "Not in the list yet? Opens a new idea on GitHub in your browser, filled in with the game, GPU, Windows "
+                "and version info. Others can vote for it. Nothing is sent until you submit it there.");
         }
         imgui.Unindent();
     }

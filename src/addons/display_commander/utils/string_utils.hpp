@@ -11,6 +11,8 @@ namespace display_commander::utils {
 std::wstring Utf8ToWide(std::string_view input);
 std::string WideToUtf8(std::wstring_view input);
 std::string TrimAsciiWhitespace(std::string_view value);
+// Percent-encodes everything except letters, digits and -_.~ (for the value of a URL parameter).
+std::string UrlEncode(std::string_view value);
 
 // On Windows, std::filesystem::path::string() uses the ANSI code page and can throw for Unicode paths.
 // Use these helpers for persisted / logged UTF-8 paths instead.

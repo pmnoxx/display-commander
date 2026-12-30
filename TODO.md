@@ -19,6 +19,7 @@
 
 ## Planned
 
+- Controller tab (stick settings, button remapping, autofire, Home button shortcuts): decide with the answers from the "Feedback" section (open until January 14, 2027) whether it stays. Remove that section afterwards. Blocking the gamepad stays in any case.
 - FPS limiter: look into support for AMD FSR and Intel XeSS frame generation (not done yet, only NVIDIA DLSS frame generation is taken into account).
 - Hotkeys default off / add UI to enabled/disable them globally.
 - Add option (UI or config only), to not conpensave for fps in cutsecnes/UI, when FG disingegaes. (bottleneck, figured out the UI for it) @maxton

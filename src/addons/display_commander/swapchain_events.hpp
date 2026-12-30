@@ -14,6 +14,8 @@
 // ============================================================================
 
 /** True when user enabled "Inject Reflex" and addon should run Reflex (sleep + markers) in place of native. */
+// ReflexManager supports Direct3D 11 and 12.
+bool CanInjectReflex();
 bool IsInjectedReflexEnabled();
 
 // ============================================================================

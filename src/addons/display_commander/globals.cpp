@@ -2,6 +2,7 @@
 
 // Source Code <Display Commander>
 #include "globals.hpp"
+#include "dxgi/vram_info.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "latency/reflex_provider.hpp"
 #include "nvapi/vrr_status.hpp"
@@ -1240,6 +1241,13 @@ bool ShouldShowDlssInformationSection() {
     if (GetDlssTrackedModule(DlssTrackedKind::DLSSG).has_value()) return true;
     if (GetDlssTrackedModule(DlssTrackedKind::DLSSD).has_value()) return true;
     return false;
+}
+
+bool ShouldOfferDlssSettings() {
+    const reshade::api::device_api api = g_last_reshade_device_api.load();
+    return ShouldShowDlssInformationSection()
+           || (display_commander::dxgi::IsGameOnNvidia() && api != reshade::api::device_api::d3d9
+               && api != reshade::api::device_api::opengl);
 }
 
 std::atomic<LONGLONG> g_dlssg_last_generate_ns{0};

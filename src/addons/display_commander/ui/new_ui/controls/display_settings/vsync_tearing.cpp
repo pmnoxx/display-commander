@@ -30,9 +30,6 @@ static const char* GetPresentModeNameNonDxgi(int device_api_value, uint32_t pres
             default: return "VkPresentMode (Vulkan)";
         }
     }
-    if (device_api_value == static_cast<int>(reshade::api::device_api::opengl)) {
-        return "OpenGL";
-    }
     return "Other";
 }
 
@@ -58,9 +55,11 @@ static void DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(display_comma
     const bool is_dxgi_pt =
         (current_api_pt == reshade::api::device_api::d3d10 || current_api_pt == reshade::api::device_api::d3d11
          || current_api_pt == reshade::api::device_api::d3d12);
-    if (g_reshade_create_swapchain_capture_count.load() > 0) {
+    const bool is_opengl = current_api_pt == reshade::api::device_api::opengl;
+    // ReShade reports the swapchain of an OpenGL game only when it uses wglChoosePixelFormatARB. VSync works without.
+    if (is_opengl || g_reshade_create_swapchain_capture_count.load() > 0) {
         auto desc_ptr_cb = g_last_swapchain_desc_post.load();
-        if (is_dxgi_pt || current_api_pt == reshade::api::device_api::opengl) {
+        if (is_dxgi_pt || is_opengl) {
             if (ComboSettingWrapper(settings::g_mainTabSettings.vsync_override, "VSync", imgui, 300.f)) {
                 LogInfo("VSync override changed to index %d", settings::g_mainTabSettings.vsync_override.GetValue());
             }
@@ -68,7 +67,8 @@ static void DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(display_comma
                 imgui.SetTooltipEx(
                     "Override the game's VSync. No override = use game setting. Force ON = VSync every "
                     "frame; 1/2-1/4 = every 2nd-4th vblank (not VRR); FORCED OFF = no VSync (DirectX: tears only if "
-                    "the game created its swapchain with tearing support). Applied at runtime (no restart).");
+                    "the game created its swapchain with tearing support). Applied at runtime (no restart).\n"
+                    "In OpenGL games the graphics driver keeps 1/2-1/4 only roughly: use the FPS limit for an exact rate.");
             }
         }
         if (is_dxgi_pt) {
@@ -98,13 +98,6 @@ static void DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(display_comma
                 "Risky. Creates the game's Direct3D 9 device as Direct3D 9Ex and its swapchain as FLIPEX (flip "
                 "model): lower latency, VRR and independent flip in borderless windows. Keeps the game out of "
                 "exclusive fullscreen. Some games crash or show wrong colors. Requires game restart.");
-        } else if (desc_ptr_cb) {
-            imgui.TextColored(ui::colors::TEXT_DIMMED, "Present mode: %s",
-                              GetPresentModeNameNonDxgi(static_cast<int>(current_api_pt), desc_ptr_cb->present_mode));
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Current swapchain present mode (Vulkan: VkPresentModeKHR, OpenGL: WGL). Read-only.");
-            }
         }
     } else {
         if ((g_reshade_module != nullptr)) {
@@ -350,7 +343,7 @@ static bool DrawDisplaySettings_VSyncAndTearing_PresentModeLine(display_commande
         return status_hovered;
     }
 
-    // Vulkan, OpenGL, etc.: show present mode (ReShade: VkPresentModeKHR or WGL)
+    // Vulkan: show present mode (ReShade: VkPresentModeKHR)
     CALL_GUARD_NO_TS();
     present_mode_name = GetPresentModeNameNonDxgi(static_cast<int>(current_api), desc.present_mode);
     present_mode_color = ui::colors::TEXT_DIMMED;
@@ -377,8 +370,11 @@ void DrawDisplaySettings_VSyncAndTearing(display_commander::ui::IImGuiWrapper& i
         imgui.Indent();
         DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(imgui);
 
+        // OpenGL has no present modes.
+        const bool has_present_mode = g_last_reshade_device_api.load() != reshade::api::device_api::opengl;
         VSyncTearingTooltipContext tooltip_ctx;
-        bool status_hovered = DrawDisplaySettings_VSyncAndTearing_PresentModeLine(imgui, &tooltip_ctx);
+        bool status_hovered =
+            has_present_mode && DrawDisplaySettings_VSyncAndTearing_PresentModeLine(imgui, &tooltip_ctx);
         g_rendering_ui_section.store("ui:tab:main_new:vsync_tearing:present_mode_line", std::memory_order_release);
         if (status_hovered && tooltip_ctx.desc != nullptr) {
             imgui.BeginTooltip();
@@ -387,7 +383,7 @@ void DrawDisplaySettings_VSyncAndTearing(display_commander::ui::IImGuiWrapper& i
         }
         g_rendering_ui_section.store("ui:tab:main_new:vsync_tearing:swapchain_tooltip", std::memory_order_release);
 
-        if (!g_last_swapchain_desc_post.load()) {
+        if (has_present_mode && !g_last_swapchain_desc_post.load()) {
             imgui.TextColored(ui::colors::TEXT_DIMMED, "No swapchain information available");
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(

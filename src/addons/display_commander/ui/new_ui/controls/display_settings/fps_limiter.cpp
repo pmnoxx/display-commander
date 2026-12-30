@@ -6,10 +6,9 @@ namespace ui::new_ui {
 
 namespace {
 
-// NVIDIA Reflex does not support Direct3D 9 or OpenGL. Other graphics cards only have it when a mod adds it to the game.
+// Vulkan games need Reflex of their own. Other graphics cards only have it when a mod adds it to the game.
 static bool HasReflexPath() {
-    const reshade::api::device_api api = g_last_reshade_device_api.load();
-    return api != reshade::api::device_api::d3d9 && api != reshade::api::device_api::opengl
+    return (CanInjectReflex() || g_last_reshade_device_api.load() == reshade::api::device_api::vulkan)
            && (display_commander::dxgi::IsGameOnNvidia() || IsNativeReflexActive());
 }
 
@@ -863,8 +862,11 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
                                                  const std::function<void()>& drawPclStatsCheckbox) {
     if (!HasReflexPath()) {
         imgui.TextColored(ui::colors::TEXT_WARNING,
-                          ICON_FK_WARNING " Reflex needs an NVIDIA graphics card and does not work with Direct3D 9 and "
-                                          "OpenGL: switch FPS Limiter Mode to DC's fps limiter");
+                          ICON_FK_WARNING " No Reflex in this game: switch FPS Limiter Mode to DC's fps limiter");
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Reflex needs an NVIDIA graphics card and Direct3D 11 or 12, or a Vulkan game with Reflex of its own.");
+        }
         return;
     } else {
         uint64_t now_ns = utils::get_now_ns();
@@ -888,8 +890,9 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
                                               "game's settings or switch FPS Limiter Mode to DC's fps limiter");
         } else if (!IsInjectedReflexEnabled()) {
             imgui.TextColored(ui::colors::TEXT_WARNING,
-                              ICON_FK_WARNING " This game is not using Reflex, so the FPS limit has no effect: turn on "
-                                              "Inject Reflex or switch FPS Limiter Mode to DC's fps limiter");
+                              ICON_FK_WARNING " This game is not using Reflex, so the FPS limit has no effect: %sswitch FPS "
+                                              "Limiter Mode to DC's fps limiter",
+                              CanInjectReflex() ? "turn on Inject Reflex or " : "");
             drawPclStatsCheckbox();
         } else {
             imgui.TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), ICON_FK_OK " Injected Reflex: ACTIVE");
@@ -942,6 +945,7 @@ static void DrawDisplaySettings_FpsLimiterAdvanced(display_commander::ui::IImGui
     (void)fps_limit_enabled;
 
     auto DrawPclStatsCheckbox = [&imgui]() {
+        if (!CanInjectReflex()) return;
         if (CheckboxSetting(settings::g_mainTabSettings.inject_reflex, "Inject Reflex", imgui)) {
             LogInfo("Inject Reflex %s", settings::g_mainTabSettings.inject_reflex.GetValue() ? "enabled" : "disabled");
         }

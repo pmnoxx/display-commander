@@ -1,5 +1,6 @@
 // Source Code <Display Commander>
 #include "nvapi_loader.hpp"
+#include "../config/display_commander_config.hpp"
 #include "../utils/logging.hpp"
 #include "../utils/srwlock_wrapper.hpp"
 
@@ -76,6 +77,14 @@ bool Load() {
         return true;
     }
     if (g_load_failed.load(std::memory_order_relaxed)) {
+        return false;
+    }
+
+    // For tests, not in the UI: behave as on a PC without an NVIDIA graphics card.
+    bool ignore_nvidia = false;
+    if (config::get_config_value("DisplayCommander", "Debug.IgnoreNvidia", ignore_nvidia) && ignore_nvidia) {
+        LogInfo("[nvapi_loader] NVAPI not loaded (Debug.IgnoreNvidia)");
+        g_load_failed.store(true, std::memory_order_release);
         return false;
     }
 

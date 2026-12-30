@@ -60,16 +60,18 @@ static void DrawDisplaySettings_VSyncAndTearing_Checkboxes_Reshade(display_comma
          || current_api_pt == reshade::api::device_api::d3d12);
     if (g_reshade_create_swapchain_capture_count.load() > 0) {
         auto desc_ptr_cb = g_last_swapchain_desc_post.load();
-        if (is_dxgi_pt) {
+        if (is_dxgi_pt || current_api_pt == reshade::api::device_api::opengl) {
             if (ComboSettingWrapper(settings::g_mainTabSettings.vsync_override, "VSync", imgui, 300.f)) {
                 LogInfo("VSync override changed to index %d", settings::g_mainTabSettings.vsync_override.GetValue());
             }
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
-                    "Override DXGI Present SyncInterval. No override = use game setting. Force ON = VSync every "
-                    "frame; 1/2-1/4 = every 2nd-4th vblank (not VRR); FORCED OFF = no VSync (tears only if the game "
-                    "created its swapchain with tearing support). Applied at runtime (no restart).");
+                    "Override the game's VSync. No override = use game setting. Force ON = VSync every "
+                    "frame; 1/2-1/4 = every 2nd-4th vblank (not VRR); FORCED OFF = no VSync (DirectX: tears only if "
+                    "the game created its swapchain with tearing support). Applied at runtime (no restart).");
             }
+        }
+        if (is_dxgi_pt) {
             imgui.SameLine();
             bool prevent_t = settings::g_mainTabSettings.prevent_tearing.GetValue();
             if (imgui.Checkbox("Prevent Tearing", &prevent_t)) {

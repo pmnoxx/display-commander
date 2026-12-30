@@ -9,6 +9,7 @@
 #include "latency/present_mode.hpp"
 #include "latency/reflex_provider.hpp"
 #include "modules/module_registry.hpp"
+#include "nvapi/gpu_status.hpp"
 #include "nvapi/vrr_status.hpp"
 #include "settings/swapchain_tab_settings.hpp"
 #include "swapchain_events.hpp"
@@ -105,12 +106,23 @@ void OverlayTableRow_TextColored(display_commander::ui::IImGuiWrapper& imgui, Ov
 }
 
 void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, OverlayLabelMode label_mode,
-                               bool show_tooltips, bool show_overlay_vram, bool show_overlay_ram) {
-    const bool table_any = show_overlay_vram || show_overlay_ram;
+                               bool show_tooltips, bool show_overlay_gpu, bool show_overlay_vram,
+                               bool show_overlay_ram) {
+    const bool table_any = show_overlay_gpu || show_overlay_vram || show_overlay_ram;
     if (!table_any) {
         return;
     }
     OverlayScalarTableBegin(imgui);
+    if (show_overlay_gpu) {
+        const nvapi::GpuStatus gpu = nvapi::GetGpuStatus();
+        std::string text;
+        if (gpu.temperature >= 0) text += std::to_string(gpu.temperature) + " \xC2\xB0" "C  ";
+        if (gpu.clock >= 0) text += std::to_string(gpu.clock) + " MHz  ";
+        if (gpu.usage >= 0) text += std::to_string(gpu.usage) + " %";
+        OverlayTableRow_TextUnformatted(imgui, label_mode, "GPU", "GPU", text.empty() ? "N/A" : text.c_str(),
+                                        show_tooltips,
+                                        "Temperature, clock and usage of the graphics card (NVIDIA only).");
+    }
     if (show_overlay_vram) {
         uint64_t vram_used = 0;
         uint64_t vram_total = 0;
@@ -235,6 +247,7 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     bool show_driver_dlss_rr_preset = settings::g_mainTabSettings.show_driver_dlss_rr_preset.GetValue();
     bool show_fps_limiter_src = settings::g_mainTabSettings.show_fps_limiter_src.GetValue();
     bool show_fps_limiter_late_frames_pct = settings::g_mainTabSettings.show_fps_limiter_late_frames_pct.GetValue();
+    bool show_overlay_gpu = settings::g_mainTabSettings.show_overlay_gpu.GetValue();
     bool show_overlay_vram = settings::g_mainTabSettings.show_overlay_vram.GetValue();
     bool show_overlay_ram = settings::g_mainTabSettings.show_overlay_ram.GetValue();
     bool show_overlay_nvapi_sim_duration = settings::g_mainTabSettings.show_overlay_nvapi_sim_duration.GetValue();
@@ -435,7 +448,8 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     }
 
     // ----- Table: GPU + memory -----
-    DrawOverlayGpuMemoryTable(imgui, label_mode, show_tooltips, show_overlay_vram, show_overlay_ram);
+    DrawOverlayGpuMemoryTable(imgui, label_mode, show_tooltips, show_overlay_gpu, show_overlay_vram,
+                              show_overlay_ram);
 
     // ----- DLSS / FG (table) -----
     if (show_fg_mode || show_overlay_resolution || show_dlss_status || show_dlss_quality_preset

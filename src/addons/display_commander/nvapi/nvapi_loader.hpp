@@ -34,6 +34,9 @@ using NvAPI_GPU_GetDynamicPstatesInfoEx_pfn =
 using NvAPI_GPU_GetThermalSettings_pfn =
     NvAPI_Status(__cdecl*)(NvPhysicalGpuHandle hPhysicalGpu, NvU32 sensorIndex, void* pThermalSettings);
 
+using NvAPI_GPU_GetAllClockFrequencies_pfn =
+    NvAPI_Status(__cdecl*)(NvPhysicalGpuHandle hPhysicalGpu, NV_GPU_CLOCK_FREQUENCIES* pClkFreqs);
+
 using NvAPI_DRS_CreateSession_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle* phSession);
 using NvAPI_DRS_DestroySession_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle hSession);
 using NvAPI_DRS_LoadSettings_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle hSession);
@@ -82,6 +85,7 @@ struct NvApiPtrs {
     NvAPI_EnumPhysicalGPUs_pfn EnumPhysicalGPUs = nullptr;
     NvAPI_GPU_GetDynamicPstatesInfoEx_pfn GPU_GetDynamicPstatesInfoEx = nullptr;
     NvAPI_GPU_GetThermalSettings_pfn GPU_GetThermalSettings = nullptr;
+    NvAPI_GPU_GetAllClockFrequencies_pfn GPU_GetAllClockFrequencies = nullptr;
 
     NvAPI_DRS_CreateSession_pfn DRS_CreateSession = nullptr;
     NvAPI_DRS_DestroySession_pfn DRS_DestroySession = nullptr;

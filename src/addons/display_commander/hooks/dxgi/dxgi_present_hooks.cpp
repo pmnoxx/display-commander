@@ -83,18 +83,18 @@ void ApplyVsyncOverride(IDXGISwapChain* swapchain, UINT* sync_interval, UINT* pr
     // Combo index -> SyncInterval: 0 = no override, 1 = Force ON, 2-4 = 1/2-1/4, 5 = FORCED OFF.
     static const int kMap[] = {-1, 1, 2, 3, 4, 0};
     const int index = settings::g_mainTabSettings.vsync_override.GetValue();
-    if (index <= 0 || index > 5) return;
-    *sync_interval = static_cast<UINT>(kMap[index]);
-    if (*sync_interval > 0) {
-        // ALLOW_TEARING with SyncInterval > 0 is DXGI_ERROR_INVALID_CALL.
-        *present_flags &= ~DXGI_PRESENT_ALLOW_TEARING;
-        return;
-    }
-    // ALLOW_TEARING is valid only on a windowed swapchain created with DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING; adding it
-    // anywhere else fails Present (issue #11: RE Engine "present failed", black / white screen elsewhere).
+    const bool forced_off = index == 5;
+    if (index > 0 && index <= 5) *sync_interval = static_cast<UINT>(kMap[index]);
+    if (!forced_off && (*present_flags & DXGI_PRESENT_ALLOW_TEARING) == 0) return;
+    // ALLOW_TEARING is valid only without VSync on a windowed swapchain created with DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+    // anywhere else Present fails and the game freezes (issue #11: RE Engine). The game itself can ask for it on a
+    // swapchain without that flag: it does not know that "Prevent Tearing" took it away when the swapchain was created.
     DXGI_SWAP_CHAIN_DESC desc{};
-    if (swapchain != nullptr && SUCCEEDED(swapchain->GetDesc(&desc)) && desc.Windowed
-        && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0) {
+    const bool can_tear = *sync_interval == 0 && swapchain != nullptr && SUCCEEDED(swapchain->GetDesc(&desc))
+                          && desc.Windowed && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
+    if (!can_tear) {
+        *present_flags &= ~DXGI_PRESENT_ALLOW_TEARING;
+    } else if (forced_off) {
         *present_flags |= DXGI_PRESENT_ALLOW_TEARING;
     }
 }

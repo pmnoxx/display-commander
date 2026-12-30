@@ -83,6 +83,8 @@ struct IImGuiWrapper {
     virtual bool IsItemHovered() = 0;
     virtual bool IsItemActive() = 0;
     virtual bool IsItemDeactivatedAfterEdit() = 0;
+    /** The user has just opened or closed the last CollapsingHeader / TreeNode. */
+    virtual bool IsItemToggledOpen() = 0;
     virtual void SetTooltip(const char* fmt, ...) = 0;
     /** Tooltip with word-wrap width (default 800px). Use SetTooltipEx(fmt, ...) or SetTooltipEx(width, fmt, ...). */
     virtual void SetTooltipExV(float wrap_width, const char* fmt, va_list args) = 0;

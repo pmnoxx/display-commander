@@ -1,6 +1,8 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #include "feedback.hpp"
 
+#ifdef DC_FEEDBACK_END
+
 // Source Code <Display Commander>
 #include "../../config/global_overrides_file.hpp"
 #include "../../utils/logging.hpp"
@@ -70,11 +72,11 @@ constexpr Question kQuestions[] = {
 };
 int g_choices[std::size(kQuestions)] = {-1, -1, -1, -1};
 
-// The form closes then, and the section is gone from old versions too.
-constexpr std::time_t kEnd = 1799971200;  // 2027-01-15 00:00 UTC
-
-// Kept for all games in global_overrides.toml once the answers are sent: everyone is asked, and counts, once.
+// Kept for all games in global_overrides.toml once the answers are sent: everyone is asked, and counts, once. 0: does not
+// want to answer.
 constexpr const char* kIdKey = "Feedback.Id";
+// Also for all games.
+constexpr const char* kClosedKey = "Feedback.Closed";
 
 enum class SendState { kNone, kSending, kSent, kFailed };
 std::atomic<SendState> g_state{SendState::kNone};
@@ -125,10 +127,10 @@ void DrawQuestion(display_commander::ui::IImGuiWrapper& imgui, size_t index) {
 }  // namespace
 
 void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
-    if (std::time(nullptr) >= kEnd) return;
+    if (std::time(nullptr) >= DC_FEEDBACK_END) return;  // the form is closed
     static std::string id;
-    static const bool voted_before = display_commander::config::GetGlobalOverrideValue(kIdKey, id);
-    if (voted_before) return;
+    static bool hidden = display_commander::config::GetGlobalOverrideValue(kIdKey, id);
+    if (hidden) return;
     const SendState state = g_state.load();
     if (state == SendState::kSent && GetTickCount64() - g_sent_ms.load() > 10000) return;
     static char comment[500] = {};
@@ -139,7 +141,15 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
     // Green to stand out: yellow and red already mean warning and experimental.
     ui::colors::PushCollapsingHeaderColors(&imgui, ImVec4(0.10f, 0.36f, 0.17f, 1.0f), ImVec4(0.13f, 0.44f, 0.21f, 1.0f),
                                            ImVec4(0.15f, 0.50f, 0.24f, 1.0f), ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-    const bool open = imgui.CollapsingHeader("Feedback", ImGuiTreeNodeFlags_DefaultOpen);
+    static bool closed = [] {
+        std::string value;
+        return display_commander::config::GetGlobalOverrideValue(kClosedKey, value) && value == "1";
+    }();
+    const bool open = imgui.CollapsingHeader("Feedback", closed ? 0 : ImGuiTreeNodeFlags_DefaultOpen);
+    if (imgui.IsItemToggledOpen()) {
+        closed = !open;
+        display_commander::config::SetGlobalOverrideValue(kClosedKey, closed ? "1" : "0");
+    }
     ui::colors::PopCollapsingHeaderColors(&imgui);
     if (!open) return;
 
@@ -203,6 +213,12 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
         }).detach();
     }
     if (!can_send) imgui.EndDisabled();
+    imgui.SameLine();
+    if (imgui.Button("No thanks, hide this")) {
+        hidden = true;
+        display_commander::config::SetGlobalOverrideValue(kIdKey, "0");
+    }
+    if (imgui.IsItemHovered()) imgui.SetTooltip("Hides this section in all games. Nothing is sent.");
 
     if (state == SendState::kSending) {
         imgui.SameLine();
@@ -226,3 +242,5 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
 }
 
 }  // namespace ui::new_ui
+
+#endif  // DC_FEEDBACK_END

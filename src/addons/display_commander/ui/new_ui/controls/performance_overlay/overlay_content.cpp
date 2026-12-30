@@ -159,6 +159,10 @@ void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, Over
     imgui.EndTable();
 }
 
+// Reflex-based animation error, updated further down in the same frame than it is shown.
+double s_ema_jitter_ms = 0.0;
+LONGLONG s_reflex_animation_error_ns = 0;
+
 const char* GetPresentationModelLabel(const reshade::api::device_api api, const uint32_t present_mode) {
     if (api == reshade::api::device_api::d3d9) {
         switch (present_mode) {
@@ -345,6 +349,25 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
                                             show_tooltips,
                                             "No swapchain descriptor has been captured yet for this process.", "%s",
                                             "N/A");
+            }
+        }
+        if (show_overlay_nvapi_latency_jitter_abs) {
+            const bool reflex = utils::get_now_ns() - s_reflex_animation_error_ns < utils::SEC_TO_NS;
+            // Frame generation needs to know which frames are the game's own.
+            double error_ms = frame_generation ? -1.0 : display_commander::present_mode::AnimationErrorMs();
+            if (error_ms < 0.0 && reflex) {
+                error_ms = s_ema_jitter_ms;
+            }
+            // A gap in the display times keeps its line, so the rows below do not jump.
+            if (error_ms >= 0.0 || (!frame_generation && display_commander::present_mode::Label() != nullptr)) {
+                char buf[32] = "-";
+                if (error_ms >= 0.0) {
+                    (void)snprintf(buf, sizeof(buf), "%.2f ms", error_ms);
+                }
+                OverlayTableRow_TextUnformatted(
+                    imgui, label_mode, "AnimErr", "Animation error", buf, show_tooltips,
+                    "How much the time between frames on the screen differs from the time between them in the game, on "
+                    "average. High values look like stutter. \"-\": Windows does not tell when the frames are shown.");
             }
         }
         imgui.EndTable();
@@ -762,7 +785,6 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
             static bool s_ema_pr_end_to_rs_end_inited = false;
             static double s_ema_gpu_active_ms = 0.0;
             static bool s_ema_gpu_inited = false;
-            static double s_ema_jitter_ms = 0.0;
             static bool s_ema_jitter_inited = false;
             static uint64_t s_last_jitter_frame_id = 0;
             static double s_prev_latency_L = 0.0;
@@ -863,17 +885,11 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
                             (1.0 - k_pm_ema_alpha) * s_ema_jitter_ms + k_pm_ema_alpha * j :
                             j;
                         s_ema_jitter_inited = true;
+                        s_reflex_animation_error_ns = utils::get_now_ns();
                     }
                     s_prev_latency_L = derived.osd_latency_estimate_ms;
                     s_have_prev_latency_L = true;
                     s_last_jitter_frame_id = derived.frame_id;
-                }
-                if (s_ema_jitter_inited) {
-                    OverlayTableRow_Text(
-                        imgui, label_mode, "AnimErr", "Animation error", show_tooltips,
-                        "When frame_id advances: absolute change vs previous overlay latency estimate (same formula "
-                        "as Lat. row). Rolling average; not PresentMon MsAnimationError.",
-                        "%.2f ms", s_ema_jitter_ms);
                 }
             }
         }

@@ -415,18 +415,16 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
 
         imgui.Columns(1);
-        if (!is_d3d9) {
-            bool show_animation_error_nvapi =
-                settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
-            if (imgui.Checkbox("Animation error", &show_animation_error_nvapi)) {
-                settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error_nvapi);
-            }
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Computes animation error from frame-to-frame average changes in the NVAPI Reflex latency estimate "
-                    "(overlay line). Requires Reflex latency reporting (NvAPI_D3D_GetLatency); not Intel PresentMon "
-                    "MsAnimationError.");
-            }
+        bool show_animation_error = settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.GetValue();
+        if (imgui.Checkbox("Animation error", &show_animation_error)) {
+            settings::g_mainTabSettings.show_overlay_nvapi_latency_jitter_abs.SetValue(show_animation_error);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Shows how much the time between frames on the screen differs from the time between them in the game, on "
+                "average. High values look like stutter.\n"
+                "Direct3D 10, 11, 12 and some Vulkan games. With frame generation and in other games: only with Reflex, and "
+                "only a rough estimate that is usually too low.");
         }
 
         imgui.Separator();

@@ -8,14 +8,13 @@
 #include <string>
 #include <vector>
 
-// Audio management functions
+// Mute and volume of the game: all its audio sessions, on all output devices. False when it has none.
 bool SetMuteForCurrentProcess(bool mute, bool trigger_notification = true);
-// Returns the Windows session mute state; any muted game session counts as muted.
-// Returns false without changing the output when sessions are unavailable or a query fails.
-bool GetMuteForCurrentProcess(bool* muted_out);
+bool GetMuteForCurrentProcess(bool* muted_out);  // Any muted session counts as muted
 bool SetVolumeForCurrentProcess(float volume_0_100);
 bool GetVolumeForCurrentProcess(float* volume_0_100_out);
 bool AdjustVolumeForCurrentProcess(float percent_change);
+float VolumeStep(float volume_0_100);  // What a volume hotkey changes at this volume
 void RunBackgroundAudioMonitor();
 // At the end of the game: a mute from "Mute In Background" must not stay in the volume mixer of Windows.
 void EndBackgroundMute();
@@ -40,9 +39,7 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id);
 
 // Per-channel (e.g. left/right speaker) volume for the current process.
 // Only available when the session supports IChannelAudioVolume (typically stereo or more).
-bool GetChannelVolumeCountForCurrentProcess(unsigned int* channel_count_out);
 bool SetChannelVolumeForCurrentProcess(unsigned int channel_index, float volume_0_1);
-// Get all channel volumes in one call. out_volumes_0_1 is filled up to channel_count; returns true on success.
 bool GetAllChannelVolumesForCurrentProcess(std::vector<float>* out_volumes_0_1);
 
 // VU meter: per-channel peak levels (0.0-1.0) for the default render endpoint (mixed output).
@@ -67,5 +64,3 @@ bool GetDefaultAudioDeviceFormatInfo(AudioDeviceFormatInfo* out);
 bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out);
 bool GetAudioMeterPeaksForUi_AssumeComInitialized(unsigned int* effective_meter_channel_count_out,
                                                   std::vector<float>* peak_values_0_1_out);
-bool GetAllChannelVolumesForCurrentProcess_AssumeComInitialized(std::vector<float>* out_volumes_0_1,
-                                                                  unsigned int* channel_count_out);

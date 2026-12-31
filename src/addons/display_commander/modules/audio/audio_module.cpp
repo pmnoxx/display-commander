@@ -43,9 +43,7 @@ struct AudioUiSamplerSnapshot {
     unsigned int meter_effective_count = 0;
     std::vector<float> meter_peaks_0_1;
     bool meter_valid = false;
-    unsigned int session_channel_count = 0;
-    std::vector<float> session_channel_volumes_0_1;
-    bool session_channel_valid = false;
+    std::vector<float> session_channel_volumes_0_1;  // Empty when the game has no control for them
 };
 
 std::atomic<std::shared_ptr<const AudioUiSamplerSnapshot>> g_audio_ui_sampler_snapshot;
@@ -76,17 +74,14 @@ void RunAudioUiSamplerThread() {
             snap->device_info_valid = prev->device_info_valid;
         }
 
-        snap->meter_valid = GetAudioMeterPeaksForUi_AssumeComInitialized(&snap->meter_effective_count,
-                                                                           &snap->meter_peaks_0_1);
+            snap->meter_valid = GetAudioMeterPeaksForUi_AssumeComInitialized(&snap->meter_effective_count,
+                                                                               &snap->meter_peaks_0_1);
 
-        if (!IsUsingWine() && ((tick % 5u) == 0u)) {
-            snap->session_channel_valid = GetAllChannelVolumesForCurrentProcess_AssumeComInitialized(
-                &snap->session_channel_volumes_0_1, &snap->session_channel_count);
-        } else if (prev) {
-            snap->session_channel_volumes_0_1 = prev->session_channel_volumes_0_1;
-            snap->session_channel_count = prev->session_channel_count;
-            snap->session_channel_valid = prev->session_channel_valid;
-        }
+            if (!IsUsingWine() && ((tick % 5u) == 0u)) {
+                GetAllChannelVolumesForCurrentProcess(&snap->session_channel_volumes_0_1);
+            } else if (prev) {
+                snap->session_channel_volumes_0_1 = prev->session_channel_volumes_0_1;
+            }
 
         g_audio_ui_sampler_snapshot.store(snap, std::memory_order_release);
         tick++;
@@ -129,8 +124,7 @@ const char* GetAudioChannelLabel(unsigned int channel_index, unsigned int channe
 void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     CALL_GUARD_NO_TS();
     g_rendering_ui_section.store("ui:tab:main_new:audio:entry", std::memory_order_release);
-    std::shared_ptr<const AudioUiSamplerSnapshot> snap =
-        g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+    const std::shared_ptr<const AudioUiSamplerSnapshot> snap = GetSnapshotToDraw();
 
     // Default output device format info (channel config, Hz, bits, format, extension, device name)
     g_rendering_ui_section.store("ui:tab:main_new:audio:device_info", std::memory_order_release);
@@ -248,13 +242,9 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
 
     if (!IsUsingWine()) {
         g_rendering_ui_section.store("ui:tab:main_new:audio:per_channel_volume", std::memory_order_release);
-        unsigned int channel_count = 0;
-        const bool have_channel_volume =
-            snap && snap->session_channel_valid && snap->session_channel_count >= 1
-            && snap->session_channel_volumes_0_1.size() == snap->session_channel_count;
-        if (have_channel_volume) {
-            channel_count = snap->session_channel_count;
+        if (snap && !snap->session_channel_volumes_0_1.empty()) {
             const std::vector<float>& channel_vols = snap->session_channel_volumes_0_1;
+            const unsigned int channel_count = static_cast<unsigned int>(channel_vols.size());
             if (imgui.TreeNodeEx("Per-channel volume", ImGuiTreeNodeFlags_DefaultOpen)) {
                 static std::vector<float> s_perch_vu_display_smoothed;
                 static unsigned int s_perch_vu_display_count_stored = 0;

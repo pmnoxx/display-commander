@@ -422,14 +422,6 @@ std::string ComboSettingEnum<EnumType>::GetValueAsString() const {
 }
 
 template <typename EnumType>
-int ComboSettingEnum<EnumType>::GetDefaultValue() const {
-    int effective;
-    display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_, &effective);
-    const int max_index = static_cast<int>(labels_.size()) - 1;
-    return std::max(0, std::min(max_index, effective));
-}
-
-template <typename EnumType>
 void ComboSettingEnum<EnumType>::SetValue(int value) {
     value_ = std::max(0, std::min(static_cast<int>(labels_.size()) - 1, value));
     Save();

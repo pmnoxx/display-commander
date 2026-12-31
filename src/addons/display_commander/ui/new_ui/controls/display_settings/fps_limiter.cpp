@@ -389,7 +389,8 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
                 "When enabled, cap FPS when the game window is in the background. Slider sets the limit (default 60).");
         }
         imgui.SameLine();
-        if (fps_limit_enabled && !settings::g_mainTabSettings.background_fps_enabled.GetValue()) {
+        const bool background_disabled = !fps_limit_enabled || !background_fps_enabled;
+        if (background_disabled) {
             imgui.BeginDisabled();
         }
         float current_bg = settings::g_mainTabSettings.fps_limit_background.GetValue();
@@ -398,7 +399,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         if (SliderFloatSetting(settings::g_mainTabSettings.fps_limit_background, "Background FPS Limit", fmt_bg,
                                imgui)) {
         }
-        if (fps_limit_enabled && !settings::g_mainTabSettings.background_fps_enabled.GetValue()) {
+        if (background_disabled) {
             imgui.EndDisabled();
         }
         if (imgui.IsItemHovered()) {

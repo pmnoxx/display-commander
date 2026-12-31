@@ -47,6 +47,7 @@
 - [bugfix] [ui] **Sound bars on the OSD** - The box "Overlay" beside "Enable Audio" shows the volume bars on the OSD. It did nothing before. Of two audio devices with the same name, both can be chosen.
 - [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
 - [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
+- [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander fill its log or search its lists each time. It no longer does. The open section "Reshade DLL" no longer lowers the FPS.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

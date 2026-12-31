@@ -300,6 +300,11 @@ FILETIME GetModuleFileTime(HMODULE hModule) {
 
 // Fills ModuleInfo from HMODULE using system calls. Call without holding g_module_srwlock.
 static void FillModuleInfoFromHandle(HMODULE hMod, const std::wstring& moduleName, ModuleInfo& out) {
+    {
+        // Known already: TryAddModuleUnderLock will not use it, and reading the file takes time.
+        utils::SRWLockShared lock(utils::g_module_srwlock);
+        if (g_module_handles.contains(hMod)) return;
+    }
     out.hModule = hMod;
     out.moduleName = moduleName;
     out.loadedBeforeHooks = false;

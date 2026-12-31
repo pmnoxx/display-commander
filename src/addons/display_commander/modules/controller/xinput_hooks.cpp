@@ -10,6 +10,7 @@
 #include "../../utils/detour_call_tracker.hpp"
 #include "../../utils/general_utils.hpp"
 #include "../../utils/logging.hpp"
+#include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/timing.hpp"
 #include "input_remapping.hpp"
 #include "xinput_widget.hpp"
@@ -20,6 +21,7 @@
 // Libraries <standard C++>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <optional>
 #include <string>
@@ -52,8 +54,12 @@ std::array<XInputGetStateEx_pfn, 5> original_xinput_get_state_ex_procs = {};
 std::array<XInputGetState_pfn, 5> original_xinput_get_state_procs = {};
 std::array<XInputSetState_pfn, 5> original_xinput_set_state_procs = {};
 
-// Packet number tracking for each controller (0-3)
-static std::array<DWORD, 4> g_packet_numbers = {};
+// What the game got last from each controller; the packet number counts the changes
+static SRWLOCK g_last_states_lock = SRWLOCK_INIT;
+static std::array<XINPUT_STATE, XUSER_MAX_COUNT> g_last_states = {};
+
+// The function that has set a controller vibrating, nullptr while it is still
+static std::array<std::atomic<XInputSetState_pfn>, XUSER_MAX_COUNT> g_vibrating = {};
 
 // Number of XInputGetState_Detour_Impl calls with dwUserIndex == 0 (game polling controller 0)
 static std::atomic<std::uint64_t> g_getstate_userindex0_calls{0};
@@ -305,15 +311,7 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
         result = ERROR_SUCCESS;
     }
 
-    // Override packet number with our tracked value just before returning
-    if (dwUserIndex < 4 && pState != nullptr) {
-        // If we spoofed the connection, increment our tracked packet number
-        g_packet_numbers[dwUserIndex]++;
-        // Always override with our tracked packet number
-        pState->dwPacketNumber = g_packet_numbers[dwUserIndex];
-    }
-
-    // Apply A/B button swapping if enabled
+    const bool module_on = g_controller_module_on.load();
     if (result == ERROR_SUCCESS) {
         // Mark controller as connected in shared state
         if (shared_state && dwUserIndex < XUSER_MAX_COUNT) {
@@ -357,41 +355,51 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
             }
         }
 
-        // Process input normally
-        if (shared_state && shared_state->swap_a_b_buttons.load()) {
-            const WORD buttons = pState->Gamepad.wButtons;
-            WORD swapped = buttons & ~(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B);
-            if (buttons & XINPUT_GAMEPAD_A) swapped |= XINPUT_GAMEPAD_B;
-            if (buttons & XINPUT_GAMEPAD_B) swapped |= XINPUT_GAMEPAD_A;
-            pState->Gamepad.wButtons = swapped;
+        const bool blocked = display_commanderhooks::ShouldBlockGamepadInput();
+        if (module_on) {
+            // While another program is in front the shortcuts and mapped keys rest too (keys that are down get released).
+            if (blocked && IsAppInBackground()) pState->Gamepad = {};
+
+            // Process input normally
+            if (shared_state && shared_state->swap_a_b_buttons.load()) {
+                const WORD buttons = pState->Gamepad.wButtons;
+                WORD swapped = buttons & ~(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B);
+                if (buttons & XINPUT_GAMEPAD_A) swapped |= XINPUT_GAMEPAD_B;
+                if (buttons & XINPUT_GAMEPAD_B) swapped |= XINPUT_GAMEPAD_A;
+                pState->Gamepad.wButtons = swapped;
+            }
+
+            // Apply stick mapping and center calibration
+            if (shared_state) {
+                ApplyThumbstickProcessing(pState, shared_state);
+            }
+
+            // Button remapping, Home chords and "Block Gamepad Input When Home Button Pressed"
+            display_commander::input_remapping::process_gamepad_input_for_remapping(dwUserIndex, pState);
+
+            // Process autofire
+            display_commander::widgets::xinput_widget::ProcessAutofire(dwUserIndex, pState);
         }
 
-        // Apply stick mapping and center calibration
-        if (shared_state) {
-            ApplyThumbstickProcessing(pState, shared_state);
+        if (blocked || (shared_state && shared_state->test_gamepad_suppression.load())) {
+            pState->Gamepad = {};
+        }
+        if (blocked && dwUserIndex < XUSER_MAX_COUNT) {
+            // Many games set the vibration only when it changes: the one from before would go on.
+            if (const XInputSetState_pfn set_state = g_vibrating[dwUserIndex].exchange(nullptr); set_state != nullptr) {
+                XINPUT_VIBRATION still{};
+                set_state(dwUserIndex, &still);
+            }
         }
 
-        // Button remapping, Home chords and "Block Gamepad Input When Home Button Pressed"
-        display_commander::input_remapping::process_gamepad_input_for_remapping(dwUserIndex, pState);
-
-        // Process autofire
-        display_commander::widgets::xinput_widget::ProcessAutofire(dwUserIndex, pState);
-
-        // Check if gamepad input should be suppressed - zero out all input if so
-        // (includes test checkbox: zeroes output for XInputGetState detours)
-        bool suppress_output = display_commanderhooks::ShouldBlockGamepadInput()
-                               || (shared_state && shared_state->test_gamepad_suppression.load());
-        if (suppress_output) {
-            // Clear all buttons
-            pState->Gamepad.wButtons = 0;
-            // Clear stick inputs
-            pState->Gamepad.sThumbLX = 0;
-            pState->Gamepad.sThumbLY = 0;
-            pState->Gamepad.sThumbRX = 0;
-            pState->Gamepad.sThumbRY = 0;
-            // Clear trigger inputs
-            pState->Gamepad.bLeftTrigger = 0;
-            pState->Gamepad.bRightTrigger = 0;
+        if (dwUserIndex < XUSER_MAX_COUNT) {
+            utils::SRWLockExclusive lock(g_last_states_lock);
+            XINPUT_STATE& last = g_last_states[dwUserIndex];
+            if (memcmp(&last.Gamepad, &pState->Gamepad, sizeof(last.Gamepad)) != 0) {
+                last.Gamepad = pState->Gamepad;
+                ++last.dwPacketNumber;
+            }
+            pState->dwPacketNumber = last.dwPacketNumber;
         }
 
         // Always update the UI state with the original state (before suppression/modifications)

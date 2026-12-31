@@ -905,7 +905,6 @@ void ApplyCursorLock(bool app_in_background) {
             SetCursor_Direct(LoadCursor(nullptr, IDC_ARROW));
         } else {
             ClipCursorToGameWindow();
-            RestoreClipCursor();
         }
     } else if (settings::g_mainTabSettings.unclip_cursor_enabled.GetValue()) {
         ReleaseOwnedClipCursor();
@@ -968,6 +967,10 @@ void ClipCursorToGameWindow() {
         if (GetWindowInfo(hwnd, &info)) {
             RECT window_rect = info.rcClient;
             AcquireSRWLockExclusive(&s_clip_lock);
+            // A smaller area of the game counts, a larger one does not let the cursor out.
+            if (RECT both{}; NonEmptyRect(s_last_clip_cursor) && IntersectRect(&both, &window_rect, &s_last_clip_cursor)) {
+                window_rect = both;
+            }
             RecordAppliedClipLocked(ClipCursor_Direct(&window_rect), &window_rect);
             ReleaseSRWLockExclusive(&s_clip_lock);
             LogInfo("ClipCursorToGameWindow: Clipped cursor to game client rect (%ld,%ld) to (%ld,%ld)",

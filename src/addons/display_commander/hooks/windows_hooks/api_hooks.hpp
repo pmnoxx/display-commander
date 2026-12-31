@@ -29,7 +29,6 @@ using CreateWindowExW_pfn = HWND(WINAPI*)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, i
                                           LPVOID);
 using SetCursor_pfn = HCURSOR(WINAPI*)(HCURSOR);
 using ShowCursor_pfn = int(WINAPI*)(BOOL);
-using AddVectoredExceptionHandler_pfn = PVOID(WINAPI*)(ULONG, PVECTORED_EXCEPTION_HANDLER);
 
 // API hook function pointers
 extern GetFocus_pfn GetFocus_Original;
@@ -52,7 +51,6 @@ extern GetClientRect_pfn GetClientRect_Original;
 extern CreateWindowExW_pfn CreateWindowExW_Original;
 extern SetCursor_pfn SetCursor_Original;
 extern ShowCursor_pfn ShowCursor_Original;
-extern AddVectoredExceptionHandler_pfn AddVectoredExceptionHandler_Original;
 
 // True minimized state, bypassing IsIconic detour (e.g. for ApplyWindowChange - do not move/resize minimized windows).
 bool IsIconic_direct(HWND hwnd);
@@ -89,9 +87,6 @@ HWND WINAPI CreateWindowExW_Detour(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR
                                    LPVOID lpParam);
 HCURSOR WINAPI SetCursor_Detour(HCURSOR hCursor);
 int WINAPI ShowCursor_Detour(BOOL bShow);
-PVOID WINAPI AddVectoredExceptionHandler_Detour(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler);
-// Bypass detour: register vectored exception handler with real API (e.g. for process_exit_hooks).
-PVOID AddVectoredExceptionHandler_Direct(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler);
 
 // Hook management
 bool InstallApiHooks();

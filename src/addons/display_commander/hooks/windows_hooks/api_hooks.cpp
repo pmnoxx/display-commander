@@ -43,7 +43,6 @@ GetClientRect_pfn GetClientRect_Original = nullptr;
 CreateWindowExW_pfn CreateWindowExW_Original = nullptr;
 SetCursor_pfn SetCursor_Original = nullptr;
 ShowCursor_pfn ShowCursor_Original = nullptr;
-AddVectoredExceptionHandler_pfn AddVectoredExceptionHandler_Original = nullptr;
 
 // Hook state
 static std::atomic<bool> g_api_hooks_installed{false};
@@ -495,41 +494,6 @@ int WINAPI ShowCursor_Detour(BOOL bShow) {
     return result;
 }
 
-static std::atomic<bool> installed_dc_addvectoredexceptionhandler_hook{false};
-
-// Hooked AddVectoredExceptionHandler function
-PVOID WINAPI AddVectoredExceptionHandler_Detour(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler) {
-    CALL_GUARD(utils::get_now_ns());
-    // Log the call for debugging
-    LogDebug("AddVectoredExceptionHandler_Detour: First=%lu, Handler=0x%p", First, Handler);
-    if (installed_dc_addvectoredexceptionhandler_hook) {
-        // return error
-        //    return nullptr;
-    }
-
-    // replace with our own handler
-
-    // Call original function
-    auto result = AddVectoredExceptionHandler_Original ? AddVectoredExceptionHandler_Original(First, Handler)
-                                                       : AddVectoredExceptionHandler(First, Handler);
-
-    // Note: if this causes issues with anti-check disable
-    // For example add detection, and then don't call.
-    AddVectoredExceptionHandler_Original
-        ? AddVectoredExceptionHandler_Original(First, &process_exit_hooks::VectoredExceptionHandler)
-        : AddVectoredExceptionHandler(First, &process_exit_hooks::VectoredExceptionHandler);
-
-    return result;
-}
-
-PVOID AddVectoredExceptionHandler_Direct(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler) {
-    CALL_GUARD_NO_TS();
-    installed_dc_addvectoredexceptionhandler_hook.store(true, std::memory_order_release);
-
-    return AddVectoredExceptionHandler_Original ? AddVectoredExceptionHandler_Original(First, Handler)
-                                                : AddVectoredExceptionHandler(First, Handler);
-}
-
 HRESULT CreateDXGIFactory1_Direct(REFIID riid, void** ppFactory) {
     CALL_GUARD_NO_TS();
     if (ppFactory == nullptr) {
@@ -674,13 +638,6 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable CreateWindowExW hook");
     }
 
-    // Hook AddVectoredExceptionHandler
-    if (!CreateAndEnableHook(AddVectoredExceptionHandler, AddVectoredExceptionHandler_Detour,
-                             reinterpret_cast<LPVOID*>(&AddVectoredExceptionHandler_Original),
-                             "AddVectoredExceptionHandler")) {
-        LogError("Failed to create and enable AddVectoredExceptionHandler hook");
-    }
-
     LogInfo("Windows API hooks installed successfully");
 
     // Mark Windows API hooks as installed
@@ -799,7 +756,6 @@ void UninstallApiHooks() {
     MH_RemoveHook(CreateWindowExW);
     MH_RemoveHook(SetCursor);
     MH_RemoveHook(ShowCursor);
-    MH_RemoveHook(AddVectoredExceptionHandler);
 
     // Clean up
     GetFocus_Original = nullptr;
@@ -822,7 +778,6 @@ void UninstallApiHooks() {
     CreateWindowExW_Original = nullptr;
     SetCursor_Original = nullptr;
     ShowCursor_Original = nullptr;
-    AddVectoredExceptionHandler_Original = nullptr;
 
     g_api_hooks_installed.store(false);
     LogInfo("API hooks uninstalled successfully");

@@ -344,7 +344,7 @@ void InputRemapper::load_settings() {
     // Load default input method
     int default_method = static_cast<int>(_default_input_method);  // Get current default value
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "DefaultMethod", default_method);
-    _default_input_method = static_cast<KeyboardInputMethod>(default_method);
+    _default_input_method = static_cast<KeyboardInputMethod>(std::clamp(default_method, 0, 3));
 
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "RemovedButtons", _removed_buttons);
 

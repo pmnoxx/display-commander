@@ -495,10 +495,9 @@ const char* GetWindowMessageName(UINT message_id) {
 
 // Hooks a window the game presents to (once per window) and makes it the game window.
 bool InstallWindowProcHooks(HWND target_hwnd) {
-    if (target_hwnd == nullptr || !IsWindow(target_hwnd) || !IsWindowFromCurrentProcess(target_hwnd)) {
+    if (!IsWindowFromCurrentProcess(target_hwnd)) {
         return false;
     }
-    g_wndproc_lock_initialized.store(true);
     {
         // Stored before the swap: messages can arrive at once.
         utils::SRWLockExclusive guard(utils::g_wndproc_map_lock);
@@ -514,16 +513,10 @@ bool InstallWindowProcHooks(HWND target_hwnd) {
 }
 
 void UninstallWindowProcHooks() {
-    g_sent_activate.store(false);
-    if (!g_wndproc_lock_initialized.load()) {
-        return;
-    }
     utils::SRWLockExclusive guard(utils::g_wndproc_map_lock);
-    for (const auto& kv : g_original_wndproc) {
-        HWND hwnd = kv.first;
-        WNDPROC orig = kv.second;
+    for (const auto& [hwnd, original] : g_original_wndproc) {
         if (IsWindow(hwnd)) {
-            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original));
         }
     }
     g_original_wndproc.clear();

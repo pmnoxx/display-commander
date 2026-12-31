@@ -1003,11 +1003,7 @@ static void DrawDisplaySettings_FpsLimiterAdvanced(display_commander::ui::IImGui
             bool pcl_stats = settings::g_mainTabSettings.pcl_stats_enabled.GetValue();
             if (imgui.Checkbox("PCL stats for injected reflex", &pcl_stats)) {
                 settings::g_mainTabSettings.pcl_stats_enabled.SetValue(pcl_stats);
-                HWND game_window = display_commanderhooks::GetGameWindow();
-                if (game_window != nullptr && pcl_stats) {
-                    display_commanderhooks::InstallWindowProcHooks(game_window);
-                    ReflexProvider::EnsurePCLStatsInitialized();
-                }
+                if (pcl_stats) ReflexProvider::EnsurePCLStatsInitialized();
             }
         }
     };

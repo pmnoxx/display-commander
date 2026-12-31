@@ -41,6 +41,14 @@ const char* const HOTKEY_KEYS[] = {
     "HotkeyMoveToPrimary",
     "HotkeyMoveToSecondary",
 };
+// Where the hotkeys of the Audio module were before it had its own; read while the new one is not set.
+const char* const AUDIO_HOTKEYS[][2] = {
+    {"ModuleHotkey_audio_mute_unmute", "HotkeyMuteUnmute"},
+    {"ModuleHotkey_audio_volume_up", "HotkeyVolumeUp"},
+    {"ModuleHotkey_audio_volume_down", "HotkeyVolumeDown"},
+    {"ModuleHotkey_audio_system_volume_up", "HotkeySystemVolumeUp"},
+    {"ModuleHotkey_audio_system_volume_down", "HotkeySystemVolumeDown"},
+};
 constexpr size_t NUM_HOTKEY_KEYS = sizeof(HOTKEY_KEYS) / sizeof(HOTKEY_KEYS[0]);
 
 SRWLOCK g_hotkeys_file_lock = SRWLOCK_INIT;  // For Get- and SetHotkeyValue: the user interface and the monitoring thread
@@ -282,6 +290,11 @@ bool GetHotkeyValue(const char* key, std::string& value) {
     ::utils::SRWLockExclusive lock(g_hotkeys_file_lock);
     if (!g_hotkeys_loaded && !LoadHotkeysFile()) return false;
     auto it = g_hotkeys_cache.find(key);
+    if (it == g_hotkeys_cache.end()) {
+        for (const auto& [name, old_name] : AUDIO_HOTKEYS) {
+            if (strcmp(key, name) == 0) it = g_hotkeys_cache.find(old_name);
+        }
+    }
     if (it == g_hotkeys_cache.end()) return false;
     value = it->second;
     return true;

@@ -4,6 +4,7 @@
 #include "string_utils.hpp"
 
 // Libraries <standard C++>
+#include <cstring>
 #include <fstream>
 #include <string>
 
@@ -16,6 +17,16 @@ bool IsPathSymlink(const std::filesystem::path& path) {
         return false;
     }
     return std::filesystem::is_symlink(st);
+}
+
+std::ifstream OpenTextFile(const std::filesystem::path& path) {
+    std::ifstream file(path);
+    char mark[3] = {};
+    if (!file.read(mark, sizeof(mark)) || std::memcmp(mark, "\xEF\xBB\xBF", sizeof(mark)) != 0) {
+        file.clear();
+        file.seekg(0);
+    }
+    return file;
 }
 
 bool WriteTextFileReplace(const std::filesystem::path& path, std::string_view text, std::string_view log_tag) {

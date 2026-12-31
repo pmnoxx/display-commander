@@ -84,7 +84,7 @@ struct ConfigSection {
 class IniFile {
    public:
     bool LoadFromFile(const std::filesystem::path& filepath) {
-        std::ifstream file(filepath);
+        std::ifstream file = display_commander::utils::OpenTextFile(filepath);
         if (!file.is_open()) return false;
 
         sections_.clear();

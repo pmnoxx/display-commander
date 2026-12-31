@@ -203,7 +203,7 @@ bool LoadHotkeysFile() {
         }
     }
 
-    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
+    std::ifstream file = display_commander::utils::OpenTextFile(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         g_hotkeys_loaded = true;
         std::error_code ec;

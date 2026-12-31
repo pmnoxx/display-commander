@@ -956,8 +956,7 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
     const bool delay_first_500_frames = settings::g_advancedTabSettings.reflex_delay_first_500_frames.GetValue();
     const uint64_t current_frame_id = current_frame_id_for_slot;
 
-    // Override game Reflex when effective reflex mode (from FPS limiter + main tab reflex combo) is not "Game Defaults"
-    bool override_game_reflex_settings = (GetEffectiveReflexMode() != OnPresentReflexMode::kGameDefaults);
+    bool override_game_reflex_settings = ShouldOverrideGameReflex();
     if (delay_first_500_frames && current_frame_id < 500) {
         override_game_reflex_settings = false;
     }
@@ -1102,6 +1101,13 @@ bool ShouldReflexBeEnabled() {
         return p.low_latency;
     }
     return (mode == OnPresentReflexMode::kLowLatency || mode == OnPresentReflexMode::kLowLatencyBoost);
+}
+
+// Display Commander sets the sleep mode instead of the game. Also with "Game Defaults" (then with the game's own low
+// latency and boost) when the limiter mode is Reflex: the FPS limit is a part of the sleep mode.
+bool ShouldOverrideGameReflex() {
+    return GetEffectiveReflexMode() != OnPresentReflexMode::kGameDefaults
+           || (ShouldUseReflexAsFpsLimiter() && GetTargetFps() > 0.0f);
 }
 
 bool GetReflexLowLatency() {

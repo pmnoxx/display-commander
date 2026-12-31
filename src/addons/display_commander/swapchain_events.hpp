@@ -82,6 +82,7 @@ float GetTargetFps();
 // Reflex enable/params derived from FPS limiter mode (Main tab: onpresent_reflex_mode, reflex_limiter_reflex_mode,
 // reflex_disabled_limiter_mode). Use these instead of deprecated reflex_enable / reflex_low_latency / reflex_boost.
 bool ShouldReflexBeEnabled();
+bool ShouldOverrideGameReflex();
 bool ShouldReflexLowLatencyBeEnabled();
 bool ShouldReflexBoostBeEnabled();
 /** True only when FPS limiter mode is Reflex: use Reflex minimumIntervalUs for FPS limiting. */

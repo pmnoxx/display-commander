@@ -10,6 +10,7 @@
 - [bugfix] [ui] **One switch for each tab** - "Show Controller Tab" and "Show ReShade Tab" in the "Modules" section of the Main tab did nothing: these tabs follow the "Tab" checkbox beside the module. They are gone now, and so is "Show All Tabs", which only brought the Hotkeys tab back.
 - [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
 - [bugfix] [ui] **FPS limiter section** - The lines about Reflex show what is really running, and there is no red "FAIL" when Reflex is only switched off in the game. The help texts are written for users now, and the preset that is really the default is marked as such.
+- [bugfix] [ui] **Buttons on the Main tab** - "Log" opens the right file, and "Minimize Window" works in games that run in a window. "Apply Changes" and the OSD row "Sim Start to Present Latency" are gone: the button did nothing, and the row showed something else.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

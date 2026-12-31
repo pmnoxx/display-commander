@@ -97,30 +97,6 @@ static void DrawImportantInfo_FrameTimeGraphContent(display_commander::ui::IImGu
     imgui.TextUnformatted(oss.str().c_str());
     imgui.SameLine();
     imgui.TextColored(ui::colors::TEXT_VALUE, "(smoothed)");
-
-    oss.str("");
-    oss.clear();
-    float current_fps = 0.0f;
-    const uint32_t head = ::g_perf_ring.GetHead();
-    const uint32_t count = ::g_perf_ring.GetCountFromHead(head);
-    if (count > 0) {
-        const ::PerfSample last_sample = ::g_perf_ring.GetSampleWithHead(0, head);
-        if (last_sample.dt > 0.0f) current_fps = 1.0f / last_sample.dt;
-    }
-
-    if (current_fps > 0.0f) {
-        float frame_time_ms = 1000.0f / current_fps;
-        float sleep_duration_ms = static_cast<float>(::fps_sleep_after_on_present_ns.load()) / utils::NS_TO_MS;
-        float latency_ms = frame_time_ms - sleep_duration_ms;
-
-        static double sim_start_to_present_latency_ms = 0.0;
-        sim_start_to_present_latency_ms = (sim_start_to_present_latency_ms * 0.99 + latency_ms * 0.01);
-        oss << "Sim Start to Present Latency: " << std::fixed << std::setprecision(3) << sim_start_to_present_latency_ms
-            << " ms";
-        imgui.TextUnformatted(oss.str().c_str());
-        imgui.SameLine();
-        imgui.TextColored(ui::colors::TEXT_HIGHLIGHT, "(frame_time - sleep_duration)");
-    }
 }
 
 static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapper& imgui) {

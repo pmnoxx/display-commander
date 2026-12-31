@@ -134,7 +134,8 @@ void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, Over
             (void)snprintf(buf, sizeof(buf), "%llu / %llu MiB", static_cast<unsigned long long>(used_mib),
                            static_cast<unsigned long long>(total_mib));
             OverlayTableRow_TextUnformatted(imgui, label_mode, "VRAM", "VRAM", buf, show_tooltips,
-                                            "GPU video memory used / budget (DXGI adapter memory budget).");
+                                            "Video memory this game uses / how much Windows lets it use. Other programs are not "
+                                            "counted.");
         } else {
             OverlayTableRow_TextColored(imgui, label_mode, "VRAM", "VRAM", ui::colors::TEXT_DIMMED, show_tooltips,
                                         "VRAM unavailable (DXGI adapter or budget query failed).", "%s", "N/A");

@@ -328,7 +328,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             settings::g_mainTabSettings.show_overlay_vram.SetValue(show_overlay_vram);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Shows GPU video memory used / budget (MiB) on the OSD (DXGI adapter).");
+            imgui.SetTooltipEx("Shows the video memory this game uses / how much Windows lets it use, on the OSD.");
         }
         imgui.NextColumn();
 

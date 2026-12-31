@@ -80,7 +80,8 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
                 imgui.Text("%llu / %llu MiB", static_cast<unsigned long long>(used_mib),
                            static_cast<unsigned long long>(total_mib));
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx("GPU video memory used / budget (DXGI adapter memory budget).");
+                    imgui.SetTooltipEx(
+                        "Video memory this game uses / how much Windows lets it use. Other programs are not counted.");
                 }
             } else {
                 imgui.TextColored(ui::colors::TEXT_LABEL, "VRAM:");

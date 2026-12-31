@@ -7,6 +7,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <reshade.hpp>
 #include <sstream>
 #include <string>
@@ -17,6 +18,7 @@
 #include "detour_call_tracker.hpp"
 #include "../globals.hpp"
 #include "logging.hpp"
+#include "srwlock_wrapper.hpp"
 #include "string_utils.hpp"
 #include "../settings/main_tab_settings.hpp"
 
@@ -221,8 +223,7 @@ SHORT FloatToShort(float value) {
     return static_cast<SHORT>((value + 1.0f) / 2.0f * 65535.0f + (-32768.0f));
 }
 
-// Get DLL version string (e.g., "570.6.2")
-std::string GetDLLVersionString(const std::wstring& dllPath) {
+static std::string ReadDLLVersionString(const std::wstring& dllPath) {
     // Load version.dll dynamically if not already loaded
     if (!LoadVersionDLL()) {
         LogWarn("GetDLLVersionString: Failed to load version.dll");
@@ -261,6 +262,34 @@ std::string GetDLLVersionString(const std::wstring& dllPath) {
     snprintf(versionStr, sizeof(versionStr), "%lu.%lu.%lu.%lu", major, minor, build, revision);
 
     return std::string(versionStr);
+}
+
+// Get DLL version string (e.g., "570.6.2"). The window and the OSD ask in every frame, and reading a file takes 0.3 ms:
+// look once a second whether the file changed, and read it again only then.
+std::string GetDLLVersionString(const std::wstring& dllPath) {
+    struct Known {
+        ULONGLONG checked_ms;
+        FILETIME written;
+        std::string version;
+    };
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static std::map<std::wstring, Known> known;
+
+    const ULONGLONG now_ms = GetTickCount64();
+    Known last = {};
+    {
+        utils::SRWLockShared shared(lock);
+        const auto it = known.find(dllPath);
+        if (it != known.end()) last = it->second;
+    }
+    if (last.checked_ms != 0 && now_ms - last.checked_ms < 1000) return last.version;
+    WIN32_FILE_ATTRIBUTE_DATA file = {};  // all 0 without the file
+    GetFileAttributesExW(dllPath.c_str(), GetFileExInfoStandard, &file);
+    const bool same = last.checked_ms != 0 && CompareFileTime(&last.written, &file.ftLastWriteTime) == 0;
+    const std::string version = same ? last.version : ReadDLLVersionString(dllPath);
+    utils::SRWLockExclusive exclusive(lock);
+    known[dllPath] = {now_ms, file.ftLastWriteTime, version};
+    return version;
 }
 
 std::string GetDLLProductNameUtf8(const std::wstring& dllPath) {

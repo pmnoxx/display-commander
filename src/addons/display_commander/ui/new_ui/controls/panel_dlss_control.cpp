@@ -233,8 +233,16 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
             "and subfolder.");
     }
     if (dlss_override_enabled) {
-        std::vector<std::string> subfolders = GetDlssOverrideSubfolderNames();
-        auto draw_dll_row = [&subfolders, &imgui](const char* label, bool* p_check,
+        // Looking at the folders in every frame costs FPS: once a second, and at once after a change here.
+        static std::vector<std::string> subfolders;
+        static DlssOverrideDllStatus folder_status[3];
+        static ULONGLONG looked_ms = 0;
+        const bool look = looked_ms == 0 || GetTickCount64() - looked_ms >= 1000;
+        if (look) {
+            subfolders = GetDlssOverrideSubfolderNames();
+            looked_ms = GetTickCount64();
+        }
+        auto draw_dll_row = [look, &imgui](const char* label, bool* p_check,
                                                   ui::new_ui::StringSetting& subfolder_setting, int dll_index) {
             imgui.Checkbox(label, p_check);
             std::string current_sub = subfolder_setting.GetValue();
@@ -257,20 +265,25 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                                  combo_label)) {
                 if (imgui.Selectable("(root folder)", current_sub.empty())) {
                     subfolder_setting.SetValue("");
+                    looked_ms = 0;
                 }
                 for (size_t i = 0; i < subfolders.size(); ++i) {
                     bool selected = (current_index == static_cast<int>(i));
                     if (imgui.Selectable(subfolders[i].c_str(), selected)) {
                         subfolder_setting.SetValue(subfolders[i]);
+                        looked_ms = 0;
                     }
                 }
                 imgui.EndCombo();
             }
             {
-                std::string effective_folder =
-                    display_commander::utils::FilesystemPathToUtf8(GetEffectiveDefaultDlssOverrideFolder(current_sub));
-                DlssOverrideDllStatus st =
-                    GetDlssOverrideFolderDllStatus(effective_folder, (dll_index == 0), (dll_index == 1), (dll_index == 2));
+                DlssOverrideDllStatus& st = folder_status[dll_index];
+                if (look) {
+                    std::string effective_folder = display_commander::utils::FilesystemPathToUtf8(
+                        GetEffectiveDefaultDlssOverrideFolder(current_sub));
+                    st = GetDlssOverrideFolderDllStatus(effective_folder, (dll_index == 0), (dll_index == 1),
+                                                        (dll_index == 2));
+                }
                 if (st.dlls.size() > static_cast<size_t>(dll_index)) {
                     const DlssOverrideDllEntry& e = st.dlls[dll_index];
                     imgui.SameLine();
@@ -308,6 +321,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
             std::string err;
             if (CreateDlssOverrideSubfolder(name, &err)) {
                 dlss_add_folder_buf[0] = '\0';
+                looked_ms = 0;
             } else if (!err.empty()) {
                 LogError("DLSS override Add Folder: %s", err.c_str());
             }

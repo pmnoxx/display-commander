@@ -41,6 +41,7 @@
 - [bugfix] [ui] **Editing controller buttons** - A default shortcut that you deleted came back at the next start. "Edit" ignored "Enabled", and with another button it left the old entry in the list. Changing the list during the game could crash it.
 - [bugfix] **Controller** - "Block gamepad" also stops the vibration, and works with the Controller module switched off. "Swap A/B Buttons" had no effect in games that read the controller in an older way. "Suppress Windows Gaming Input" hides only controllers from the game, no longer other parts of Windows. The vibration test always ends after 10 seconds, "Test Both Motors" really tests both, and unticking "Enable XInput Hooks" works at once.
 - [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
+- [bugfix] [ui] **"Animation error" on the OSD** - It started with up to 1000 ms after it was switched on and took a long time to come down. It is right from the start now.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

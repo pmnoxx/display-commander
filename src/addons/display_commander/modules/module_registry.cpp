@@ -52,6 +52,7 @@ class ModuleConfigApiImpl : public ModuleConfigApi {
 
     void SetBool(std::string_view key, bool value) override {
         display_commander::config::set_config_value(section_.c_str(), std::string(key).c_str(), value);
+        display_commander::config::save_config("Module setting");
     }
 
    private:

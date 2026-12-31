@@ -626,9 +626,7 @@ void DrawOverlayVUBars(display_commander::ui::IImGuiWrapper& imgui, bool show_to
 }
 
 void DrawOverlay(display_commander::ui::IImGuiWrapper& imgui) {
-    if (settings::g_mainTabSettings.show_overlay_vu_bars.GetValue()) {
-        DrawOverlayVUBars(imgui, false);
-    }
+    DrawOverlayVUBars(imgui, false);
 }
 
 void DrawMainTabInline(display_commander::ui::IImGuiWrapper& imgui, reshade::api::effect_runtime* runtime) {

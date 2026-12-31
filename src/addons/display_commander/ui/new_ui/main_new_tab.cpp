@@ -735,7 +735,6 @@ void DrawAdhdMultiMonitorControls(display_commander::ui::IImGuiWrapper& imgui) {
                     settings::g_mainTabSettings.adhd_multi_monitor_enabled.GetValue() ? "enabled" : "disabled");
         }
     }
-    imgui.Unindent();
     imgui.EndGroup();
     if (imgui.IsItemHovered()) {
         adhd_multi_monitor::BackgroundWindowDebugInfo info = {};

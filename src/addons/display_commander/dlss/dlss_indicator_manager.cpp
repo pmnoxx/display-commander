@@ -13,7 +13,6 @@ DWORD DlssIndicatorManager::GetDlssIndicatorValue() {
     LONG result = RegOpenKeyExA(HKEY_LOCAL_MACHINE, REGISTRY_KEY_PATH, 0, KEY_READ, &h_key);
 
     if (result != ERROR_SUCCESS) {
-        LogInfo("DLSS Indicator: Failed to open registry key, error: %ld", result);
         return DISABLED_VALUE;
     }
 
@@ -25,7 +24,6 @@ DWORD DlssIndicatorManager::GetDlssIndicatorValue() {
                              reinterpret_cast<BYTE*>(&value), &value_size);
 
     if (result != ERROR_SUCCESS) {
-        LogInfo("DLSS Indicator: Failed to read registry value, error: %ld", result);
         value = DISABLED_VALUE;
     }
 

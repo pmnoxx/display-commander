@@ -147,7 +147,7 @@ class InputRemapper {
     void release_disconnected_gamepad(DWORD user_index);
 
     // Add/remove button remappings
-    void add_button_remap(const ButtonRemap &remap);
+    void add_button_remap(const ButtonRemap &remap, bool save = true);
     void remove_button_remap(WORD gamepad_button);
     void clear_all_remaps();
 

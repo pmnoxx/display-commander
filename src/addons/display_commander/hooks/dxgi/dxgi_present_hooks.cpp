@@ -307,7 +307,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChai
 
     HRESULT hr;
     if (ShouldPreventExclusiveFullscreen()) {
-        hr = IDXGISwapChain_SetFullscreenState_Original(This, false, pTarget);
+        hr = IDXGISwapChain_SetFullscreenState_Original(This, FALSE, nullptr);  // no target allowed here
     } else {
         hr = IDXGISwapChain_SetFullscreenState_Original(This, Fullscreen, pTarget);
     }

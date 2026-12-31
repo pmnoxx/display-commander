@@ -5,6 +5,7 @@
 #include "display_controls_restore.hpp"
 #include "display_controls_settings.hpp"
 #include "dm_host.hpp"
+#include "settings/main_tab_settings.hpp"
 #include "utils/logging.hpp"
 
 // Libraries <standard C++>
@@ -20,6 +21,12 @@ namespace {
 
 std::atomic<bool> g_startup_mode_handled{false};
 std::atomic<bool> g_startup_hdr_handled{false};
+
+// The saved mode and HDR are for the chosen display: while it is switched off, no other one gets them.
+bool IsChosenDisplayMissing(const displays::Snapshot& snapshot) {
+    const std::string target = settings::g_mainTabSettings.target_extended_display_device_id.GetValue();
+    return target.starts_with(R"(\\)") && displays::FindById(snapshot, target) == nullptr;
+}
 
 }  // namespace
 
@@ -41,6 +48,7 @@ void TryApplySavedModeOnStartup() {
         return;
     }
     const auto snapshot = displays::Get();
+    if (IsChosenDisplayMissing(*snapshot)) return;
     const displays::Display* active = ResolveActiveDisplay(*snapshot);
     if (active == nullptr || active->gdi_name.empty()) {
         return;
@@ -94,6 +102,7 @@ void TryApplySavedHdrOnStartup() {
         return;
     }
     const auto snapshot = displays::Get();
+    if (IsChosenDisplayMissing(*snapshot)) return;
     const displays::Display* active = ResolveActiveDisplay(*snapshot);
     if (active == nullptr || active->gdi_name.empty()) {
         return;

@@ -7,6 +7,7 @@
 #include "../ui/ui_display_tab.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/scoped_physical_dpi.hpp"
 #include "../display/display_cache.hpp"
 
 #include <sstream>
@@ -17,6 +18,7 @@ void ComputeDesiredSize(int display_width, int display_height, int& out_w, int& 
 // First function: Calculate and update global window state
 void CalculateWindowState(HWND hwnd, const char* reason) {
     if (hwnd == nullptr) return;
+    ScopedPhysicalDpi physical;  // the display cache is in physical pixels
 
     // First, determine the target monitor using display cache (no
     // FindTargetMonitor / MONITORINFOEXW)
@@ -203,6 +205,7 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
         LogWarnThrottled(10, "ApplyWindowChange: Invalid window handle 0x%p", hwnd);
         return;
     }
+    ScopedPhysicalDpi physical;
 
     // Do not apply position/size when window is minimized (use direct API so Continue Rendering spoof doesn't hide it).
     if (display_commanderhooks::IsIconic_direct(hwnd)) {
@@ -214,7 +217,7 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
     static bool suppression_hint_logged = false;
     if (!suppression_hint_logged && !settings::g_advancedTabSettings.suppress_window_changes.GetValue()) {
         LogInfo(
-            "To suppress ApplyWindowChange, set SuppressWindowChanges=1 in [DisplayCommander] section of "
+            "To suppress ApplyWindowChange, set SuppressWindowChanges=1 in [DisplayCommander.Safemode] section of "
             "DisplayCommander.ini");
         suppression_hint_logged = true;
     }
@@ -292,85 +295,10 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
             if (!s.needs_move) flags |= SWP_NOMOVE;
             if (s.style_changed || s.style_changed_ex) flags |= SWP_FRAMECHANGED;
 
-            float scaling_percentage_width = 1.0f;
-            float scaling_percentage_height = 1.0f;
-            {
-                const auto* disp = display_cache::g_displayCache.GetDisplay(s.current_monitor_index);
-                if (disp != nullptr) {
-                    float dpi = disp->GetDpiScaling();
-                    LogInfo(
-                        "ApplyWindowChange: Setting window position and size, target_x: %d, target_y: %d, target_w: "
-                        "%d, target_h: %d, dpi: %f",
-                        s.target_x, s.target_y, s.target_w, s.target_h, dpi);
-                }
-
-                // Print DPI using GetDpiForWindow with g_last_swapchain_hwnd
-                HWND swapchain_hwnd = g_last_swapchain_hwnd.load();
-                if (swapchain_hwnd != nullptr) {
-                    UINT dpi = GetDpiForWindow(swapchain_hwnd);
-                    LogInfo("ApplyWindowChange: Window DPI from GetDpiForWindow: %u", dpi);
-                } else {
-                    LogInfo("ApplyWindowChange: g_last_swapchain_hwnd is null, cannot get DPI");
-                }
-                // Method 2: Modern system DPI (Windows 10+)
-                UINT modern_system_dpi = GetDpiForSystem();
-                if (modern_system_dpi > 0) {
-                    float modern_scaling = (static_cast<float>(modern_system_dpi) / 96.0f) * 100.0f;
-                    LogInfo("ApplyWindowChange: Modern System DPI - DPI: %u, Scaling: %.0f%%", modern_system_dpi,
-                            modern_scaling);
-                }
-                // Query Windows display scaling settings
-                // Method 1: System DPI using GetDeviceCaps (works on all Windows versions)
-                HDC hdc = GetDC(swapchain_hwnd);
-                if (hdc != nullptr) {
-                    int system_dpi_x = GetDeviceCaps(hdc, LOGPIXELSX);
-                    int system_dpi_y = GetDeviceCaps(hdc, LOGPIXELSY);
-
-                    // Get virtual resolution (logical resolution before DPI scaling)
-                    int virtual_width = GetDeviceCaps(hdc, HORZRES);
-                    int virtual_height = GetDeviceCaps(hdc, VERTRES);
-
-                    // Get physical resolution (actual pixel resolution)
-                    int physical_width = GetDeviceCaps(hdc, DESKTOPHORZRES);
-                    int physical_height = GetDeviceCaps(hdc, DESKTOPVERTRES);
-
-                    ReleaseDC(swapchain_hwnd, hdc);
-
-                    // Prevent division by zero
-                    if (physical_width > 0 && physical_height > 0) {
-                        scaling_percentage_width =
-                            static_cast<float>(virtual_width) / static_cast<float>(physical_width);
-                        scaling_percentage_height =
-                            static_cast<float>(virtual_height) / static_cast<float>(physical_height);
-                    } else {
-                        LogWarn("ApplyWindowChange: Invalid physical resolution %dx%d, using default scaling",
-                                physical_width, physical_height);
-                        scaling_percentage_width = 1.0f;
-                        scaling_percentage_height = 1.0f;
-                    }
-                    LogInfo("ApplyWindowChange: Windows Display Scaling - Width: %.2f%%, Height: %.2f%%",
-                            100.0f * scaling_percentage_width, 100.0f * scaling_percentage_height);
-                    float scaling_percentage = (static_cast<float>(system_dpi_x) / 96.0f) * 100.0f;
-                    LogInfo("ApplyWindowChange: Windows Display Scaling - DPI: %d, Scaling: %.0f%%", system_dpi_x,
-                            scaling_percentage);
-                    // local_state.wr_current
-                    LogInfo("ApplyWindowChange: width %d -> %d height %d -> %d x: %d -> %d y: %d -> %d",
-                            s.wr_current.right - s.wr_current.left, s.target_w, s.wr_current.bottom - s.wr_current.top,
-                            s.target_h, s.wr_current.left, s.target_x, s.wr_current.top, s.target_y);
-                    LogInfo("ApplyWindowChange: Virtual Resolution: %dx%d, Physical Resolution: %dx%d", virtual_width,
-                            virtual_height, physical_width, physical_height);
-                }
-            }
-
-            // Calculate final dimensions with scaling
-            int final_width = static_cast<int>(round(s.target_w * scaling_percentage_width));
-            int final_height = static_cast<int>(round(s.target_h * scaling_percentage_height));
-
-            // Validate parameters before SetWindowPos call
-            if (final_width <= 0 || final_height <= 0) {
-                LogWarn("ApplyWindowChange: Invalid calculated dimensions %dx%d, skipping SetWindowPos", final_width,
-                        final_height);
-                return;
+            if (failed_tries <= 10) {
+                LogInfo("ApplyWindowChange: %ldx%ld at (%ld, %ld) -> %dx%d at (%d, %d)",
+                        s.wr_current.right - s.wr_current.left, s.wr_current.bottom - s.wr_current.top,
+                        s.wr_current.left, s.wr_current.top, s.target_w, s.target_h, s.target_x, s.target_y);
             }
 
             if (s.target_x < -32768 || s.target_x > 32767 || s.target_y < -32768 || s.target_y > 32767) {
@@ -379,16 +307,10 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
                 return;
             }
 
-            // Validate window handle
-            if (IsWindow(hwnd) == FALSE) {
-                LogWarnThrottled(10, "ApplyWindowChange: Invalid window handle 0x%p, skipping SetWindowPos", hwnd);
-                return;
-            }
-
             LogDebug("ApplyWindowChange: Calling SetWindowPos with x=%d, y=%d, w=%d, h=%d, flags=0x%x", s.target_x,
-                     s.target_y, final_width, final_height, flags);
+                     s.target_y, s.target_w, s.target_h, flags);
 
-            BOOL result = SetWindowPos(hwnd, nullptr, s.target_x, s.target_y, final_width, final_height, flags);
+            BOOL result = SetWindowPos(hwnd, nullptr, s.target_x, s.target_y, s.target_w, s.target_h, flags);
             if (result == FALSE) {
                 DWORD error = GetLastError();
                 LogError("ApplyWindowChange: SetWindowPos failed with error %lu (0x%lx)", error, error);
@@ -397,8 +319,8 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
                 // Fixed-size windows (SDL2) get their old size back through WM_GETMINMAXINFO: set it without asking.
                 RECT rect{};
                 if (s.needs_resize && GetWindowRect(hwnd, &rect) != FALSE
-                    && (rect.right - rect.left != final_width || rect.bottom - rect.top != final_height)) {
-                    SetWindowPos(hwnd, nullptr, s.target_x, s.target_y, final_width, final_height,
+                    && (rect.right - rect.left != s.target_w || rect.bottom - rect.top != s.target_h)) {
+                    SetWindowPos(hwnd, nullptr, s.target_x, s.target_y, s.target_w, s.target_h,
                                  flags | SWP_NOSENDCHANGING);
                 }
             }

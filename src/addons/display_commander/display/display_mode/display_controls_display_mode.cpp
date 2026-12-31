@@ -6,6 +6,7 @@
 #include "settings/main_tab_settings.hpp"
 #include "dm_host.hpp"
 #include "utils/logging.hpp"
+#include "utils/scoped_physical_dpi.hpp"
 #include "utils/srwlock_wrapper.hpp"
 
 // Libraries <standard C++>
@@ -94,39 +95,6 @@ bool GetPreferredMode(const std::wstring& gdi_name, UINT32& out_w, UINT32& out_h
     out_h = preferred.height;
     return true;
 }
-
-// Switches this thread to per-monitor-v2 DPI awareness for its lifetime so display mode queries report physical
-// pixels. No-op before Windows 10 1607 (no SetThreadDpiAwarenessContext).
-class ScopedPhysicalDpi {
-   public:
-    ScopedPhysicalDpi() {
-        const SetThreadDpiAwarenessContextFn set_fn = GetSetFn();
-        if (set_fn != nullptr) {
-            previous_ = set_fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        }
-    }
-    ~ScopedPhysicalDpi() {
-        const SetThreadDpiAwarenessContextFn set_fn = GetSetFn();
-        if (set_fn != nullptr && previous_ != nullptr) {
-            set_fn(previous_);
-        }
-    }
-    ScopedPhysicalDpi(const ScopedPhysicalDpi&) = delete;
-    ScopedPhysicalDpi& operator=(const ScopedPhysicalDpi&) = delete;
-
-   private:
-    using SetThreadDpiAwarenessContextFn = DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT);
-    static SetThreadDpiAwarenessContextFn GetSetFn() {
-        static const SetThreadDpiAwarenessContextFn fn = [] {
-            HMODULE user32 = GetModuleHandleW(L"user32.dll");
-            return user32 == nullptr ? nullptr
-                                     : reinterpret_cast<SetThreadDpiAwarenessContextFn>(
-                                           GetProcAddress(user32, "SetThreadDpiAwarenessContext"));
-        }();
-        return fn;
-    }
-    DPI_AWARENESS_CONTEXT previous_ = nullptr;
-};
 
 struct DxgiRate {
     UINT width = 0;

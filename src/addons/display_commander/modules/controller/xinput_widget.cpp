@@ -443,14 +443,8 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
 
 void XInputWidget::DrawEventCounters(display_commander::ui::IImGuiWrapper& imgui) {
     uint64_t total_events = g_shared_state->total_events.load();
-    uint64_t button_events = g_shared_state->button_events.load();
-    uint64_t stick_events = g_shared_state->stick_events.load();
-    uint64_t trigger_events = g_shared_state->trigger_events.load();
 
     imgui.Text("Total Events: %llu", total_events);
-    imgui.Text("Button Events: %llu", button_events);
-    imgui.Text("Stick Events: %llu", stick_events);
-    imgui.Text("Trigger Events: %llu", trigger_events);
 
     imgui.Spacing();
     imgui.Separator();

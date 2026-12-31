@@ -6,6 +6,9 @@
 // Source Code <Display Commander>
 #include "ui/new_ui/settings_wrapper.hpp"
 
+// Libraries <standard C++>
+#include <cstdint>
+
 namespace modules::display_controls {
 
 enum class HdrMode : int {
@@ -31,5 +34,8 @@ struct DisplayControlsSettings {
 };
 
 extern DisplayControlsSettings g_settings;
+
+DisplayPick ReadPick();
+void SavePick(const DisplayPick& pick);
 
 }  // namespace modules::display_controls

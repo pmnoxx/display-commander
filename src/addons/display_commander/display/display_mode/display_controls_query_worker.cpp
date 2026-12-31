@@ -78,11 +78,7 @@ bool IsUiOpen(ULONGLONG now) {
 
 ConfirmView ReadConfirmView() {
     const PendingConfirm& pending = GetPendingConfirm();
-    ConfirmView view;
-    view.active = pending.active;
-    view.deadline_ms = pending.deadline_ms;
-    view.title = pending.title;
-    return view;
+    return {pending.active, pending.deadline_ms, pending.title, pending.pick};
 }
 
 void DiscardConfirmSnapshotIfIdle() {
@@ -92,39 +88,42 @@ void DiscardConfirmSnapshotIfIdle() {
     }
 }
 
-bool ApplyResolutionSelection(const displays::Display& display, int width, int height, uint32_t refresh_num,
-                              uint32_t refresh_den) {
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
+bool ApplyModePick(const displays::Display& display, const DisplayPick& pick) {
+    const bool restore_new = BeginModeRestore(display);
+    const OwnedMode owned_before = GetOwnedMode();
     DEVMODEW before{};
-    if (!ReadCurrentDevMode(display, before)) {
+    const bool with_refresh = pick.refresh_rate_changed && pick.refresh_num > 0 && pick.refresh_den > 0;
+    if (!ReadCurrentDevMode(display, before)
+        || !ApplyDisplayMode(display, pick.width, pick.height, with_refresh ? pick.refresh_num : 0, pick.refresh_den)) {
+        if (restore_new) {
+            EndModeRestore();
+        }
         return false;
     }
-    if (!ApplyDisplayMode(display, width, height, refresh_num, refresh_den)) {
-        return false;
+    PendingConfirm& pending = GetPendingConfirm();
+    if (!pending.mode_changed) {  // later changes keep what the first unaccepted one goes back to
+        pending.mode_changed = true;
+        pending.revert_mode = before;
+        pending.revert_owned = owned_before;
+        pending.mode_restore_new = restore_new;
     }
-    g_settings.resolution_w.SetValue(width);
-    g_settings.resolution_h.SetValue(height);
-    g_settings.refresh_num.SetValue(static_cast<int>(refresh_num));
-    g_settings.refresh_den.SetValue(static_cast<int>(refresh_den));
-    BeginConfirmForModeChange(display, before, width, height, refresh_num, refresh_den);
+    std::string title = "Keep " + std::to_string(pick.width) + "x" + std::to_string(pick.height);
+    if (with_refresh) {
+        title += " @ " + RefreshLabel(pick);
+    }
+    AskToKeep(display, pick, title + "?");
     return true;
 }
 
-// Spec: When each selector applies (HDR). Force On / Force Off change HDR only when the display's start state is the
-// other way. Default, or the Force option that matches the start state, puts an applied display back to its start state.
-void ApplyHdrSelection(const displays::Display& display, HdrMode mode) {
+// Spec: When each selector applies (HDR). Default puts back the HDR state from before Display Commander changed it.
+void ApplyHdrPick(const displays::Display& display, HdrMode mode) {
     bool supported = false;
     bool enabled = false;
     if (!QueryWindowsHdr(display.gdi_name, supported, enabled)) {
         LogWarn("[display_controls] HDR query failed");
         return;
     }
-    if (!supported) {
-        if (mode == HdrMode::Default) {
-            g_settings.hdr.SetValue(HdrMode::Default);
-        }
+    if (!supported && mode != HdrMode::Default) {
         LogWarn("[display_controls] Active display does not support Windows HDR");
         return;
     }
@@ -133,12 +132,9 @@ void ApplyHdrSelection(const displays::Display& display, HdrMode mode) {
     bool target = start_enabled;
     if (mode != HdrMode::Default && (mode == HdrMode::ForceOn) != start_enabled) {
         target = mode == HdrMode::ForceOn;
-    } else if (!IsHdrApplied(display.gdi_name) && !IsHdrChangePending(display.gdi_name)) {
-        g_settings.hdr.SetValue(mode);
-        LogInfo("[display_controls] HDR %s: start state already %s, nothing to apply",
-                mode == HdrMode::Default ? "Default" : (mode == HdrMode::ForceOn ? "Force On" : "Force Off"),
-                start_enabled ? "on" : "off");
-        return;
+        if (target != original) {
+            SetHdrRestore(display.gdi_name, original ? 1 : 2);
+        }
     }
     if (enabled == target) {
         g_settings.hdr.SetValue(mode);
@@ -148,10 +144,16 @@ void ApplyHdrSelection(const displays::Display& display, HdrMode mode) {
         return;
     }
     if (!SetWindowsHdr(display.gdi_name, target)) {
+        SetHdrRestore(display.gdi_name, restore_before);
         return;
     }
-    g_settings.hdr.SetValue(mode);
-    BeginConfirmForHdrChange(display, enabled, before_setting, target);
+    if (!pending.hdr_changed) {
+        pending.hdr_changed = true;
+        pending.revert_hdr_enabled = enabled;
+        pending.revert_hdr_restore = restore_before;
+    }
+    pending.hdr_enabled = target;
+    AskToKeep(display, pick, target ? "Keep HDR On?" : "Keep HDR Off?");
 }
 
 // Caller holds g_apply_lock.
@@ -187,8 +189,11 @@ void RunCommand(const Command& command) {
         return;
     }
 
+    if (GetPendingConfirm().active && GetPendingConfirm().device != active->gdi_name) {
+        CancelPendingConfirm();  // an unaccepted change on another display
+    }
     if (command.kind == CommandKind::ApplyHdr) {
-        ApplyHdrSelection(*active, command.hdr);
+        ApplyHdrPick(*active, command.hdr);
         return;
     }
 

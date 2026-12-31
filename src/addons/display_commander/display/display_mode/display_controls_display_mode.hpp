@@ -42,7 +42,7 @@ struct ModeEntry {
 };
 
 const displays::Display* ResolveActiveDisplay(const displays::Snapshot& snapshot);
-// The game window's monitor (first display when there is no window). What Active Display "Default" follows.
+// The game window's monitor, null without a window. What Active Display "Default" follows.
 const displays::Display* ResolveWindowDisplay(const displays::Snapshot& snapshot);
 
 // Every resolution (highest to lowest) with its refresh rates, from one EnumDisplaySettingsExW pass. Slow (driver
@@ -66,24 +66,26 @@ bool FindPathForGdiName(const std::wstring& gdi_name, LUID& adapter_id, UINT32& 
 // that display are replaced by it (GetGameModeOverride). ApplyDisplayMode sets it; hz 0 = keep the display's current
 // refresh.
 struct OwnedMode {
-    std::wstring device;
+    std::wstring device;  // empty: no mode is owned
     DWORD width = 0;
     DWORD height = 0;
     DWORD hz = 0;
+    // Spec: Outside mode change. Until the module owns a mode again the combos show the current mode.
+    bool overridden_outside = false;
+
+    bool Matches(const DEVMODEW& mode) const {
+        return mode.dmPelsWidth == width && mode.dmPelsHeight == height && (hz == 0 || mode.dmDisplayFrequency == hz);
+    }
 };
 
-void SetOwnedMode(const std::wstring& device, DWORD width, DWORD height, DWORD hz);
-void ClearOwnedMode();
-// False when no mode is owned.
-bool GetOwnedMode(OwnedMode& out_mode);
+void SetOwnedMode(const OwnedMode& mode);
+OwnedMode GetOwnedMode();
 // Puts the owned mode back on gdi_name when the display no longer shows it (e.g. a Windows HDR toggle makes the driver
 // redo the mode set and drops a DSR resolution back to native). True when a re-apply was done and succeeded.
 bool ReapplyOwnedModeIfLost(const std::wstring& gdi_name, const char* reason);
 // Spec: Outside mode change. When the owned display no longer shows the owned mode and the module did not change it,
 // stops owning it and marks the session as overridden. Query worker only (one EnumDisplaySettingsExW call).
 void DetectOutsideModeChange();
-// True after an outside mode change until the module owns a mode again: the combos then show the current mode.
-bool IsModeOverriddenOutside();
 
 // The game's ChangeDisplaySettings* call targets the display whose mode the user picked: out_mode is the mode to set
 // instead (the current mode with the picked width / height / refresh), out_already_current is true when the display

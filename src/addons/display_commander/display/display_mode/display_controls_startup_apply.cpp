@@ -83,13 +83,29 @@ void TryApplySavedModeOnStartup() {
                      refresh_num > 0 && refresh_den > 0 ? before.dmDisplayFrequency : 0);
         return;
     }
-    CaptureBaselineModeIfNeeded(*active);
-    if (!ApplyDisplayMode(*active, width, height, refresh_num, refresh_den)) {
-        LogWarn("[display_controls] saved mode apply on startup failed");
+    const bool with_refresh = pick.refresh_rate_changed && pick.refresh_num > 0 && pick.refresh_den > 0;
+    const DWORD hz =
+        with_refresh
+            ? static_cast<DWORD>(std::lround(static_cast<double>(pick.refresh_num) / static_cast<double>(pick.refresh_den)))
+            : 0;
+    const OwnedMode saved{active->gdi_name, static_cast<DWORD>(width), static_cast<DWORD>(height), hz};
+    if (saved.Matches(before)) {
+        SetOwnedMode(saved);  // already showing it: still own it, so the game's own mode changes keep it
+        if (IsModeChangedByPeer(active->gdi_name)) {
+            BeginModeRestore(*active);  // that game may end first: the last one puts the original mode back
+        }
         return;
     }
-    PublishModeRestoreFromBaseline(*active);
-    PublishRestoreState();
+    const bool restore_new = BeginModeRestore(*active);
+    // A display without the refresh rate at this resolution still gets the resolution.
+    if (!ApplyDisplayMode(*active, width, height, with_refresh ? pick.refresh_num : 0, pick.refresh_den)
+        && !(with_refresh && pick.resolution_changed && ApplyDisplayMode(*active, width, height, 0, 0))) {
+        LogWarn("[display_controls] saved mode apply on startup failed");
+        if (restore_new) {
+            EndModeRestore();
+        }
+        return;
+    }
     LogInfo("[display_controls] applied saved mode on startup %dx%d", width, height);
 }
 
@@ -120,7 +136,6 @@ void TryApplySavedHdrOnStartup() {
         LogInfo("[display_controls] saved HDR not applied: %ls does not support Windows HDR", active->gdi_name.c_str());
         return;
     }
-    const bool start_enabled = CaptureHdrStartState(active->gdi_name, enabled);
     const bool target = mode == HdrMode::ForceOn;
     if (target == start_enabled || enabled == target) {
         LogInfo("[display_controls] saved HDR %s: start state already %s, nothing to apply",
@@ -129,9 +144,9 @@ void TryApplySavedHdrOnStartup() {
     }
     if (!SetWindowsHdr(active->gdi_name, target)) {
         LogWarn("[display_controls] saved HDR apply on startup failed");
+        SetHdrRestore(active->gdi_name, 0);
         return;
     }
-    MarkHdrApplied(active->gdi_name);
     LogInfo("[display_controls] applied saved HDR %s on startup", target ? "on" : "off");
 }
 

@@ -24,6 +24,7 @@ struct ConfirmView {
     bool active = false;
     ULONGLONG deadline_ms = 0;  // ConfirmNowMs() clock (display_controls_confirm.hpp)
     std::string title;
+    DisplayPick pick;  // unaccepted: what the combos show meanwhile
 };
 
 // Immutable once published.

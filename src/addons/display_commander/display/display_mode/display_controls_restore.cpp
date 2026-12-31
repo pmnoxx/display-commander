@@ -131,13 +131,22 @@ bool BeginModeRestore(const displays::Display& display) {
     DisplayControlsRestoreState saved{};
     {
         utils::SRWLockShared lock(g_restore_lock);
-        if (g_baseline_mode_captured) {
-            return;
+        saved = g_restore;
+    }
+    if (saved.mode_valid == 1) {
+        if (_wcsicmp(saved.device, display.gdi_name.c_str()) == 0) {
+            return false;
         }
+        LogInfo("[display_controls] mode change on %ls: %ls gets its own mode back", display.gdi_name.c_str(),
+                saved.device);
+        SetOwnedMode({});
+        RestoreMode(saved, &LogLine);
+        EndModeRestore();
+        displays::RequestRefresh();
     }
     DEVMODEW mode{};
     if (!ReadCurrentDevMode(display, mode)) {
-        return;
+        return false;
     }
     if (const PeerQuery peer = FindPeers(display.gdi_name.c_str()); peer.mode_pid != 0) {
         LogInfo("[display_controls] pid %u already changed %ls: exit restores its original %lux%lu @ %lu Hz",

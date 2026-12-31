@@ -166,6 +166,12 @@ IAudioPolicyConfigFactory* GetAudioPolicyConfigFactory() {
 
     IAudioPolicyConfigFactory* factory = nullptr;
     hr = ro_get_activation_factory(hClassName, __uuidof(IAudioPolicyConfigFactory), reinterpret_cast<void**>(&factory));
+    if (FAILED(hr)) {
+        // Windows 10 before 21H2: the same methods under another id
+        static constexpr IID kOlderFactory = {
+            0x2a59116d, 0x6c4f, 0x45e0, {0xa7, 0x4f, 0x70, 0x7e, 0x3f, 0xef, 0x92, 0x58}};
+        hr = ro_get_activation_factory(hClassName, kOlderFactory, reinterpret_cast<void**>(&factory));
+    }
 
     deleteString(hClassName);
 

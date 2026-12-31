@@ -4,7 +4,6 @@
 #include <atomic>
 #include <optional>
 #include <thread>
-#include <vector>
 
 namespace adhd_multi_monitor {
 
@@ -36,9 +35,6 @@ class AdhdMultiMonitorManager {
     void DestroyBackgroundWindow();
     void PositionBackgroundWindow(bool game_in_background);
 
-    // Monitor enumeration
-    void EnumerateMonitors();
-
     // Window procedure for the background window
     static LRESULT CALLBACK BackgroundWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
@@ -59,13 +55,11 @@ class AdhdMultiMonitorManager {
     SRWLOCK position_request_lock_ = SRWLOCK_INIT;
     bool position_request_show_ = false;
     RECT position_request_rect_ = {};
+    RECT position_request_hole_ = {};  // part of the rectangle that stays visible
     HWND position_request_owner_ = nullptr;
 
     HANDLE pump_stop_event_ = nullptr;
     std::thread message_pump_thread_;
-
-    std::vector<RECT> monitor_rects_;
-    RECT game_monitor_rect_;
 
     bool initialized_;
     bool background_window_created_;

@@ -40,6 +40,7 @@
 - [bugfix] [compatibility] **Switching off groups of hooks** - In the section [DisplayCommander.HookSuppression] of DisplayCommander.ini, "WindowsMessageHooks=1" did nothing. It works now. "ApiHooks", "DxgiFactoryHooks", "TimeslowdownHooks", "DebugOutputHooks" and "SlProxyDxgiSwapchainHooks" never had an effect and are gone; the other switches stay as they are.
 - [bugfix] [ui] **Editing controller buttons** - A default shortcut that you deleted came back at the next start. "Edit" ignored "Enabled", and with another button it left the old entry in the list. Changing the list during the game could crash it.
 - [bugfix] **Controller** - "Block gamepad" also stops the vibration, and works with the Controller module switched off. "Swap A/B Buttons" had no effect in games that read the controller in an older way. "Suppress Windows Gaming Input" hides only controllers from the game, no longer other parts of Windows. The vibration test always ends after 10 seconds, "Test Both Motors" really tests both, and unticking "Enable XInput Hooks" works at once.
+- [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

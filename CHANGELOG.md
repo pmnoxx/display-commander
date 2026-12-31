@@ -40,6 +40,7 @@
 - [bugfix] **No more wrong question about 4 GB** - Some 32-bit games that were closed normally got the question whether to let them use more memory, as if they had crashed.
 - [bugfix] [ui] **Sticks in the Controller tab** - The sliders of one stick no longer change the other one. After centering a stick, it reaches its full range again. Sliders that do nothing with "Circular Processing" are hidden, and with nothing changed the sticks stay exactly as they are.
 - [bugfix] [ui] **Controller settings** - They are saved at once, also when the game crashes later, and so are the boxes under "Modules". "Default Input Method" is used for new entries. Default shortcuts that you have changed survive switching them off and on. The Home button also opens Display Commander without "Hold Mode".
+- [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

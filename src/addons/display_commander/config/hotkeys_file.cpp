@@ -269,7 +269,7 @@ bool SaveHotkeysFile() {
     out << "[hotkeys]\n";
     for (const auto& kv : g_hotkeys_cache) {
         const std::string& v = kv.second;
-        const bool is_bool = (v == "0" || v == "1");
+        const bool is_bool = kv.first == "EnableHotkeys" && (v == "0" || v == "1");  // "1" is a key too
         if (is_bool) {
             out << kv.first << " = " << (v == "1" ? "true" : "false") << "\n";
         } else {

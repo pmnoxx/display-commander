@@ -32,21 +32,6 @@ static std::atomic<bool> g_sent_activate{false};
 
 // HWND -> original WNDPROC. Store original *before* swapping to detour (avoids race with DefWindowProc).
 static std::unordered_map<HWND, WNDPROC> g_original_wndproc;
-static std::atomic<bool> g_wndproc_lock_initialized{false};
-
-// Message rate detection: log when messages/sec exceed static thresholds (logarithmic steps).
-static constexpr uint64_t kMessageRateWindowNs = 1'000'000'000;  // 1 second
-static constexpr uint32_t kMessageRateThresholds[] = {128,   256,   512,    1024,   2048,   4096,    8192,    16384,
-                                                      32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304};
-static constexpr size_t kMessageRateThresholdCount = sizeof(kMessageRateThresholds) / sizeof(kMessageRateThresholds[0]);
-static constexpr uint32_t kMessageRatePrintNextCountInitial =
-    128;  // upon reaching limit, print this many; doubled each time reached
-static constexpr uint32_t kMessageRatePrintNextCountMax = 65536u;
-static std::atomic<uint64_t> g_message_rate_period_start_ns{0};
-static std::atomic<uint32_t> g_message_rate_count{0};
-static std::atomic<uint32_t> g_message_rate_last_logged_threshold{0};
-static std::atomic<uint32_t> g_message_rate_print_remaining{0};
-static std::atomic<uint32_t> g_message_rate_next_print_count{kMessageRatePrintNextCountInitial};
 
 static constexpr size_t kWindowMessageHistoryCapacity = 50;
 static constexpr UINT kIgnoredWindowMessageA = 0x14FE;
@@ -92,7 +77,6 @@ static void RecordWindowMessage(UINT message_id) {
 
 // Trampoline (SK-style): 1) ProcessWindowMessage; 2) if not skipped, call original WNDPROC.
 static LRESULT CALLBACK WindowProc_Detour(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    // CheckMessageRateAndLogIfHigh(hwnd, uMsg, wParam, lParam);
     g_last_window_message_processed_ns.store(utils::get_real_time_ns(), std::memory_order_release);
     if (ProcessWindowMessage(hwnd, uMsg, wParam, lParam)) {
         // Message suppressed (skipped). For WM_NCACTIVATE, 0 means "refuse the activation change": Windows then

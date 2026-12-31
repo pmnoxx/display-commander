@@ -526,8 +526,6 @@ BOOL WINAPI GetMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
 
-        DETOUR_SET_CONTEXT_AT(455, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
-
         if (IsMessageSuppressed(hWnd, lpMsg)) continue;
 
         // Deliver this message
@@ -561,8 +559,6 @@ BOOL WINAPI GetMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-
-        DETOUR_SET_CONTEXT_AT(519, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
         if (IsMessageSuppressed(hWnd, lpMsg)) continue;
 
@@ -598,8 +594,6 @@ BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-
-        DETOUR_SET_CONTEXT_AT(584, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
         if (IsMessageSuppressed(hWnd, lpMsg)) {
             // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.
@@ -646,8 +640,6 @@ BOOL WINAPI PeekMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-
-        DETOUR_SET_CONTEXT_AT(647, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
         if (IsMessageSuppressed(hWnd, lpMsg)) {
             // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.

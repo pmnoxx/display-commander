@@ -360,12 +360,13 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr_Detour(VkDevice dev
     return result;
 }
 
-static void RollbackVulkanLoaderHooks() {
+static void RollbackVulkanLoaderHooks(HMODULE module) {
     for (const auto& entry : kVulkanLoaderHooks) {
         LPVOID* const orig = entry.original;
         if (orig != nullptr && *orig != nullptr) {
-            MH_DisableHook(*orig);
-            MH_RemoveHook(*orig);
+            const auto target = reinterpret_cast<LPVOID>(GetProcAddress(module, entry.name));
+            MH_DisableHook(target);
+            MH_RemoveHook(target);
             *orig = nullptr;
         }
     }
@@ -402,7 +403,7 @@ static bool InstallVulkanLoaderHooksImpl(void* vulkan1_module) {
         }
         if (!CreateAndEnableHook(reinterpret_cast<LPVOID>(target), entry.detour, entry.original, entry.name)) {
             LogInfo("VulkanLoader: failed to hook %s", entry.name);
-            RollbackVulkanLoaderHooks();
+            RollbackVulkanLoaderHooks(module);
             return false;
         }
     }
@@ -453,7 +454,7 @@ void UninstallVulkanLoaderHooks() {
     if (!g_loader_hooks_installed.exchange(false)) {
         return;
     }
-    RollbackVulkanLoaderHooks();
+    RollbackVulkanLoaderHooks(GetModuleHandleW(L"vulkan-1.dll"));
     LogInfo("VulkanLoader: hooks uninstalled on unload");
 }
 

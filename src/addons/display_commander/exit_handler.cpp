@@ -9,6 +9,7 @@
 #include "settings/main_tab_settings.hpp"
 #include "utils/general_utils.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
+#include "modules/audio/backend/audio_backend.hpp"
 #if defined(DC_EXTERNAL_MODULES)
 #include "presentmon/presentmon_module.hpp"
 #endif
@@ -43,7 +44,11 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     // Put back the display mode / HDR the user picked in Display Commander (the daemon covers a kill or crash).
     modules::display_controls::NotifyGameClosing();
 
-    // Section context + detour diagnostics (same snapshot as crash / unload)
+    // Too late for the audio service of Windows in the other cases: the threads are gone and the DLLs are being unloaded.
+    if (source == ExitSource::PROCESS_EXIT_HOOK || source == ExitSource::PROCESS_TERMINATE_HOOK) {
+        EndBackgroundMute();
+    }
+
     process_exit_hooks::LogSectionContextAndDetourDiagnostics();
 
     // Enumerate loaded modules and report any hookable module we never saw (e.g. LdrLoadDll or load before hooks)

@@ -4,8 +4,8 @@
 // Source Code <Display Commander>
 #include "backend/audio_backend.hpp"
 #include "../../globals.hpp"
-#include "../../hooks/windows_hooks/api_hooks.hpp"
 #include "ui/ui_colors.hpp"
+#include "../../settings/experimental_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
 #include "../../ui/new_ui/main_new_tab.hpp"
 #include "../../utils.hpp"
@@ -376,18 +376,6 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.Checkbox("Mute In Background", &mute_in_bg)) {
         settings::g_mainTabSettings.mute_in_background.SetValue(mute_in_bg);
         settings::g_mainTabSettings.mute_in_background_if_other_audio.SetValue(false);
-        ::g_muted_applied.store(false);
-        if (!settings::g_mainTabSettings.audio_mute.GetValue()) {
-            HWND hwnd = g_last_swapchain_hwnd.load();
-            bool want_mute =
-                (mute_in_bg && hwnd != nullptr && display_commanderhooks::GetForegroundWindow_Direct() != hwnd);
-            if (::SetMuteForCurrentProcess(want_mute)) {
-                ::g_muted_applied.store(want_mute);
-                std::ostringstream oss;
-                oss << "Background mute " << (mute_in_bg ? "enabled" : "disabled");
-                LogInfo(oss.str().c_str());
-            }
-        }
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Mute the game's audio when it is not the foreground window.");
@@ -404,18 +392,6 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.Checkbox("Mute In Background (only if other app has audio)", &mute_in_bg_if_other)) {
         settings::g_mainTabSettings.mute_in_background_if_other_audio.SetValue(mute_in_bg_if_other);
         settings::g_mainTabSettings.mute_in_background.SetValue(false);
-        ::g_muted_applied.store(false);
-        if (!settings::g_mainTabSettings.audio_mute.GetValue()) {
-            HWND hwnd = g_last_swapchain_hwnd.load();
-            bool is_background = (hwnd != nullptr && display_commanderhooks::GetForegroundWindow_Direct() != hwnd);
-            bool want_mute = (mute_in_bg_if_other && is_background && ::IsOtherAppPlayingAudio());
-            if (::SetMuteForCurrentProcess(want_mute)) {
-                ::g_muted_applied.store(want_mute);
-                std::ostringstream oss;
-                oss << "Background mute (if other audio) " << (mute_in_bg_if_other ? "enabled" : "disabled");
-                LogInfo(oss.str().c_str());
-            }
-        }
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Mute only if app is background AND another app outputs audio.");
@@ -619,18 +595,6 @@ void HotkeySystemVolumeDown() {
 }
 
 }  // namespace
-
-void Initialize(ModuleConfigApi* config_api) {
-    (void)config_api;
-    // Restore persisted manual mute after main tab settings load (InitMainNewTab runs before module registry init).
-    const bool mute = settings::g_mainTabSettings.audio_mute.GetValue();
-    if (::SetMuteForCurrentProcess(mute, false)) {
-        ::g_muted_applied.store(mute);
-        LogInfo("Audio mute state loaded and applied from settings");
-    } else {
-        LogWarn("Failed to apply loaded mute state; background monitor will retry");
-    }
-}
 
 void OnEnabled() {
     bool background_expected = false;

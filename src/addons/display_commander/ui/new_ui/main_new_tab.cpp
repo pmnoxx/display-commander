@@ -243,17 +243,6 @@ void InitMainNewTab() {
         // Background mute settings are automatically synced via BoolSettingRef
         // VSync & Tearing - all automatically synced via BoolSettingRef
 
-        // Apply loaded mute state immediately if manual mute is enabled
-        // Apply mute setting to the audio system
-     /*   if (settings::g_mainTabSettings.audio_mute.GetValue()) {
-            if (::SetMuteForCurrentProcess(true)) {
-                ::g_muted_applied.store(true);
-                LogInfo("Audio mute state loaded and applied from settings");
-            } else {
-                LogWarn("Failed to apply loaded mute state");
-            }
-        }*/
-
         // Update input blocking system with loaded settings
         // Input blocking is now handled by Windows message hooks
 

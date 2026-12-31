@@ -9,6 +9,7 @@
 #include <thread>
 #include "addon.hpp"
 #include "globals.hpp"
+#include "modules/module_registry.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "utils.hpp"
 #include "utils/logging.hpp"
@@ -269,98 +270,37 @@ std::wstring GetSessionInstanceId(IAudioSessionControl2* session) {
     return result;
 }
 
-// only_new: skip the sessions in g_muted_sessions. Callers that set the mute hold g_muted_sessions_lock.
-bool AccessMuteForCurrentProcess(bool mute, bool* muted_out, bool only_new = false) {
-    const DWORD target_pid = GetCurrentProcessId();
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio mute control");
-        return false;
-    }
-
-    bool success = false;
+// only_new: skip the sessions in g_muted_sessions. The caller holds g_muted_sessions_lock.
+// False: there is no session to change, or Windows refused one.
+bool MuteSessions(bool mute, bool only_new = false) {
+    bool changed = false;
     bool failed = false;
-    bool any_muted = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioSessionManager2* session_manager = nullptr;
-    IAudioSessionEnumerator* session_enumerator = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&session_manager));
-        if (FAILED(hr) || session_manager == nullptr) break;
-        hr = session_manager->GetSessionEnumerator(&session_enumerator);
-        if (FAILED(hr) || session_enumerator == nullptr) break;
-        int count = 0;
-        if (FAILED(session_enumerator->GetCount(&count))) break;
-        for (int i = 0; i < count; ++i) {
-            IAudioSessionControl* session_control = nullptr;
-            if (FAILED(session_enumerator->GetSession(i, &session_control)) || session_control == nullptr) continue;
-            Microsoft::WRL::ComPtr<IAudioSessionControl2> session_control2 = nullptr;
-            if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&session_control2)))
-                && session_control2 != nullptr) {
-                DWORD pid = 0;
-                if (FAILED(session_control2->GetProcessId(&pid))) {
-                    session_control->Release();
-                    continue;
-                }
-                if (pid == target_pid) {
-                    Microsoft::WRL::ComPtr<ISimpleAudioVolume> simple_volume;
-                    if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&simple_volume)))
-                        && simple_volume != nullptr) {
-                        if (muted_out != nullptr) {
-                            BOOL session_muted = FALSE;
-                            if (SUCCEEDED(simple_volume->GetMute(&session_muted))) {
-                                any_muted = any_muted || session_muted != FALSE;
-                                success = true;
-                            } else {
-                                failed = true;
-                            }
-                        } else {
-                            const std::wstring id = GetSessionInstanceId(session_control2.Get());
-                            if (only_new && g_muted_sessions.contains(id)) {
-                                // Muted before.
-                            } else if (SUCCEEDED(simple_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
-                                success = true;
-                                if (mute) g_muted_sessions.insert(id);
-                            } else {
-                                failed = true;
-                            }
-                        }
-                    } else {
-                        failed = true;
-                    }
-                }
-            }
-            session_control->Release();
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2* session, ISimpleAudioVolume* volume) {
+        const std::wstring id = GetSessionInstanceId(session);
+        if (only_new && g_muted_sessions.contains(id)) return true;
+        if (SUCCEEDED(volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
+            changed = true;
+            if (mute) g_muted_sessions.insert(id);
+        } else {
+            failed = true;
         }
-    } while (false);
-
-    if (session_enumerator != nullptr) session_enumerator->Release();
-    if (session_manager != nullptr) session_manager->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    if (!success || failed) {
-        return false;
-    }
-    if (muted_out != nullptr) {
-        *muted_out = any_muted;
-    }
-    return true;
+        return true;
+    });
+    return changed && !failed;
 }
 
 }  // namespace
 
 bool GetMuteForCurrentProcess(bool* muted_out) {
-    return muted_out != nullptr && AccessMuteForCurrentProcess(false, muted_out);
+    bool found = false;
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2*, ISimpleAudioVolume* volume) {
+        BOOL muted = FALSE;
+        if (FAILED(volume->GetMute(&muted))) return true;
+        found = true;
+        *muted_out = muted != FALSE;
+        return muted == FALSE;
+    });
+    return found;
 }
 
 bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
@@ -368,7 +308,7 @@ bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
     {
         utils::SRWLockExclusive lock(g_muted_sessions_lock);
         g_muted_sessions.clear();
-        success = AccessMuteForCurrentProcess(mute, nullptr);
+        success = MuteSessions(mute);
         g_sessions_muted = mute && success;
     }
     std::ostringstream oss;
@@ -756,66 +696,43 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id) {
 // Mutes sessions the game opened after the mute was applied (Crimson Desert opens its second one later).
 static void MuteNewSessions() {
     utils::SRWLockExclusive lock(g_muted_sessions_lock);
-    if (g_sessions_muted && AccessMuteForCurrentProcess(true, nullptr, true)) {
-        LogInfo("BackgroundMute: muted a new audio session");
+    if (g_sessions_muted && MuteSessions(true, true)) {
+        LogInfo("BackgroundAudio: muted a new audio session");
+    }
+}
+
+static bool IsBackgroundMuteOn() {
+    const auto& settings = settings::g_mainTabSettings;
+    return settings.mute_in_background.GetValue() || settings.mute_in_background_if_other_audio.GetValue();
+}
+
+static bool WantMute() {
+    const auto& settings = settings::g_mainTabSettings;
+    if (!modules::IsModuleEnabled("audio")) return false;
+    if (settings.audio_mute.GetValue()) return true;
+    if (!IsBackgroundMuteOn() || !g_app_in_background.load()) return false;
+    return !settings.mute_in_background_if_other_audio.GetValue() || IsOtherAppPlayingAudio();
+}
+
+void EndBackgroundMute() {
+    if (g_muted_applied.load() && !settings::g_mainTabSettings.audio_mute.GetValue()) {
+        SetMuteForCurrentProcess(false, false);  // g_muted_applied stays, or the monitor would mute the game again
     }
 }
 
 void RunBackgroundAudioMonitor() {
-    // Wait for continuous monitoring to be ready before starting audio management
-    while (!g_shutdown.load() && !g_monitoring_thread_running.load()) {
+    // Continuous monitoring knows whether the game is in the background.
+    while (!g_shutdown.load() && !g_monitoring_thread_running.load() && !settings::g_mainTabSettings.audio_mute.GetValue()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
-    LogInfo("BackgroundAudio: Continuous monitoring ready, starting audio management");
-
-    bool mute_state_initialized = false;
+    // Windows remembers the mute of a program. With the options for the background it can be left over from a game that
+    // crashed; without them it is the user's.
+    bool may_be_left_over = IsBackgroundMuteOn();
+    bool no_session_logged = false;
     while (!g_shutdown.load()) {
-        bool want_mute = false;
-
-        // Check if manual mute is enabled - if so, always mute regardless of background state
-        if (settings::g_mainTabSettings.audio_mute.GetValue()) {
-            want_mute = true;
-        }
-        // Only apply background mute logic if manual mute is OFF
-        else if (settings::g_mainTabSettings.mute_in_background.GetValue()
-                 || settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue()) {
-            // Use centralized background state from continuous monitoring system for consistency
-            const bool is_background = g_app_in_background.load();
-
-            // Log background muting decision for debugging
-            static bool last_logged_background = false;
-            if (is_background != last_logged_background) {
-                std::ostringstream oss;
-                oss << "BackgroundAudio: App background state changed to "
-                    << (is_background ? "BACKGROUND" : "FOREGROUND")
-                    << ", mute_in_background=" << (settings::g_mainTabSettings.mute_in_background.GetValue() ? "true" : "false")
-                    << ", mute_in_background_if_other_audio="
-                    << (settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue() ? "true" : "false");
-                LogInfo(oss.str().c_str());
-                last_logged_background = is_background;
-            }
-
-            if (is_background) {
-                if (settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue()) {
-                    // Only mute if some other app is outputting audio
-                    want_mute = IsOtherAppPlayingAudio();
-                } else {
-                    want_mute = true;
-                }
-            } else {
-                want_mute = false;
-            }
-        }
-
-        const bool applied = g_muted_applied.load();
-        if (!mute_state_initialized || want_mute != applied) {
-            std::ostringstream oss;
-            oss << "BackgroundAudio: Applying mute change from " << (applied ? "muted" : "unmuted") << " to "
-                << (want_mute ? "muted" : "unmuted")
-                << " (background=" << (g_app_in_background.load() ? "true" : "false") << ")";
-            LogInfo(oss.str().c_str());
-
+        const bool want_mute = WantMute();
+        if (want_mute != g_muted_applied.load() || may_be_left_over) {
             if (SetMuteForCurrentProcess(want_mute, false)) {  // Don't trigger notification for background auto-mute
                 g_muted_applied.store(want_mute);
                 mute_state_initialized = true;

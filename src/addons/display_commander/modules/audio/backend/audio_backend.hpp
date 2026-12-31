@@ -17,6 +17,8 @@ bool SetVolumeForCurrentProcess(float volume_0_100);
 bool GetVolumeForCurrentProcess(float* volume_0_100_out);
 bool AdjustVolumeForCurrentProcess(float percent_change);
 void RunBackgroundAudioMonitor();
+// At the end of the game: a mute from "Mute In Background" must not stay in the volume mixer of Windows.
+void EndBackgroundMute();
 // Returns true if any other process has an active, unmuted session with volume > 0
 bool IsOtherAppPlayingAudio();
 

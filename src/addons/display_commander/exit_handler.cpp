@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <atomic>
 #include <reshade.hpp>
-#include <sstream>
 #include <vector>
 #include "config/display_commander_config.hpp"
 #include "display/display_mode/display_controls_restore.hpp"
@@ -22,20 +21,14 @@ namespace exit_handler {
 // Atomic flag to prevent multiple exit calls
 static std::atomic<bool> g_exit_handled{false};
 
-void WriteMultiLineToDebugLog(const std::string& text, const char* empty_fallback) {
-    if (text.empty()) {
-        return;
+static const char* GetExitSourceString(ExitSource source) {
+    switch (source) {
+        case ExitSource::DLL_PROCESS_DETACH_EVENT: return "DLL_PROCESS_DETACH";
+        case ExitSource::ATEXIT:                   return "ATEXIT";
+        case ExitSource::PROCESS_EXIT_HOOK:        return "PROCESS_EXIT_HOOK";
+        case ExitSource::PROCESS_TERMINATE_HOOK:   return "PROCESS_TERMINATE_HOOK";
     }
-    std::istringstream iss(text);
-    std::string line;
-    while (std::getline(iss, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (!line.empty()) {
-            LogInfo("%s", line.c_str());
-        }
-    }
+    return "UNKNOWN";
 }
 
 void OnHandleExit(ExitSource source, const std::string& message) {
@@ -45,11 +38,7 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     if (!g_exit_handled.compare_exchange_strong(expected, true)) {
         return;
     }
-    LogInfo("[exit_handler] OnHandleExit: Detected exit from %s: %s", GetExitSourceString(source), message.c_str());
-
-    std::ostringstream exit_message;
-    exit_message << "[exit_handler] Detected exit from " << GetExitSourceString(source) << ": " << message;
-    LogInfo("%s", exit_message.str().c_str());
+    LogInfo("[exit_handler] Detected exit from %s: %s", GetExitSourceString(source), message.c_str());
 
     // Put back the display mode / HDR the user picked in Display Commander (the daemon covers a kill or crash).
     modules::display_controls::NotifyGameClosing();

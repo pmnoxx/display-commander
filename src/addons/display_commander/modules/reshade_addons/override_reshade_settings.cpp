@@ -199,9 +199,8 @@ void OverrideReShadeSettings_WindowConfig(reshade::api::effect_runtime* runtime)
     }
 }
 
-void OverrideReShadeSettings_TutorialAndUpdates(reshade::api::effect_runtime* runtime) {
+void OverrideReShadeSettings_Tutorial(reshade::api::effect_runtime* runtime) {
     reshade::set_config_value(runtime, "OVERLAY", "TutorialProgress", 4);
-    reshade::set_config_value(runtime, "GENERAL", "CheckForUpdates", 0);
 
     if (IsNoReshadeClockMarkerEnabled()) {
         reshade::set_config_value(runtime, "OVERLAY", "ShowClock", 0);
@@ -397,7 +396,7 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
 }
 }  // namespace
 
-// Override ReShade settings to set tutorial as viewed and disable auto updates.
+// Override ReShade settings to set tutorial as viewed.
 // When runtime is non-null (e.g. from OnInitEffectRuntime), config is applied to that runtime's .ini; otherwise
 // global/current.
 void OverrideReShadeSettings(reshade::api::effect_runtime* runtime, bool screenshot_path_switched_off) {
@@ -409,12 +408,12 @@ void OverrideReShadeSettings(reshade::api::effect_runtime* runtime, bool screens
         LogWarn("[ReShadeOverride] skipped during DllMain (loader lock); will run from OnInitEffectRuntime");
         return;
     }
-    LogInfo("Overriding ReShade settings - Setting tutorial as viewed and disabling auto updates");
+    LogInfo("Overriding ReShade settings");
 
     OverrideReShadeSettings_WindowConfig(runtime);
     LogInfo("[ReShadeOverride] after WindowConfig");
-    OverrideReShadeSettings_TutorialAndUpdates(runtime);
-    LogInfo("[ReShadeOverride] after TutorialAndUpdates");
+    OverrideReShadeSettings_Tutorial(runtime);
+    LogInfo("[ReShadeOverride] after Tutorial");
     if (IsScreenshotPathConfigEnabled()) {
         OverrideReShadeSettings_ScreenshotPaths(runtime);
         LogInfo("[ReShadeOverride] after ScreenshotPaths");

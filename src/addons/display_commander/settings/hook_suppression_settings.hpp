@@ -12,7 +12,6 @@ using ui::new_ui::SettingBase;
 
 // Settings manager for hook suppression
 // Hooks with suppress_xxx_hooks = true are blacklisted by default
-// Currently blacklisted: DEBUG_OUTPUT (can be noisy)
 class HookSuppressionSettings {
    public:
     HookSuppressionSettings();
@@ -25,16 +24,12 @@ class HookSuppressionSettings {
     std::vector<SettingBase*> GetAllSettings();
 
     // Hook suppression settings
-    BoolSetting suppress_dxgi_factory_hooks;
     BoolSetting suppress_dxgi_swapchain_hooks;
     BoolSetting suppress_xinput_hooks;
     BoolSetting suppress_streamline_hooks;
     BoolSetting suppress_ngx_hooks;
     BoolSetting suppress_windows_gaming_input_hooks;
-    BoolSetting suppress_api_hooks;
     BoolSetting suppress_window_api_hooks;
-    BoolSetting suppress_timeslowdown_hooks;
-    BoolSetting suppress_debug_output_hooks;
     BoolSetting suppress_loadlibrary_hooks;
     BoolSetting suppress_display_settings_hooks;
     BoolSetting suppress_windows_message_hooks;

@@ -763,7 +763,7 @@ bool CreateDlssOverrideSubfolder(const std::string& subfolder_name, std::string*
         if (out_error) *out_error = "Could not determine DLSS override folder (LocalAppData unavailable).";
         return false;
     }
-    std::filesystem::path full = base / sanitized;
+    std::filesystem::path full = base / display_commander::utils::Utf8ToFilesystemPath(sanitized);
     std::error_code ec;
     if (std::filesystem::exists(full, ec)) {
         if (std::filesystem::is_directory(full, ec)) {

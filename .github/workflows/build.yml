@@ -1,21 +1,52 @@
 name: Build addons
 
+# A push to main is only built. "Latest" is published
+#   - once a day, if the program has changed since the last time
+#   - right away when the tag "latest" is moved: git push -f origin <commit>:refs/tags/latest
+#     (or with "Run workflow" on the Actions page)
+# A version that has no release yet gets one of its own (vX.Y.Z) at the same time.
 on:
   push:
     branches: [ main, master ]
-    tags: [ 'v*' ]
+    tags: [ latest ]
     paths-ignore: [ '**.md', 'docs/**', 'LICENSE', 'THIRD_PARTY_NOTICES.txt' ]
   pull_request:
     branches: [ main, master ]
     paths-ignore: [ '**.md', 'docs/**', 'LICENSE', 'THIRD_PARTY_NOTICES.txt' ]
+  schedule:
+    - cron: '17 17 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  check:
+    name: Publish?
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # With the tag "latest"
+
+      - name: Check
+        id: check
+        shell: bash
+        run: |
+          publish=false
+          case "$GITHUB_EVENT_NAME $GITHUB_REF" in
+            'push refs/tags/latest' | 'workflow_dispatch refs/heads/main') publish=true ;;
+            schedule*) git diff --quiet refs/tags/latest HEAD -- . ':!*.md' ':!docs' ':!.github' || publish=true ;;
+          esac
+          echo "publish=$publish" | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.arch }})
+    needs: check
+    if: github.event_name != 'schedule' || needs.check.outputs.publish == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -79,102 +110,53 @@ jobs:
           path: ${{ steps.collect.outputs.artifact_dir }}/*
           if-no-files-found: error
 
-  # Main pushes publish the Latest release only when the version in CMakeLists.txt differs from the one
-  # Latest already has; tags and manual runs always publish.
-  version_check:
-    name: Version check
+  publish:
+    name: Publish
+    needs: [ check, build ]
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    outputs:
-      release: ${{ steps.check.outputs.release }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Compare with Latest release
-        id: check
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ver=$(grep -E 'set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ' src/addons/display_commander/CMakeLists.txt | sed 's/.* \([0-9]*\))$/\1/' | paste -sd.)
-          released=$(gh release view latest -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null | sed -n 's/.*Version in binaries\*\*: \([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p')
-          echo "version=$ver latest=$released event=$GITHUB_EVENT_NAME ref=$GITHUB_REF"
-          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && [ "$ver" = "$released" ]; then
-            echo "::notice::Version $ver is already released as Latest; skipping release."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  release:
-    name: Release
-    needs: [ build, version_check ]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.version_check.outputs.release == 'true'
-    runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
         with:
-          fetch-depth: 1
+          path: artifacts
+          merge-multiple: true
 
-      - name: Set Latest release body
-        id: body_latest
+      - name: Publish
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          MAJOR=$(grep 'set(DISPLAY_COMMANDER_VERSION_MAJOR' src/addons/display_commander/CMakeLists.txt | sed 's/.* \([0-9]*\))$/\1/')
-          MINOR=$(grep 'set(DISPLAY_COMMANDER_VERSION_MINOR' src/addons/display_commander/CMakeLists.txt | sed 's/.* \([0-9]*\))$/\1/')
-          PATCH=$(grep 'set(DISPLAY_COMMANDER_VERSION_PATCH' src/addons/display_commander/CMakeLists.txt | sed 's/.* \([0-9]*\))$/\1/')
-          VER="${MAJOR}.${MINOR}.${PATCH}.${{ github.run_number }}"
-          cat << EOF > release_body_latest.txt
-          ## Latest
+          version=$(sed -nE 's/.*set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ([0-9]+)\).*/\2/p' src/addons/display_commander/CMakeLists.txt | paste -sd. -)
+          awk -v tag="v$version" '/^## / { on = $2 == tag; next } on' CHANGELOG.md > changes.md
+          if [ ! -s changes.md ]; then
+            echo "::error::CHANGELOG.md has no entry for v$version"
+            exit 1
+          fi
+          cat > latest.md << EOF
+          Newest build of Display Commander, renewed at most once a day.
 
-          Release build from the main branch. Updated on every successful push to main.
+          **Version in binaries**: $version.$GITHUB_RUN_NUMBER
 
-          **Version in binaries**: ${VER}
-
-          **Commit**: ${{ github.sha }}
+          **Commit**: $GITHUB_SHA
 
           **Files**:
           - \`zzz_display_commander.addon64\` - 64-bit addon
           - \`zzz_display_commander.addon32\` - 32-bit addon
+
+          **Changes in v$version**:
           EOF
-          sed -i 's/^          //' release_body_latest.txt
-
-      - name: Download build artifacts (x64)
-        uses: actions/download-artifact@v8
-        with:
-          name: zzz-display-commander-addon64
-          path: artifacts
-
-      - name: Download build artifacts (x86)
-        uses: actions/download-artifact@v8
-        with:
-          name: zzz-display-commander-addon32
-          path: artifacts
-
-      - name: Create Tag Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            artifacts/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create/Update Latest Release (main)
-        if: github.ref == 'refs/heads/main'
-        uses: ncipollo/release-action@v1.21.0
-        with:
-          tag: latest
-          # Commit to create the tag at if it is missing (otherwise GitHub uses the release's stored target branch).
-          commit: ${{ github.sha }}
-          name: Latest
-          allowUpdates: true
-          omitBodyDuringUpdate: false
-          artifacts: artifacts/*
-          token: ${{ secrets.GITHUB_TOKEN }}
-          bodyFile: release_body_latest.txt
+          cat changes.md >> latest.md
+          if ! gh release view "v$version" > /dev/null 2>&1; then
+            gh release create "v$version" artifacts/* --target "$GITHUB_SHA" --title "v$version" --notes-file changes.md --latest=false
+          fi
+          gh release upload latest artifacts/* --clobber
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+          # GitHub shows the date of the first publishing: hide the release for a moment and publish it again.
+          gh release edit latest --draft=true
+          gh release edit latest --draft=false --latest --title "Latest (v$version)" --notes-file latest.md

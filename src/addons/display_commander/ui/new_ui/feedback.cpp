@@ -54,7 +54,6 @@ constexpr const char* kParts[] = {
     "ReShade tab",
     "Controller: stick settings",
     "Controller: button remapping",
-    "Controller: autofire",
     "Controller: Home button shortcuts",
 };
 

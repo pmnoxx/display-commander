@@ -6,10 +6,12 @@
 #include "utils/display_commander_logger.hpp"
 #include "utils/general_utils.hpp"
 #include "utils/string_utils.hpp"
+#include "version.hpp"
 
 // Libraries <standard C++>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -39,13 +41,7 @@ std::string BootTimestampPrefix() {
 }
 
 void LogBoot(const std::string& text) {
-    const std::string line = BootTimestampPrefix() + text;
-    AppendDisplayCommanderBootLog(line);
-    // Mirror into the config-dir DisplayCommander.log once the file logger exists. During PROCESS_ATTACH
-    // that path sync-flushes (writer thread cannot run under the loader lock).
-    if (display_commander::logger::IsInitialized()) {
-        display_commander::logger::LogInfo("%s", line.c_str());
-    }
+    display_commander::logger::LogInfo("%s", (BootTimestampPrefix() + text).c_str());
 }
 
 void LogProxySlotBootLine(const wchar_t* dll_name) {
@@ -81,6 +77,22 @@ void LogProxySlotBootLine(const wchar_t* dll_name) {
         line += " loaded=(not in process)";
     }
     LogBoot(line);
+}
+
+// The module that loaded us, without the loader's own frames; empty if unknown.
+std::string FindDllLoadCaller(HMODULE h_our_module) {
+    void* backtrace[256] = {};
+    const USHORT n = CaptureStackBackTrace(0, static_cast<ULONG>(std::size(backtrace)), backtrace, nullptr);
+    for (USHORT i = 0; i < n; ++i) {
+        HMODULE hmod = nullptr;
+        wchar_t path[MAX_PATH] = {};
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               static_cast<LPCWSTR>(backtrace[i]), &hmod)
+            && hmod != h_our_module && GetModuleFileNameW(hmod, path, MAX_PATH) > 0 && !IsLoaderModule(path)) {
+            return display_commander::utils::WideToUtf8(path);
+        }
+    }
+    return {};
 }
 
 }  // namespace
@@ -138,48 +150,6 @@ void ChooseAndSetDcConfigPath(HMODULE h_module) {
     g_dc_config_directory.store(std::make_shared<std::wstring>(config_path_w));
 }
 
-void CaptureDllLoadCallerPath(HMODULE h_our_module) {
-    try {
-        void* backtrace[256] = {};
-        const USHORT n =
-            CaptureStackBackTrace(0, static_cast<ULONG>(sizeof(backtrace) / sizeof(backtrace[0])), backtrace, nullptr);
-        wchar_t path_buf[MAX_PATH] = {};
-        std::string fallback;
-        bool fallback_is_loader = false;
-        std::string list_buf;
-        std::string last_path;
-        for (USHORT i = 0; i < n; ++i) {
-            HMODULE hmod = nullptr;
-            if (!GetModuleHandleExW(
-                    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                    static_cast<LPCWSTR>(backtrace[i]), &hmod)
-                || hmod == nullptr) {
-                continue;
-            }
-            if (hmod == h_our_module) continue;
-            if (GetModuleFileNameW(hmod, path_buf, MAX_PATH) == 0) continue;
-            const std::string path_str = display_commander::utils::WideToUtf8(path_buf);
-            if (path_str != last_path) {
-                last_path = path_str;
-                if (!list_buf.empty()) list_buf += '\n';
-                list_buf += path_str;
-            }
-            if (fallback.empty()) {
-                fallback = path_str;
-                fallback_is_loader = IsLoaderModule(path_buf);
-            }
-            if (IsLoaderModule(path_buf)) continue;
-            g_dll_load_caller_path = path_str;
-            g_dll_load_call_stack_list = std::move(list_buf);
-            return;
-        }
-        g_dll_load_call_stack_list = std::move(list_buf);
-        if (!fallback_is_loader && !fallback.empty()) g_dll_load_caller_path = std::move(fallback);
-    } catch (...) {
-        // avoid crashing DllMain
-    }
-}
-
 void LogBootDllMainStage(const char* stage_message) { LogBoot(std::string("[DllMain] ") + stage_message); }
 
 void LogBootRegisterAndPostInitStage(const char* stage_message) {
@@ -199,31 +169,10 @@ void LogBootDcConfigPath() {
     LogBoot("[DC] config path: " + display_commander::utils::WideToUtf8(*dc_dir));
 }
 
-void EnsureDisplayCommanderLogWithModulePath(HMODULE h_module) {
-    wchar_t module_path_buf[MAX_PATH] = {};
-    if (GetModuleFileNameW(h_module, module_path_buf, MAX_PATH) == 0) return;
-
-    const std::filesystem::path log_path =
-        std::filesystem::path(module_path_buf).parent_path() / L"DisplayCommander.log";
-    g_dll_main_log_path = log_path;
-
-    const std::string module_path_utf8 = display_commander::utils::WideToUtf8(module_path_buf);
-    char dbg_buf[MAX_PATH + 128];
-    int dbg_len = snprintf(dbg_buf, sizeof(dbg_buf), "[DisplayCommander] [Boot] module path: %s",
-                           module_path_utf8.c_str());
-    if (!g_dll_load_caller_path.empty() && dbg_len >= 0 && static_cast<size_t>(dbg_len) < sizeof(dbg_buf) - 32) {
-        dbg_len += snprintf(dbg_buf + dbg_len, sizeof(dbg_buf) - static_cast<size_t>(dbg_len), " [Caller] %s",
-                            g_dll_load_caller_path.c_str());
-    }
-    if (dbg_len >= 0 && static_cast<size_t>(dbg_len) < sizeof(dbg_buf)) {
-        snprintf(dbg_buf + dbg_len, sizeof(dbg_buf) - static_cast<size_t>(dbg_len), "\n");
-        OutputDebugStringA(dbg_buf);
-    }
-
-    std::string module_path_line = std::string("[Boot] module path: ") + module_path_utf8;
-    if (!g_dll_load_caller_path.empty()) {
-        module_path_line += " [Caller] " + g_dll_load_caller_path;
-    }
-
-    LogBoot(module_path_line);
+void LogBootModulePath(HMODULE h_module) {
+    wchar_t path[MAX_PATH] = {};
+    GetModuleFileNameW(h_module, path, MAX_PATH);
+    const std::string caller = FindDllLoadCaller(h_module);
+    LogBoot("[Boot] " DISPLAY_COMMANDER_FULL_VERSION ", module path: " + display_commander::utils::WideToUtf8(path)
+            + (caller.empty() ? "" : " [Caller] " + caller));
 }

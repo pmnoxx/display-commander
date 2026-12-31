@@ -11,9 +11,6 @@ void LogDebug(const char *msg, ...);
 // Log current logging level (always logs, even if logging is disabled)
 void LogCurrentLogLevel();
 
-// Direct logging function that uses LogInfo; safe during DLLMain (buffered ostream logger)
-void LogInfoDirect(const char *msg, ...);
-
 // Throttled error logging macro
 // Usage: LogErrorThrottled(10, "Error message %d", value);
 // This will only log the error up to 10 times per call site

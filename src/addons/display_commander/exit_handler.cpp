@@ -73,43 +73,10 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     }
 
     display_commander::config::flush_config_on_exit();
-    display_commander::logger::FlushLogs();
-
 #if defined(DC_EXTERNAL_MODULES)
     modules::presentmon_module::ShutdownPresentMonForProcessExit();
 #endif
-    // Flush all logs before exit to ensure all messages are written to disk
-}
-
-const char* GetExitSourceString(ExitSource source) {
-    switch (source) {
-        case ExitSource::DLL_PROCESS_DETACH_EVENT:  // IMPLEMENTED: Called in main_entry.cpp DLL_PROCESS_DETACH
-            return "DLL_PROCESS_DETACH";
-        case ExitSource::ATEXIT:  // IMPLEMENTED: Called in process_exit_hooks.cpp AtExitHandler
-            return "ATEXIT";
-        case ExitSource::UNHANDLED_EXCEPTION:  // IMPLEMENTED: Called in process_exit_hooks.cpp
-                                               // UnhandledExceptionHandler
-            return "UNHANDLED_EXCEPTION";
-        case ExitSource::CONSOLE_CTRL:  // NOT IMPLEMENTED: No SetConsoleCtrlHandler found
-            return "CONSOLE_CTRL";
-        case ExitSource::WINDOW_QUIT:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_QUIT handler
-            return "WINDOW_QUIT";
-        case ExitSource::WINDOW_CLOSE:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_CLOSE handler
-            return "WINDOW_CLOSE";
-        case ExitSource::WINDOW_DESTROY:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_DESTROY handler
-            return "WINDOW_DESTROY";
-        case ExitSource::PROCESS_EXIT_HOOK:  // IMPLEMENTED: Called in hooks/process_exit_hooks.cpp ExitProcess_Detour
-            return "PROCESS_EXIT_HOOK";
-        case ExitSource::PROCESS_TERMINATE_HOOK:  // IMPLEMENTED: Called in hooks/process_exit_hooks.cpp
-                                                  // TerminateProcess_Detour
-            return "PROCESS_TERMINATE_HOOK";
-        case ExitSource::THREAD_MONITOR:  // NOT IMPLEMENTED: No thread monitoring exit detection found
-            return "THREAD_MONITOR";
-        case ExitSource::MODULE_UNLOAD:  // NOT IMPLEMENTED: LoadLibrary hooks exist but no exit detection
-            return "MODULE_UNLOAD";
-        case ExitSource::UNKNOWN:  // IMPLEMENTED: Default fallback case
-        default:                  return "UNKNOWN";
-    }
+    display_commander::logger::FlushLogs();
 }
 
 }  // namespace exit_handler

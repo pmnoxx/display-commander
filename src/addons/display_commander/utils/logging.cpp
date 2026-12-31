@@ -1,5 +1,4 @@
 #include "logging.hpp"
-#include "../config/display_commander_config.hpp"
 #include "../globals.hpp"
 #include "display_commander_logger.hpp"
 
@@ -22,11 +21,6 @@ void LogInfo(const char* msg, ...) {
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
     display_commander::logger::LogInfo(buffer);
-
-    // Auto-flush if enabled
-    if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
-        display_commander::logger::FlushLogs();
-    }
 }
 
 void LogWarn(const char* msg, ...) {
@@ -41,11 +35,6 @@ void LogWarn(const char* msg, ...) {
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
     display_commander::logger::LogWarning(buffer);
-
-    // Auto-flush if enabled
-    if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
-        display_commander::logger::FlushLogs();
-    }
 }
 
 void LogError(const char* msg, ...) {
@@ -56,11 +45,6 @@ void LogError(const char* msg, ...) {
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
     display_commander::logger::LogError(buffer);
-
-    // Auto-flush if enabled
-    if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
-        display_commander::logger::FlushLogs();
-    }
 }
 
 void LogDebug(const char* msg, ...) {
@@ -75,11 +59,6 @@ void LogDebug(const char* msg, ...) {
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
     display_commander::logger::LogDebug(buffer);
-
-    // Auto-flush if enabled
-    if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
-        display_commander::logger::FlushLogs();
-    }
 }
 
 // Helper function to convert LogLevel to string
@@ -98,15 +77,4 @@ void LogCurrentLogLevel() {
     // This helps diagnose if users have disabled logging
     LogLevel current_level = GetMinLogLevel();
     LogError("Current logging level: %s (value: %d)", LogLevelToString(current_level), static_cast<int>(current_level));
-}
-
-// Direct logging functions that use LogInfo/LogWarn/LogError
-// These are safe during DLLMain as they use the buffered ostream logger
-void LogInfoDirect(const char* msg, ...) {
-    va_list args;
-    va_start(args, msg);
-    char buffer[1024];
-    vsnprintf(buffer, sizeof(buffer), msg, args);
-    va_end(args);
-    LogInfo("%s", buffer);
 }

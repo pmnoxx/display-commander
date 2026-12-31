@@ -605,8 +605,7 @@ namespace display_commander::dll_main {
 
 void OnProcessAttach(HMODULE h_module) {
     ChooseAndSetDcConfigPath(h_module);
-    CaptureDllLoadCallerPath(h_module);
-    EnsureDisplayCommanderLogWithModulePath(h_module);
+    LogBootModulePath(h_module);
     LogBootDcConfigPath();
     LogBootDllMainStage("PROCESS_ATTACH: start (after module path log)");
     static const char* reason = "";

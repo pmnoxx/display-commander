@@ -649,52 +649,51 @@ bool InstallWindowsApiHooks() {
 
 bool InstallApiHooks() {
     CALL_GUARD(utils::get_now_ns());
-    AppendDisplayCommanderBootLog("[InstallApiHooks] enter");
+    LogInfo("[InstallApiHooks] enter");
     if (g_api_hooks_installed.load()) {
-        AppendDisplayCommanderBootLog("[InstallApiHooks] skip (already installed)");
+        LogInfo("[InstallApiHooks] skip (already installed)");
         return true;
     }
     // Initialize MinHook (only if not already initialized)
     MH_STATUS init_status = SafeInitializeMinHook(display_commanderhooks::HookType::API);
     if (init_status != MH_OK && init_status != MH_ERROR_ALREADY_INITIALIZED) {
         LogError("Failed to initialize MinHook for API hooks - Status: %d", init_status);
-        AppendDisplayCommanderBootLog("[InstallApiHooks] return false (MinHook init failed)");
+        LogInfo("[InstallApiHooks] return false (MinHook init failed)");
         return false;
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after SafeInitializeMinHook");
+    LogInfo("[InstallApiHooks] after SafeInitializeMinHook");
 
     if (init_status == MH_ERROR_ALREADY_INITIALIZED) {
         LogInfo("MinHook already initialized, proceeding with API hooks");
     } else {
         LogInfo("MinHook initialized successfully for API hooks");
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after LogInfo");
     if (!InstallProcessExitHooks()) {
         LogWarn("InstallProcessExitHooks failed; ExitProcess/TerminateProcess exit handler detours unavailable");
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallProcessExitHooks");
+    LogInfo("[InstallApiHooks] after InstallProcessExitHooks");
     // Install Windows API hooks
     InstallWindowsApiHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallWindowsApiHooks");
+    LogInfo("[InstallApiHooks] after InstallWindowsApiHooks");
     // todo: move to loadlibrary hooks
     // Install Windows message hooks
 
     // ### SAME LIBRARY ###
     InstallWindowsMessageHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallWindowsMessageHooks");
+    LogInfo("[InstallApiHooks] after InstallWindowsMessageHooks");
     process_exit_hooks::Initialize();
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after process_exit_hooks::Initialize");
+    LogInfo("[InstallApiHooks] after process_exit_hooks::Initialize");
     // Install LoadLibrary hooks
     InstallLoadLibraryHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallLoadLibraryHooks");
+    LogInfo("[InstallApiHooks] after InstallLoadLibraryHooks");
     // DirectInput and OpenGL hooks are installed via OnModuleLoaded when dinput8.dll, dinput.dll, or opengl32.dll is
     // loaded
 
     // Install display settings hooks
     InstallDisplaySettingsHooks();
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallDisplaySettingsHooks");
+    LogInfo("[InstallApiHooks] after InstallDisplaySettingsHooks");
     // PCLStats ETW hooks are installed via OnModuleLoaded when advapi32.dll is loaded
 
     g_api_hooks_installed.store(true);
@@ -704,7 +703,7 @@ bool InstallApiHooks() {
     bool current_state = settings::g_advancedTabSettings.continue_rendering.GetValue();
     LogInfo("API hooks installed - continue_rendering state: %s", current_state ? "enabled" : "disabled");
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] complete");
+    LogInfo("[InstallApiHooks] complete");
     return true;
 }
 

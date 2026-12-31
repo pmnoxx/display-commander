@@ -4,7 +4,6 @@
 #include "srwlock_wrapper.hpp"
 #include "timing.hpp"
 #include "../globals.hpp"
-#include "string_utils.hpp"
 
 #include <cstdarg>
 #include <atomic>
@@ -14,9 +13,6 @@
 #include <sstream>
 
 namespace {
-
-// Sentinel pushed when FlushLogs() is called; writer flushes without writing content
-const std::string kFlushSentinel("\x01", 1);
 
 // Max enqueued messages; when exceeded we drop the new message to avoid unbounded growth
 constexpr size_t kMaxQueueSize = 16384;
@@ -67,63 +63,31 @@ void DisplayCommanderLogger::Initialize(const std::filesystem::path& log_path) {
         return;
     }
 
-    shutdown_writer_.store(false);
     writer_thread_ = std::thread(&DisplayCommanderLogger::WriterLoop, this);
-
-    std::string dc_path_str("(unknown)");
-    if (HMODULE hmod = g_hmodule) {
-        wchar_t path_buf[MAX_PATH] = {};
-        if (GetModuleFileNameW(hmod, path_buf, MAX_PATH) > 0) {
-            dc_path_str = display_commander::utils::WideToUtf8(path_buf);
-        }
-    }
-    std::string msg = "[Logger] initialized [Path] " + dc_path_str;
-    if (!g_dll_load_caller_path.empty()) {
-        msg += " [Caller] ";
-        msg += g_dll_load_caller_path;
-    }
-    Log(LogLevel::Info, msg);
 }
 
 void DisplayCommanderLogger::Log(LogLevel level, const std::string& message) {
-    if (!initialized_.load()) {
-        return;
-    }
-    if (!ShouldLogLevel(level)) {
+    if (shutdown_writer_.load() || !ShouldLogLevel(level)) {
         return;
     }
 
-    const std::string sanitized_message = display_commander::log_privacy::SanitizeLogUserPaths(message);
-    std::string formatted_message = FormatMessage(level, sanitized_message);
-
-    // During DLL_PROCESS_ATTACH the loader lock is held: the writer thread cannot run, so a queued-only
-    // path leaves DisplayCommander.log empty if init hangs/crashes before DllMain returns (seen with
-    // foreign version.dll proxies such as MFG Unlocker). Write+flush on the caller until attach returns.
-    if (!g_dc_dllmain_process_attach_returned.load(std::memory_order_acquire)) {
-        ::utils::SRWLockExclusive lock(queue_lock_);
-        while (!queue_.empty()) {
-            std::string pending = std::move(queue_.front());
-            queue_.pop_front();
-            if (pending == kFlushSentinel) {
-                continue;
-            }
-            WriteToFile(pending);
-        }
-        WriteToFile(formatted_message);
-        if (log_file_.is_open()) {
-            log_file_.flush();
-        }
-        return;
-    }
-
+    std::string formatted_message =
+        FormatMessage(level, display_commander::log_privacy::SanitizeLogUserPaths(message));
     {
         ::utils::SRWLockExclusive lock(queue_lock_);
         if (queue_.size() >= kMaxQueueSize) {
             OutputDebugStringA("DisplayCommander: log queue full, dropping message\n");
             return;
         }
+        // Lines from before Initialize() wait here until the file is open.
         queue_.push_back(std::move(formatted_message));
         WakeConditionVariable(&queue_cv_);
+    }
+
+    // The writer thread cannot run while DllMain holds the loader lock, and the log must show how far a start got that
+    // hangs or crashes there.
+    if (!g_dc_dllmain_process_attach_returned.load(std::memory_order_acquire)) {
+        FlushLogs();
     }
 }
 
@@ -143,12 +107,20 @@ void DisplayCommanderLogger::FlushLogs() {
     if (!initialized_.load()) {
         return;
     }
+    WriteQueue();
+}
 
+void DisplayCommanderLogger::WriteQueue() {
+    ::utils::SRWLockExclusive file_lock(file_lock_);
+    std::deque<std::string> lines;
     {
         ::utils::SRWLockExclusive lock(queue_lock_);
-        queue_.push_back(kFlushSentinel);
-        WakeConditionVariable(&queue_cv_);
+        lines.swap(queue_);
     }
+    for (const std::string& line : lines) {
+        log_file_ << line;
+    }
+    log_file_.flush();
 }
 
 void DisplayCommanderLogger::Shutdown() {
@@ -168,31 +140,22 @@ void DisplayCommanderLogger::Shutdown() {
     if (writer_thread_.joinable()) {
         writer_thread_.join();
     }
+    WriteQueue();  // while the process exits the writer thread is already gone
+    log_file_.close();
 }
 
 void DisplayCommanderLogger::WriterLoop() {
     for (;;) {
-        std::string msg;
         {
             ::utils::SRWLockExclusive lock(queue_lock_);
             while (queue_.empty() && !shutdown_writer_.load()) {
                 SleepConditionVariableSRW(&queue_cv_, &queue_lock_, INFINITE, 0);
             }
-            if (shutdown_writer_.load() && queue_.empty()) {
-                CloseLogFile();
+            if (queue_.empty()) {
                 return;
             }
-            msg = std::move(queue_.front());
-            queue_.pop_front();
         }
-
-        if (msg == kFlushSentinel) {
-            if (log_file_.is_open()) {
-                log_file_.flush();
-            }
-        } else {
-            WriteToFile(msg);
-        }
+        WriteQueue();
     }
 }
 
@@ -214,23 +177,6 @@ bool DisplayCommanderLogger::OpenLogFile() {
     }
 
     return true;
-}
-
-void DisplayCommanderLogger::CloseLogFile() {
-    if (log_file_.is_open()) {
-        log_file_.flush();
-        log_file_.close();
-    }
-}
-
-void DisplayCommanderLogger::WriteToFile(const std::string& formatted_message) {
-    if (!log_file_.is_open()) {
-        return;
-    }
-
-    // Write to buffered ostream
-    log_file_ << formatted_message;
-    // Note: We don't flush here for performance - FlushLogs() can be called explicitly
 }
 
 std::string DisplayCommanderLogger::FormatMessage(LogLevel level, const std::string& message) {

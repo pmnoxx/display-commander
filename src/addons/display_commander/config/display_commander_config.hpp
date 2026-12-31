@@ -70,12 +70,6 @@ class DisplayCommanderConfigManager {
     // Get config file path
     std::string GetConfigPath() const;
 
-    // Set auto-flush logs mode (enables immediate flushing during startup)
-    void SetAutoFlushLogs(bool enabled);
-
-    // Get auto-flush logs mode
-    bool GetAutoFlushLogs() const;
-
    private:
     enum class FlushKind : uint8_t {
         None = 0,

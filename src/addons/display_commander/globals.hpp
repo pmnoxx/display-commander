@@ -267,18 +267,6 @@ bool IsUsingWine();
 // Module handle for pinning/unpinning
 extern HMODULE g_hmodule;
 
-// Path of the module that caused this DLL to load (set during DLL_PROCESS_ATTACH from stack walk; empty if unknown).
-extern std::string g_dll_load_caller_path;
-
-// List of module paths seen in load backtrace, outer first, consecutive duplicates merged (newline-separated).
-extern std::string g_dll_load_call_stack_list;
-
-// Path to DisplayCommander.log next to the addon DLL (boot lines from DllMain).
-extern std::filesystem::path g_dll_main_log_path;
-
-// Append one line to DisplayCommander.log (same sink as DllMain boot lines). No-op if path is empty.
-void AppendDisplayCommanderBootLog(const std::string& text);
-
 // False until DllMain's PROCESS_ATTACH returns. While false, the file logger writes+flushes on the caller
 // (the writer thread cannot run under the loader lock). Set via NotifyDllMainProcessAttachReturned.
 extern std::atomic<bool> g_dc_dllmain_process_attach_returned;

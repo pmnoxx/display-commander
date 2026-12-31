@@ -173,8 +173,6 @@ class MainTabSettings {
     // Display Information
     /** Extended device ID of the target display (for window move, Win+Left/Right, etc.). */
     ui::new_ui::StringSetting target_extended_display_device_id;
-    /** Extended device ID of the display containing the game window (from GetExtendedDisplayDeviceIdFromWindow). */
-    ui::new_ui::StringSetting game_window_extended_display_device_id;
     ui::new_ui::StringSetting selected_extended_display_device_id;
 
     // Prevent display sleep & screensaver
@@ -219,10 +217,8 @@ struct NativeReflexPresetOverrides {
 
 /** Fills override values for the given preset. Used at runtime when native Reflex is active; does not write config. */
 void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetOverrides& out);
-/** Returns the extended display device ID for the monitor containing the window. */
+/** Returns the extended display device ID for the monitor containing the window, empty without a window. */
 std::string GetExtendedDisplayDeviceIdFromWindow(HWND hwnd);
-void SaveGameWindowDisplayDeviceId(HWND hwnd);
-void UpdateTargetDisplayFromGameWindow();
 void UpdateFpsLimitMaximums();
 void UpdateOverlaySpacingMaximums();
 

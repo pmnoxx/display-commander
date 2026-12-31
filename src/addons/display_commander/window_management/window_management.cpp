@@ -63,41 +63,17 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
 
     local_state.style_mode = WindowStyleMode::BORDERLESS;
 
-    HMONITOR target_monitor_handle = nullptr;
-    int target_display_index = 0;
     auto displays = display_cache::g_displayCache.GetDisplays();
     size_t display_count = displays ? displays->size() : 0;
 
-    // Use device ID-based approach for better reliability
-    std::string selected_device_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
-    if (!selected_device_id.empty() && selected_device_id != "No Window" && selected_device_id != "No Monitor"
-        && selected_device_id != "Monitor Info Failed") {
-        // Find monitor by device ID
-        target_display_index = ui::FindMonitorIndexByDeviceId(selected_device_id);
-        if (target_display_index >= 0 && target_display_index < static_cast<int>(display_count)
-            && (*displays)[target_display_index]) {
-            const auto* disp = (*displays)[target_display_index].get();
-            target_monitor_handle = disp->monitor_handle;
-        } else {
-            // Device ID not found, fall back to current window monitor
-            target_monitor_handle = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            // Find the corresponding display index in the cache
-            for (size_t i = 0; i < display_count; ++i) {
-                if ((*displays)[i] && (*displays)[i]->monitor_handle == target_monitor_handle) {
-                    target_display_index = static_cast<int>(i);
-                    break;
-                }
-            }
-        }
-    } else {
-        // Fallback: use the monitor where the window currently resides
-        target_monitor_handle = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        // Find the corresponding display index in the cache
+    // The chosen display, else (none chosen, or it is switched off) the one the window is on
+    int target_display_index =
+        ui::FindMonitorIndexByDeviceId(settings::g_mainTabSettings.selected_extended_display_device_id.GetValue());
+    if (target_display_index < 0) {
+        target_display_index = 0;
+        const HMONITOR window_monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         for (size_t i = 0; i < display_count; ++i) {
-            if ((*displays)[i] && (*displays)[i]->monitor_handle == target_monitor_handle) {
-                target_display_index = static_cast<int>(i);
-                break;
-            }
+            if ((*displays)[i]->monitor_handle == window_monitor) target_display_index = static_cast<int>(i);
         }
     }
 

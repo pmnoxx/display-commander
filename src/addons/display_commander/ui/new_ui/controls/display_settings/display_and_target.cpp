@@ -8,20 +8,16 @@ namespace ui::new_ui {
 void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& imgui,
                                          reshade::api::effect_runtime* runtime) {
     {
-        // Refresh target display from config so hotkey changes (Win+Left/Win+Right) are visible on the UI thread
-        settings::g_mainTabSettings.selected_extended_display_device_id.Load();
-        settings::g_mainTabSettings.target_extended_display_device_id.Load();
-
         // Target Display list and selection (needed for refresh rate fallback on same line as Game Render Resolution)
         auto display_info = display_cache::g_displayCache.GetDisplayInfoForUI();
-        std::string current_device_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
-        int selected_index = 0;
-        for (size_t i = 0; i < display_info.size(); ++i) {
-            if (display_info[i].extended_device_id == current_device_id) {
-                selected_index = static_cast<int>(i);
-                break;
-            }
+        const std::string chosen_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
+        const HMONITOR game_monitor =
+            MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTONEAREST);
+        auto selected = std::ranges::find(display_info, chosen_id, &display_cache::DisplayInfoForUI::extended_device_id);
+        if (selected == display_info.end()) {  // Switched off: the game stays where it is
+            selected = std::ranges::find(display_info, game_monitor, &display_cache::DisplayInfoForUI::monitor_handle);
         }
+        int selected_index = selected == display_info.end() ? 0 : static_cast<int>(selected - display_info.begin());
 
         // Backbuffer size: from runtime when available, else from game render size
         uint32_t backbuffer_w = 0;
@@ -63,28 +59,10 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
             }
 
             // Refresh rate on same line from selected display's configured rate (display cache)
-            double refresh_hz = 0.0;
-            if (selected_index >= 0 && selected_index < static_cast<int>(display_info.size())
-                && !display_info[selected_index].current_refresh_rate.empty()) {
-                std::string rate_str = display_info[selected_index].current_refresh_rate;
-                try {
-                    double parsed = std::stod(rate_str);
-                    if (parsed >= 1.0 && parsed <= 500.0) {
-                        refresh_hz = parsed;
-                    }
-                } catch (...) {
-                }
-            }
             imgui.SameLine();
-            if (refresh_hz > 0.0) {
-                imgui.TextColored(ui::colors::TEXT_LABEL, "Refresh rate:");
-                imgui.SameLine();
-                imgui.Text("%.1f Hz", refresh_hz);
-            } else {
-                imgui.TextColored(ui::colors::TEXT_LABEL, "Refresh rate:");
-                imgui.SameLine();
-                imgui.TextColored(ui::colors::TEXT_DIMMED, "—");
-            }
+            imgui.TextColored(ui::colors::TEXT_LABEL, "Refresh rate:");
+            imgui.SameLine();
+            imgui.Text("%s", display_info.empty() ? "?" : display_info[selected_index].refresh_rate.c_str());
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
                     "Render resolution: the resolution the game requested (before any modifications).\n"
@@ -199,14 +177,11 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
         //imgui.PopStyleColor(3);
         //ImGui::PopStyleVar(2);
         if (target_display_combo_hovered || target_display_label_hovered) {
-            // Get the saved game window display device ID for tooltip
-            std::string saved_device_id = settings::g_mainTabSettings.game_window_extended_display_device_id.GetValue();
             std::string tooltip_text =
                 "Choose which monitor to apply size/pos to. The monitor corresponding to the "
                 "game window is automatically selected.";
-            if (!saved_device_id.empty() && saved_device_id != "No Window" && saved_device_id != "No Monitor"
-                && saved_device_id != "Monitor Info Failed") {
-                tooltip_text += "\n\nGame window is on: " + saved_device_id;
+            for (const auto& info : display_info) {
+                if (info.monitor_handle == game_monitor) tooltip_text += "\n\nGame window is on: " + info.display_label;
             }
             imgui.SetTooltipEx("%s", tooltip_text.c_str());
         }

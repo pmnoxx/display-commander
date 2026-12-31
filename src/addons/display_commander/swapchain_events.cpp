@@ -298,10 +298,6 @@ void DoInitializationWithHwnd(HWND hwnd) {
         } else {
             LogError("[DoInitializationWithHwnd]: Failed to install window procedure hooks");
         }
-
-        // Save the display device ID for the game window
-        LogInfo("[DoInitializationWithHwnd] before SaveGameWindowDisplayDeviceId");
-        settings::SaveGameWindowDisplayDeviceId(hwnd);
     }
 
     LogInfo("[DoInitializationWithHwnd]: Initialization completed");

@@ -81,11 +81,19 @@ ConfirmView ReadConfirmView() {
     return {pending.active, pending.deadline_ms, pending.title, pending.pick};
 }
 
-void DiscardConfirmSnapshotIfIdle() {
-    PendingConfirm& pending = GetPendingConfirm();
-    if (!pending.active) {
-        pending.settings_snapshot_valid = false;
+// "59.94 Hz" as in the combo: the pick only has the whole-Hz rate of the mode (59).
+std::string RefreshLabel(const DisplayPick& pick) {
+    if (const auto state = GetDisplayState()) {
+        for (const ModeEntry& mode : state->modes) {
+            for (const RefreshEntry& refresh : mode.refreshes) {
+                if (mode.res.width == pick.width && mode.res.height == pick.height
+                    && refresh.numerator == pick.refresh_num && refresh.denominator == pick.refresh_den) {
+                    return refresh.label;
+                }
+            }
+        }
     }
+    return FormatHz(static_cast<double>(pick.refresh_num) / pick.refresh_den);
 }
 
 bool ApplyModePick(const displays::Display& display, const DisplayPick& pick) {

@@ -8,6 +8,8 @@ struct IImGuiWrapper;
 
 struct ImVec4;
 
+#include <Windows.h>
+
 #include <atomic>
 #include <functional>
 #include <reshade_imgui.hpp>
@@ -420,7 +422,7 @@ class FixedIntArraySetting : public SettingBase {
     int max_;
 };
 
-// String setting wrapper
+// String setting wrapper. The user interface, the monitoring thread and the game's threads use these at the same time.
 class StringSetting : public SettingBase {
    public:
     StringSetting(const std::string& key, const std::string& default_value,
@@ -431,10 +433,11 @@ class StringSetting : public SettingBase {
     std::string GetValueAsString() const override;
 
     // Get/set values
-    const std::string& GetValue() const { return value_; }
+    std::string GetValue() const;
     void SetValue(const std::string& value);
 
    private:
+    mutable SRWLOCK lock_ = SRWLOCK_INIT;  // For value_
     std::string value_;
     std::string default_value_;
 };

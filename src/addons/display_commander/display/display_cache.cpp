@@ -1,6 +1,8 @@
 #include "display_cache.hpp"
+#include "display_mode/display_controls_display_mode.hpp"
 #include "query_display.hpp"
 #include "../globals.hpp"
+#include "../hooks/windows_hooks/api_hooks.hpp"
 #include "../settings/main_tab_settings.hpp"
 #include "../utils.hpp"
 #include "../utils/logging.hpp"
@@ -185,12 +187,11 @@ bool DisplayCache::Refresh() {
         }
 
         display_info->simple_device_id = mi.szDevice;
+        display_info->extended_device_id = GetExtendedDeviceIdFromMonitor(monitor);
         display_info->friendly_name = GetMonitorFriendlyName(mi);
 
         // Store monitor properties from MONITORINFOEXW
         display_info->is_primary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
-        display_info->monitor_rect = mi.rcMonitor;
-        display_info->work_rect = mi.rcWork;
 
         // Get current settings
         if (!GetCurrentDisplaySettingsQueryConfig(monitor, display_info->width, display_info->height,
@@ -225,38 +226,19 @@ bool DisplayCache::Refresh() {
     is_initialized.store(true, std::memory_order_release);
 
     auto displays_ptr = displays.load(std::memory_order_acquire);
-    // Helper: true if device_id matches a current display (extended or simple ID)
-    auto is_known_display_id = [this, &displays_ptr](const std::string& device_id) -> bool {
-        if (device_id.empty() || device_id == "No Window" || device_id == "No Monitor"
-            || device_id == "Monitor Info Failed") {
-            return false;
+    // Nothing chosen yet: the display the game's window is on, once there is one. A chosen display stays, also while it is
+    // switched off. Up to version 1.25 texts like "No Window" were saved too.
+    auto& selected = settings::g_mainTabSettings.selected_extended_display_device_id;
+    auto& target = settings::g_mainTabSettings.target_extended_display_device_id;
+    if (!selected.GetValue().starts_with(R"(\\)")) {
+        std::string id = target.GetValue();
+        if (!id.starts_with(R"(\\)")) {
+            id = settings::GetExtendedDisplayDeviceIdFromWindow(display_commanderhooks::GetGameWindow());
         }
-        for (const auto& uptr : *displays_ptr) {
-            const DisplayInfo* d = uptr.get();
-            if (!d) continue;
-            std::string eid = GetExtendedDeviceIdFromMonitor(d->monitor_handle);
-            std::string simple_utf8 = WideCharToUTF8(d->simple_device_id);
-            if (device_id == eid || device_id == simple_utf8) return true;
-        }
-        return false;
-    };
-
-    // On game load, config may have stale target/selected display IDs (e.g. after reboot).
-    // Fix: if stored ID is unset or not in current display list, set from game window and sync both.
-    std::string current_target = settings::g_mainTabSettings.target_extended_display_device_id.GetValue();
-    std::string current_selected = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
-    bool target_ok = is_known_display_id(current_target);
-    bool selected_ok = is_known_display_id(current_selected);
-
-    if (target_ok && !selected_ok) {
-        settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(current_target);
-        LogInfo("Selected display fixed on load (was stale): synced to target \"%s\"", current_target.c_str());
-    } else if (!target_ok) {
-        settings::UpdateTargetDisplayFromGameWindow();
-        std::string new_target = settings::g_mainTabSettings.target_extended_display_device_id.GetValue();
-        if (!new_target.empty()) {
-            settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(new_target);
-            LogInfo("Target/selected display fixed on load (was empty or stale): now \"%s\"", new_target.c_str());
+        if (!id.empty()) {
+            selected.SetValue(id);
+            target.SetValue(id);
+            LogInfo("Target display of the game: \"%s\"", id.c_str());
         }
     }
 
@@ -266,259 +248,32 @@ bool DisplayCache::Refresh() {
     return displays_ptr && !displays_ptr->empty();
 }
 
-const DisplayInfo* DisplayCache::GetDisplayByHandle(HMONITOR monitor) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr) return nullptr;
-
-    for (const auto& display : *displays_ptr) {
-        if (display->monitor_handle == monitor) {
-            return display.get();
-        }
-    }
-    return nullptr;
-}
-
-const DisplayInfo* DisplayCache::GetDisplayByDeviceName(const std::wstring& device_name) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr) return nullptr;
-
-    for (const auto& display : *displays_ptr) {
-        if (display->simple_device_id == device_name) {
-            return display.get();
-        }
-    }
-    return nullptr;
-}
-
-int DisplayCache::GetDisplayIndexByDeviceName(const std::string& device_name) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr) return -1;
-
-    // Convert string to wstring for comparison
-    std::wstring wdevice_name(device_name.begin(), device_name.end());
-
-    for (size_t i = 0; i < displays_ptr->size(); ++i) {
-        const auto& display = (*displays_ptr)[i];
-        if (display && display->simple_device_id == wdevice_name) {
-            return static_cast<int>(i);
-        }
-    }
-    return -1;
-}
-
-std::vector<std::string> DisplayCache::GetResolutionLabels(size_t display_index) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || display_index >= displays_ptr->size()) return {};
-    const auto* display = (*displays_ptr)[display_index].get();
-    if (!display) return {};
-    return display->GetResolutionLabels();
-}
-
-std::vector<std::string> DisplayCache::GetRefreshRateLabels(size_t display_index, size_t resolution_index) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || display_index >= displays_ptr->size()) return {};
-    const auto* display = (*displays_ptr)[display_index].get();
-    if (!display) return {};
-    return display->GetRefreshRateLabels(resolution_index);
-}
-
-std::vector<std::string> DisplayCache::GetMonitorLabels() const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr) {
-        return {};
-    }
-
-    std::vector<std::string> labels;
-    size_t display_count = displays_ptr->size();
-    labels.reserve(display_count);
-
-    // Add monitor options (0-based indexing)
-    for (size_t i = 0; i < display_count; ++i) {
-        const auto* display = (*displays_ptr)[i].get();
-        if (display) {
-            std::ostringstream oss;
-
-            // Convert friendly name to string for user-friendly display (proper UTF-8 conversion)
-            std::string friendly_name = WideCharToUTF8(display->friendly_name);
-
-            // Get high-precision refresh rate with full precision
-            double exact_refresh_rate = display->current_refresh_rate.ToHz();
-            std::ostringstream rate_oss;
-            rate_oss << std::setprecision(10) << exact_refresh_rate;
-            std::string rate_str = rate_oss.str();
-
-            // Remove trailing zeros after decimal point but keep meaningful precision
-            size_t decimal_pos = rate_str.find('.');
-            if (decimal_pos != std::string::npos) {
-                size_t last_nonzero = rate_str.find_last_not_of('0');
-                if (last_nonzero == decimal_pos) {
-                    // All zeros after decimal, remove decimal point too
-                    rate_str = rate_str.substr(0, decimal_pos);
-                } else if (last_nonzero > decimal_pos) {
-                    // Remove trailing zeros but keep some precision
-                    rate_str = rate_str.substr(0, last_nonzero + 1);
-                }
-            }
-
-            // Format: [DeviceID] Friendly Name - Resolution @ PreciseRefreshRateHz [Raw: num/den]
-            // std::string simple_device_id = WideCharToUTF8(display->simple_device_id);
-            oss <<friendly_name << " - " << display->GetCurrentResolutionString()
-                << "@" << rate_str << "Hz";
-            labels.push_back(oss.str());
-        }
-    }
-
-    return labels;
-}
-
 std::vector<DisplayInfoForUI> DisplayCache::GetDisplayInfoForUI() const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr) {
-        return {};
-    }
-
     std::vector<DisplayInfoForUI> ui_info;
-    size_t display_count = displays_ptr->size();
-    ui_info.reserve(display_count);
-
-    for (size_t i = 0; i < display_count; ++i) {
-        const auto* display = (*displays_ptr)[i].get();
-        if (!display) {
-            continue;
-        }
-
+    const auto displays_ptr = displays.load(std::memory_order_acquire);
+    for (const auto& display : *displays_ptr) {
         DisplayInfoForUI info;
-
-        // Get extended device ID using the full device path
-        info.extended_device_id = GetExtendedDeviceIdFromMonitor(display->monitor_handle);
-
-        // Generate simple device ID (e.g., "DISPLAY1", "DISPLAY2")
-        info.simple_device_id = "DISPLAY" + std::to_string(i + 1);
-
-        // Convert friendly name to string (proper UTF-8 conversion)
-        info.friendly_name = WideCharToUTF8(display->friendly_name);
-
-        // Get current resolution and refresh rate strings
-        info.current_resolution = display->GetCurrentResolutionString();
-        info.current_refresh_rate = display->GetCurrentRefreshRateString();
-
-        // Set other properties
+        info.extended_device_id = display->extended_device_id;
         info.is_primary = display->is_primary;
         info.monitor_handle = display->monitor_handle;
-        info.display_index = static_cast<int>(i);
-
-        // Generate the display label (same format as GetMonitorLabels)
-        std::ostringstream oss;
-
-        // Get high-precision refresh rate with full precision
-        double exact_refresh_rate = display->current_refresh_rate.ToHz();
-        std::ostringstream rate_oss;
-        rate_oss << std::setprecision(10) << exact_refresh_rate;
-        std::string rate_str = rate_oss.str();
-
-        // Remove trailing zeros after decimal point but keep meaningful precision
-        size_t decimal_pos = rate_str.find('.');
-        if (decimal_pos != std::string::npos) {
-            size_t last_nonzero = rate_str.find_last_not_of('0');
-            if (last_nonzero == decimal_pos) {
-                // All zeros after decimal, remove decimal point too
-                rate_str = rate_str.substr(0, decimal_pos);
-            } else if (last_nonzero > decimal_pos) {
-                // Remove trailing zeros but keep some precision
-                rate_str = rate_str.substr(0, last_nonzero + 1);
+        info.refresh_rate = modules::display_controls::FormatHz(display->current_refresh_rate.ToHz());
+        info.display_label = WideCharToUTF8(display->friendly_name);
+        const auto same_model = [&](const auto& other) { return other->friendly_name == display->friendly_name; };
+        if (std::ranges::count_if(*displays_ptr, same_model) > 1) {
+            const size_t name = display->simple_device_id.find(L"DISPLAY");  // "\\\\.\\DISPLAY2"
+            if (name != std::wstring::npos) {
+                info.display_label += " (" + WideCharToUTF8(display->simple_device_id.substr(name)) + ")";
             }
         }
-
-        // Format: [ExtendedDeviceID] Friendly Name - Resolution @ PreciseRefreshRateHz [Raw: num/den]
-        //std::string simple_device_id = WideCharToUTF8(display->simple_device_id);
-        //oss << "[" << simple_device_id << "] " <<
-        oss <<info.friendly_name << " - " << info.current_resolution << "@"
-            << rate_str << "Hz";
-        info.display_label = oss.str();
-
+        info.display_label += " - " + std::to_string(display->width) + "x" + std::to_string(display->height) + " @ "
+                              + info.refresh_rate;
         ui_info.push_back(std::move(info));
     }
-
     return ui_info;
-}
-
-const DisplayInfoForUI* DisplayCache::GetDisplayInfoByDeviceId(const std::string& device_id) const {
-    auto display_info = GetDisplayInfoForUI();
-    for (const auto& info : display_info) {
-        if (info.extended_device_id == device_id) {
-            return &info;
-        }
-    }
-    return nullptr;
-}
-
-bool DisplayCache::GetCurrentResolution(size_t display_index, int& width, int& height) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || display_index >= displays_ptr->size()) return false;
-    const auto* display = (*displays_ptr)[display_index].get();
-    if (!display) return false;
-    width = display->width;
-    height = display->height;
-    return true;
-}
-
-bool DisplayCache::GetCurrentRefreshRate(size_t display_index, RationalRefreshRate& refresh_rate) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || display_index >= displays_ptr->size()) return false;
-    const auto* display = (*displays_ptr)[display_index].get();
-    if (!display) return false;
-    refresh_rate = display->current_refresh_rate;
-    return true;
-}
-
-bool DisplayCache::GetRationalRefreshRate(size_t display_index, size_t resolution_index, size_t refresh_rate_index,
-                                          RationalRefreshRate& refresh_rate) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || display_index >= displays_ptr->size()) return false;
-    const auto* display = (*displays_ptr)[display_index].get();
-    if (!display) return false;
-    // Map UI resolution index: 0 = Current Resolution, otherwise shift by one
-    size_t effective_index = resolution_index;
-    if (resolution_index == 0) {
-        auto idx = display->FindResolutionIndex(display->width, display->height);
-        if (!idx.has_value()) return false;
-        effective_index = idx.value();
-    } else {
-        if ((resolution_index - 1) >= display->resolutions.size()) return false;
-        effective_index = resolution_index - 1;
-    }
-    const auto& res = display->resolutions[effective_index];
-    if (refresh_rate_index == 0) {
-        refresh_rate = display->current_refresh_rate;
-        return true;
-    }
-    if (refresh_rate_index == 1 && !res.refresh_rates.empty()) {
-        auto max_rate = std::max_element(res.refresh_rates.begin(), res.refresh_rates.end());
-        if (max_rate != res.refresh_rates.end()) {
-            refresh_rate = *max_rate;
-            return true;
-        }
-    }
-    if (refresh_rate_index >= 2 && (refresh_rate_index - 2) < res.refresh_rates.size()) {
-        refresh_rate = res.refresh_rates[refresh_rate_index - 2];
-        return true;
-    }
-    return false;
 }
 
 std::shared_ptr<std::vector<std::unique_ptr<DisplayInfo>>> DisplayCache::GetDisplays() const {
     return displays.load(std::memory_order_acquire);
-}
-
-size_t DisplayCache::GetDisplayCount() const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    return displays_ptr ? displays_ptr->size() : 0;
-}
-
-const DisplayInfo* DisplayCache::GetDisplay(size_t index) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || index >= displays_ptr->size()) return nullptr;
-    return (*displays_ptr)[index].get();
 }
 
 double DisplayCache::GetMaxRefreshRateAcrossAllMonitors() const {
@@ -554,15 +309,11 @@ double DisplayCache::GetMaxRefreshRateAcrossAllMonitors() const {
 }
 
 std::string DisplayCache::GetExtendedDeviceIdFromMonitor(HMONITOR monitor) const {
-    if (monitor == nullptr) {
-        return "No Monitor";
-    }
-
     // Get monitor information
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof(mi);
     if (!GetMonitorInfoW(monitor, &mi)) {
-        return "Monitor Info Failed";
+        return {};
     }
 
     // Get the full device ID using EnumDisplayDevices with EDD_GET_DEVICE_INTERFACE_NAME
@@ -602,14 +353,7 @@ std::string DisplayCache::GetExtendedDeviceIdFromMonitor(HMONITOR monitor) const
 
     // Fallback: use simple device name (e.g. \\.\DISPLAY3) when device interface is not available.
     // Ensures every monitor gets an entry in GetAdjacentDisplayDeviceId so Win+Left/Right can match.
-    int size = WideCharToMultiByte(CP_UTF8, 0, mi.szDevice, -1, nullptr, 0, nullptr, nullptr);
-    if (size > 0) {
-        std::string result(size - 1, '\0');
-        WideCharToMultiByte(CP_UTF8, 0, mi.szDevice, -1, &result[0], size, nullptr, nullptr);
-        return result;
-    }
-
-    return "Conversion Failed";
+    return WideCharToUTF8(mi.szDevice);
 }
 
 // Parse display number from device name (e.g. \\.\DISPLAY1 -> 1, \\.\DISPLAY4 -> 4).

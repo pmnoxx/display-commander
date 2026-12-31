@@ -221,7 +221,7 @@ const displays::Display* ResolveWindowDisplay(const displays::Snapshot& snapshot
         hwnd = game_window::GetGameWindow();
     }
     if (hwnd == nullptr) {
-        return snapshot.displays.empty() ? nullptr : &snapshot.displays.front();
+        return nullptr;  // The saved mode is applied when there is a window: until then nobody knows on which display
     }
     const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     if (const displays::Display* by_mon = displays::FindByMonitor(snapshot, monitor)) {

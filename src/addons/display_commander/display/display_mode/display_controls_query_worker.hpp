@@ -39,7 +39,7 @@ struct DisplayStateSnapshot {
 };
 
 enum class CommandKind {
-    ApplyResolution,  // width/height + refresh to keep; sets resolution_changed
+    ApplyResolution,  // width/height; sets resolution_changed
     ApplyRefresh,     // width/height shown + chosen refresh; sets refresh_rate_changed
     ApplyHdr,
     ResetResolution,  // "Default": clears resolution_changed; the current mode is kept

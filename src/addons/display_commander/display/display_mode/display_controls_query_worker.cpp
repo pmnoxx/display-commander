@@ -213,27 +213,21 @@ void RunCommand(const Command& command) {
         return;
     }
 
-    uint32_t refresh_num = command.refresh_num;
-    uint32_t refresh_den = command.refresh_den;
-    if (command.kind == CommandKind::ApplyResolution) {
-        // A new resolution keeps the refresh rate the user picked before, if any.
-        refresh_num = 0;
-        refresh_den = 0;
-        if (g_settings.refresh_rate_changed.GetValue() && g_settings.refresh_num.GetValue() > 0
-            && g_settings.refresh_den.GetValue() > 0) {
-            refresh_num = static_cast<uint32_t>(g_settings.refresh_num.GetValue());
-            refresh_den = static_cast<uint32_t>(g_settings.refresh_den.GetValue());
-        }
+    DisplayPick pick = CurrentPick();
+    pick.width = command.width;
+    pick.height = command.height;
+    if (command.kind == CommandKind::ApplyRefresh) {
+        pick.refresh_num = command.refresh_num;
+        pick.refresh_den = command.refresh_den;
+        pick.refresh_rate_changed = true;
+        ApplyModePick(*active, pick);
+        return;
     }
-    RememberConfirmSettingsSnapshot();
-    if (ApplyResolutionSelection(*active, command.width, command.height, refresh_num, refresh_den)) {
-        if (command.kind == CommandKind::ApplyResolution) {
-            g_settings.resolution_changed.SetValue(true);
-        } else {
-            g_settings.refresh_rate_changed.SetValue(true);
-        }
-    } else {
-        DiscardConfirmSnapshotIfIdle();
+    // A new resolution keeps the refresh rate the user picked before, if the display has it there.
+    pick.resolution_changed = true;
+    if (!ApplyModePick(*active, pick) && pick.refresh_rate_changed) {
+        pick.refresh_rate_changed = false;
+        ApplyModePick(*active, pick);
     }
 }
 

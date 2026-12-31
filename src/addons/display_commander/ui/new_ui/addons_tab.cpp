@@ -54,9 +54,9 @@ void SetLocalReShadeSettingBool(const char* key, bool value, const char* save_re
     display_commander::config::save_config(save_reason);
 }
 
-void ApplyReShadeSettingsImmediately() {
+void ApplyReShadeSettingsImmediately(bool screenshot_path_switched_off = false) {
     // Re-apply to currently selected runtime so checkbox changes are visible immediately.
-    OverrideReShadeSettings(GetSelectedReShadeRuntime());
+    OverrideReShadeSettings(GetSelectedReShadeRuntime(), screenshot_path_switched_off);
 }
 
 // Global addon list
@@ -1443,7 +1443,7 @@ void DrawScreenshotsHeader(display_commander::ui::IImGuiWrapper& imgui) {
         if (!SetScreenshotPathEnabled(enabled)) {
             enabled = IsScreenshotPathEnabled();
         } else {
-            ApplyReShadeSettingsImmediately();
+            ApplyReShadeSettingsImmediately(!enabled);
         }
     }
     if (imgui.IsItemHovered()) {

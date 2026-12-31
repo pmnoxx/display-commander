@@ -296,8 +296,8 @@ bool IsGlobalShadersPathsConfigEnabled() {
 
 bool IsScreenshotPathConfigEnabled() {
     bool enabled = false;
-    display_commander::config::get_config_value_ensure_exists(kDisplayCommanderSection, kConfigKeyScreenshotPathEnabled,
-                                                               enabled, false);
+    display_commander::config::get_config_value_or_default(kDisplayCommanderSection, kConfigKeyScreenshotPathEnabled,
+                                                           false, &enabled);
     return enabled;
 }
 
@@ -400,7 +400,7 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
 // Override ReShade settings to set tutorial as viewed and disable auto updates.
 // When runtime is non-null (e.g. from OnInitEffectRuntime), config is applied to that runtime's .ini; otherwise
 // global/current.
-void OverrideReShadeSettings(reshade::api::effect_runtime* runtime) {
+void OverrideReShadeSettings(reshade::api::effect_runtime* runtime, bool screenshot_path_switched_off) {
     if (g_reshade_module == nullptr) {
         return;  // No-ReShade mode or ReShade not loaded; skip ReShade config override
     }
@@ -418,8 +418,8 @@ void OverrideReShadeSettings(reshade::api::effect_runtime* runtime) {
     if (IsScreenshotPathConfigEnabled()) {
         OverrideReShadeSettings_ScreenshotPaths(runtime);
         LogInfo("[ReShadeOverride] after ScreenshotPaths");
-    } else {
-        // Restore defaults when this local toggle is disabled and the config still points to .\Screenshots.
+    } else if (screenshot_path_switched_off) {
+        // At any other time the same folder is the user's own choice.
         static constexpr const char kScreenshots[] = ".\\Screenshots";
         static constexpr const char kGameRoot[] = ".\\";
         char buf[1024];

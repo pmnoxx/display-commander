@@ -14,10 +14,17 @@ inline bool ParseTomlLine(const std::string& line, std::string& out_key, std::st
     out_key.erase(out_key.find_last_not_of(" \t") + 1);
     out_value.erase(0, out_value.find_first_not_of(" \t"));
     out_value.erase(out_value.find_last_not_of(" \t") + 1);
-    if (out_value.size() >= 2
-        && ((out_value.front() == '"' && out_value.back() == '"')
-            || (out_value.front() == '\'' && out_value.back() == '\''))) {
-        out_value = out_value.substr(1, out_value.size() - 2);
+    if (!out_value.empty() && (out_value.front() == '"' || out_value.front() == '\'')) {
+        // Behind the closing quote there can be a comment. Files of older versions have quotes inside a text: then the last one.
+        size_t end = out_value.find(out_value.front(), 1);
+        if (end != std::string::npos) {
+            const size_t next = out_value.find_first_not_of(" \t", end + 1);
+            if (next != std::string::npos && out_value[next] != '#') end = out_value.rfind(out_value.front());
+            out_value = out_value.substr(1, end - 1);
+        }
+    } else if (const size_t comment = out_value.find('#'); comment != std::string::npos) {
+        out_value.erase(comment);
+        out_value.erase(out_value.find_last_not_of(" \t") + 1);
     }
     return !out_key.empty();
 }

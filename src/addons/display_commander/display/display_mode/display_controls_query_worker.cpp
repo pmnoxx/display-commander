@@ -188,9 +188,11 @@ void RunCommand(const Command& command) {
             (command.kind == CommandKind::ResetResolution ? g_settings.resolution_changed
                                                           : g_settings.refresh_rate_changed)
                 .SetValue(false);
-            if (!g_settings.resolution_changed.GetValue()
-                && !g_settings.refresh_rate_changed.GetValue()) {
-                SetOwnedMode({});  // nothing picked: the game's own mode changes go through again
+            if (!g_settings.resolution_changed.GetValue()) {
+                SetOwnedMode({});  // no resolution picked: the game's own mode changes go through again
+            } else if (OwnedMode owned = GetOwnedMode(); !owned.device.empty()) {
+                owned.hz = 0;  // only the resolution is still picked
+                SetOwnedMode(owned);
             }
             return;
         }

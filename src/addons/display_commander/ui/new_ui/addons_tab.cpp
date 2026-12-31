@@ -201,8 +201,7 @@ std::filesystem::path GetCurrentGameFolderGlobal() {
 }
 
 std::filesystem::path GetCurrentGameFolderLocal() {
-    std::error_code ec;
-    return std::filesystem::current_path(ec);
+    return GetGameFolderFromProcess();  // not the current folder, that is another one in some games
 }
 
 void OpenOrCreateFolder(const std::filesystem::path& folder, const char* log_name) {
@@ -1423,7 +1422,9 @@ void DrawPerGameFoldersHeader(display_commander::ui::IImGuiWrapper& imgui) {
             marker_path = std::filesystem::path(L"%localappdata%") / L"Programs" / L"Display_Commander"
                           / L".DC_CONFIG_GLOBAL";
         }
-        imgui.SetTooltipEx("Enabled only when marker exists: %s", GetPathRelativeToDocuments(marker_path).c_str());
+        imgui.SetTooltipEx("The settings of every game lie in a folder of their own there, not next to the game. For all games,\n"
+                           "from their next start on. Marker file: %s",
+                           GetPathRelativeToDocuments(marker_path).c_str());
     }
 
     imgui.Spacing();
@@ -1442,7 +1443,7 @@ void DrawPerGameFoldersHeader(display_commander::ui::IImGuiWrapper& imgui) {
     }
     ui::colors::PopIconColor(&imgui);
     if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Open current working directory for this game process.");
+        imgui.SetTooltipEx("Open the folder with the game's exe file.");
     }
 }
 

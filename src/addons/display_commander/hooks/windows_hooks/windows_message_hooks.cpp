@@ -477,10 +477,11 @@ static void RewriteWmInputBackgroundToForeground(LPMSG lpMsg) {
     lpMsg->wParam = RIM_INPUT;
 }
 
-// Raw mouse and keyboard input while another program is in front. Some games ask for it (RIDEV_INPUTSINK), and with Continue
-// Rendering they believe that they are in front. ReShade only blocks raw input while the game really is.
-static bool IsBlockedBackgroundRawInput(const MSG* msg) {
-    if (msg->message != WM_INPUT || msg->wParam != RIM_INPUTSINK) return false;
+// Raw mouse and keyboard input. ReShade blocks it only while the game really is in front (with Continue Rendering a game
+// believes that it always is), and only mouse and keyboard together.
+// shortcut: not for GetRawInputBuffer; hook it when a game that reads raw input that way needs only one of them blocked.
+static bool IsBlockedRawInput(const MSG* msg) {
+    if (msg->message != WM_INPUT) return false;
     const bool block_mouse = ShouldBlockMouseInput();
     const bool block_keyboard = ShouldBlockKeyboardInput();
     if (!block_mouse && !block_keyboard) return false;
@@ -513,7 +514,7 @@ static bool IsMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
         && GetAncestor(filter_hwnd, GA_ROOT) == GetAncestor(display_commanderhooks::GetGameWindow(), GA_ROOT)) {
         filter_hwnd = nullptr;
     }
-    return ShouldSuppressMessage(filter_hwnd, msg->message) || IsBlockedBackgroundRawInput(msg)
+    return ShouldSuppressMessage(filter_hwnd, msg->message) || IsBlockedRawInput(msg)
            || GetDebugSuppressAllGetMessage();
 }
 

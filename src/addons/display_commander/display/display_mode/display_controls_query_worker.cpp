@@ -135,19 +135,27 @@ void ApplyHdrPick(const displays::Display& display, HdrMode mode) {
         LogWarn("[display_controls] Active display does not support Windows HDR");
         return;
     }
-    const bool start_enabled = CaptureHdrStartState(display.gdi_name, enabled);
-    const HdrMode before_setting = g_settings.hdr.GetEnumValue();
-    bool target = start_enabled;
-    if (mode != HdrMode::Default && (mode == HdrMode::ForceOn) != start_enabled) {
+    PendingConfirm& pending = GetPendingConfirm();
+    DisplayPick pick = CurrentPick();
+    pick.hdr = mode;
+    const uint32_t restore_before = GetHdrRestore(display.gdi_name);
+    const bool original = OriginalHdr(display.gdi_name, enabled);
+    bool target = restore_before != 0 ? original : enabled;
+    if (mode != HdrMode::Default) {
         target = mode == HdrMode::ForceOn;
         if (target != original) {
             SetHdrRestore(display.gdi_name, original ? 1 : 2);
         }
     }
     if (enabled == target) {
-        g_settings.hdr.SetValue(mode);
-        if (target == start_enabled && !IsHdrChangePending(display.gdi_name)) {
-            ClearHdrApplied(display.gdi_name);
+        LogInfo("[display_controls] HDR already %s, nothing to switch", enabled ? "on" : "off");
+        if (pending.active) {
+            AskToKeep(display, pick, pending.title);
+        } else {
+            SavePick(pick);
+            if (target == original) {
+                SetHdrRestore(display.gdi_name, 0);
+            }
         }
         return;
     }
@@ -244,9 +252,6 @@ std::shared_ptr<DisplayStateSnapshot> BuildState(const displays::Snapshot& displ
     state->hdr_known = QueryWindowsHdr(active->gdi_name, supported, enabled);
     state->hdr_supported = state->hdr_known && supported;
     state->hdr_enabled = state->hdr_supported && enabled;
-    if (state->hdr_supported) {
-        CaptureHdrStartState(active->gdi_name, enabled);
-    }
     return state;
 }
 

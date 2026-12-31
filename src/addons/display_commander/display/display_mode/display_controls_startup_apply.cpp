@@ -112,9 +112,12 @@ void TryApplySavedHdrOnStartup() {
         return;
     }
     const bool target = mode == HdrMode::ForceOn;
-    if (target == start_enabled || enabled == target) {
-        LogInfo("[display_controls] saved HDR %s: start state already %s, nothing to apply",
-                target ? "Force On" : "Force Off", start_enabled ? "on" : "off");
+    if (const bool original = OriginalHdr(active->gdi_name, enabled); original != target) {
+        SetHdrRestore(active->gdi_name, original ? 1 : 2);  // also when another running game switched it already
+    }
+    if (enabled == target) {
+        LogInfo("[display_controls] saved HDR %s: already %s, nothing to apply", target ? "Force On" : "Force Off",
+                enabled ? "on" : "off");
         return;
     }
     if (!SetWindowsHdr(active->gdi_name, target)) {

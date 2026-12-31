@@ -8,6 +8,7 @@
 #include "hooks/loadlibrary_hooks.hpp"
 #include "hooks/windows_hooks/window_proc_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "modules/controller/xinput_hooks.hpp"
 #include "nvapi/gpu_status.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "nvapi/nvapi_loader.hpp"
@@ -610,6 +611,7 @@ void ContinuousMonitoringThread() {
             check_is_background();
             g_continuous_monitoring_section.store("every1s_tasks", std::memory_order_release);
             every1s_tasks();
+            display_commanderhooks::InstallXInputHooksForBlocking();
 
             if (kMonitorExclusiveKeyGroups) {
                 CALL_GUARD_NO_TS();

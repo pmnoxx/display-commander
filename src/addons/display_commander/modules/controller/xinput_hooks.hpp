@@ -25,22 +25,18 @@ namespace display_commanderhooks {
 using XInputGetState_pfn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using XInputGetStateEx_pfn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using XInputSetState_pfn = DWORD(WINAPI*)(DWORD, XINPUT_VIBRATION*);
-using XInputGetCapabilities_pfn = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
-
-// XInput function pointers for direct calls
-extern XInputGetState_pfn XInputGetState_Direct;
-extern XInputGetStateEx_pfn XInputGetStateEx_Direct;
-extern XInputSetState_pfn XInputSetState_Direct;
-extern XInputGetCapabilities_pfn XInputGetCapabilities_Direct;
 
 // Hooked XInput functions
-DWORD WINAPI XInputGetState_Detour(DWORD dwUserIndex, XINPUT_STATE* pState);
-DWORD WINAPI XInputGetStateEx_Detour(DWORD dwUserIndex, XINPUT_STATE* pState);
 DWORD WINAPI XInputSetState_Detour(DWORD dwUserIndex, XINPUT_VIBRATION* pVibration);
-DWORD WINAPI XInputGetCapabilities_Detour(DWORD dwUserIndex, DWORD dwFlags, XINPUT_CAPABILITIES* pCapabilities);
 
-// Hook management
-bool InstallXInputHooks(HMODULE xinput_module = nullptr);
+// Hooks the XInput DLLs that are loaded and not hooked yet; true when there were new ones.
+bool InstallXInputHooks();
+
+// The Controller module was switched on or off: off leaves only the blocking on the Main tab.
+void SetControllerModuleOn(bool on);
+
+// Once a second: the blocking on the Main tab also works without the Controller module.
+void InstallXInputHooksForBlocking();
 
 // Ensures XInputSetState_Direct is set (for vibration test). Loads an XInput DLL if the game has not loaded one yet.
 void EnsureXInputSetStateForTest();

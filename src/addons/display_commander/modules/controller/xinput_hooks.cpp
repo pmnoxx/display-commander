@@ -23,6 +23,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Guide button constant (not defined in standard XInput headers)
@@ -30,27 +31,19 @@
 #define XINPUT_GAMEPAD_GUIDE 0x0400
 #endif
 
-// Device type and subtype constants (not always defined in standard XInput headers)
-#ifndef XINPUT_DEVTYPE_GAMEPAD
-#define XINPUT_DEVTYPE_GAMEPAD 0x01
-#endif
-#ifndef XINPUT_DEVSUBTYPE_GAMEPAD
-#define XINPUT_DEVSUBTYPE_GAMEPAD 0x01
-#endif
-
 namespace display_commanderhooks {
 
-// XInput function pointers for direct calls
-XInputGetState_pfn XInputGetState_Direct = nullptr;
-XInputGetStateEx_pfn XInputGetStateEx_Direct = nullptr;
-XInputSetState_pfn XInputSetState_Direct = nullptr;
-XInputGetCapabilities_pfn XInputGetCapabilities_Direct = nullptr;
+// For the vibration test when the game uses no XInput
+static XInputSetState_pfn XInputSetState_Direct = nullptr;
 
 // Hook state
 static std::atomic<bool> g_xinput_hooks_installed{false};
 
+// Without the Controller module the hooks only serve the blocking on the Main tab.
+static std::atomic<bool> g_controller_module_on{false};
+
 // Track which modules have been hooked
-std::array<bool, 5> hooked_modules = {};
+static std::array<std::atomic<bool>, 5> hooked_modules = {};
 const std::array<const char*, 5> xinput_modules = {
     "xinput1_4.dll", "xinput1_3.dll", "xinput1_2.dll", "xinput1_1.dll", "xinput9_1_0.dll",
 };
@@ -58,7 +51,6 @@ const std::array<const char*, 5> xinput_modules = {
 std::array<XInputGetStateEx_pfn, 5> original_xinput_get_state_ex_procs = {};
 std::array<XInputGetState_pfn, 5> original_xinput_get_state_procs = {};
 std::array<XInputSetState_pfn, 5> original_xinput_set_state_procs = {};
-std::array<XInputGetCapabilities_pfn, 5> original_xinput_get_capabilities_procs = {};
 
 // Packet number tracking for each controller (0-3)
 static std::array<DWORD, 4> g_packet_numbers = {};
@@ -68,6 +60,20 @@ static std::atomic<std::uint64_t> g_getstate_userindex0_calls{0};
 
 // Last XInputGetState_Detour_Impl duration (ns) when dwUserIndex == 0; 0 if not yet measured
 static std::atomic<std::uint64_t> g_getstate_userindex0_last_duration_ns{0};
+
+// xinput9_1_0.dll of Windows asks xinput1_4.dll: only the game's own call counts, or everything would be done twice
+// (A and B swapped back, for example).
+struct XInputCall {
+    static thread_local bool s_running;
+    const bool from_game = !std::exchange(s_running, true);
+    XInputCall() = default;
+    ~XInputCall() {
+        if (from_game) s_running = false;
+    }
+    XInputCall(const XInputCall&) = delete;
+    XInputCall& operator=(const XInputCall&) = delete;
+};
+thread_local bool XInputCall::s_running = false;
 
 // RAII: on destruction calls lambda with elapsed time in nanoseconds
 struct ScopedDurationReporter {
@@ -88,8 +94,6 @@ struct ScopedDurationReporter {
 static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_STATE* pState);
 static DWORD WINAPI XInputGetStateEx_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_STATE* pState);
 static DWORD WINAPI XInputSetState_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_VIBRATION* pVibration);
-static DWORD WINAPI XInputGetCapabilities_Detour_Impl(size_t module_index, DWORD dwUserIndex, DWORD dwFlags,
-                                                      XINPUT_CAPABILITIES* pCapabilities);
 
 // Per-module detour entry points (these are what MinHook will install for each DLL)
 static DWORD WINAPI XInputGetState_Detour_Module0(DWORD dwUserIndex, XINPUT_STATE* pState) {
@@ -140,27 +144,6 @@ static DWORD WINAPI XInputSetState_Detour_Module4(DWORD dwUserIndex, XINPUT_VIBR
     return XInputSetState_Detour_Impl(4, dwUserIndex, pVibration);
 }
 
-static DWORD WINAPI XInputGetCapabilities_Detour_Module0(DWORD dwUserIndex, DWORD dwFlags,
-                                                         XINPUT_CAPABILITIES* pCapabilities) {
-    return XInputGetCapabilities_Detour_Impl(0, dwUserIndex, dwFlags, pCapabilities);
-}
-static DWORD WINAPI XInputGetCapabilities_Detour_Module1(DWORD dwUserIndex, DWORD dwFlags,
-                                                         XINPUT_CAPABILITIES* pCapabilities) {
-    return XInputGetCapabilities_Detour_Impl(1, dwUserIndex, dwFlags, pCapabilities);
-}
-static DWORD WINAPI XInputGetCapabilities_Detour_Module2(DWORD dwUserIndex, DWORD dwFlags,
-                                                         XINPUT_CAPABILITIES* pCapabilities) {
-    return XInputGetCapabilities_Detour_Impl(2, dwUserIndex, dwFlags, pCapabilities);
-}
-static DWORD WINAPI XInputGetCapabilities_Detour_Module3(DWORD dwUserIndex, DWORD dwFlags,
-                                                         XINPUT_CAPABILITIES* pCapabilities) {
-    return XInputGetCapabilities_Detour_Impl(3, dwUserIndex, dwFlags, pCapabilities);
-}
-static DWORD WINAPI XInputGetCapabilities_Detour_Module4(DWORD dwUserIndex, DWORD dwFlags,
-                                                         XINPUT_CAPABILITIES* pCapabilities) {
-    return XInputGetCapabilities_Detour_Impl(4, dwUserIndex, dwFlags, pCapabilities);
-}
-
 static const std::array<decltype(&XInputGetState_Detour_Module0), 5> xinput_get_state_detours = {
     XInputGetState_Detour_Module0, XInputGetState_Detour_Module1, XInputGetState_Detour_Module2,
     XInputGetState_Detour_Module3, XInputGetState_Detour_Module4,
@@ -174,11 +157,6 @@ static const std::array<decltype(&XInputGetStateEx_Detour_Module0), 5> xinput_ge
 static const std::array<decltype(&XInputSetState_Detour_Module0), 5> xinput_set_state_detours = {
     XInputSetState_Detour_Module0, XInputSetState_Detour_Module1, XInputSetState_Detour_Module2,
     XInputSetState_Detour_Module3, XInputSetState_Detour_Module4,
-};
-
-static const std::array<decltype(&XInputGetCapabilities_Detour_Module0), 5> xinput_get_capabilities_detours = {
-    XInputGetCapabilities_Detour_Module0, XInputGetCapabilities_Detour_Module1, XInputGetCapabilities_Detour_Module2,
-    XInputGetCapabilities_Detour_Module3, XInputGetCapabilities_Detour_Module4,
 };
 
 // Module we may load for vibration test when game has not loaded XInput (never FreeLibrary'd)
@@ -420,7 +398,7 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
         // This ensures the UI shows the actual controller state regardless of suppression
         display_commander::widgets::xinput_widget::UpdateXInputState(dwUserIndex, &original_state);
     } else {
-        display_commander::input_remapping::release_disconnected_gamepad_for_remapping(dwUserIndex);
+        if (module_on) display_commander::input_remapping::release_disconnected_gamepad_for_remapping(dwUserIndex);
         // Mark controller as disconnected in shared state
         if (dwUserIndex < XUSER_MAX_COUNT) {
             auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();
@@ -471,8 +449,8 @@ static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUser
             get_state = original_xinput_get_state_procs[module_index];
         }
 
-        // Prefer the module-specific XInputGetStateEx if available
-        if (get_state_ex != nullptr) {
+        // XInputGetStateEx also has the Home button, for the shortcuts
+        if (get_state_ex != nullptr && (get_state == nullptr || g_controller_module_on.load())) {
             return get_state_ex(user_index, state);
         }
 
@@ -484,6 +462,8 @@ static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUser
         return ERROR_DEVICE_NOT_CONNECTED;
     };
 
+    const XInputCall call;
+    if (!call.from_game) return call_original(dwUserIndex, pState);
     return ProcessXInputGetState(dwUserIndex, pState, shared_state->xinput_getstate_update_ns, "GetState",
                                  call_original);
 }
@@ -516,6 +496,8 @@ static DWORD WINAPI XInputGetStateEx_Detour_Impl(size_t module_index, DWORD dwUs
         return ERROR_DEVICE_NOT_CONNECTED;
     };
 
+    const XInputCall call;
+    if (!call.from_game) return call_original(dwUserIndex, pState);
     return ProcessXInputGetState(dwUserIndex, pState, shared_state->xinput_getstateex_update_ns, "GetStateEx",
                                  call_original);
 }
@@ -526,16 +508,15 @@ static DWORD WINAPI XInputSetState_Detour_Impl(size_t module_index, DWORD dwUser
         return ERROR_INVALID_PARAMETER;
     }
 
-    // Check if gamepad input should be suppressed - suppress vibration if so
-    if (display_commanderhooks::ShouldBlockGamepadInput()) {
-        // Return success but don't actually send vibration (suppress it)
-        return ERROR_SUCCESS;
-    }
-
     // Get vibration amplification setting
     auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();
     float amplification = 1.0f;
-    if (shared_state) {
+    const XInputCall call;
+    if (!call.from_game) {
+        // changed already
+    } else if (display_commanderhooks::ShouldBlockGamepadInput()) {
+        amplification = 0.0f;  // not left out: it may be the call that ends the vibration
+    } else if (shared_state && g_controller_module_on.load()) {
         amplification = shared_state->vibration_amplification.load();
     }
 
@@ -568,36 +549,15 @@ static DWORD WINAPI XInputSetState_Detour_Impl(size_t module_index, DWORD dwUser
         return ERROR_DEVICE_NOT_CONNECTED;
     }
 
-    // Call original function with amplified vibration
-    DWORD result = set_state(dwUserIndex, &vibration);
-
-    return result;
+    if (call.from_game && dwUserIndex < XUSER_MAX_COUNT) {
+        const bool vibrates = vibration.wLeftMotorSpeed != 0 || vibration.wRightMotorSpeed != 0;
+        g_vibrating[dwUserIndex].store(vibrates ? set_state : nullptr);
+    }
+    return set_state(dwUserIndex, &vibration);
 }
 
 DWORD WINAPI XInputSetState_Detour(DWORD dwUserIndex, XINPUT_VIBRATION* pVibration) {
     return XInputSetState_Detour_Impl(0, dwUserIndex, pVibration);
-}
-
-static DWORD WINAPI XInputGetCapabilities_Detour_Impl(size_t module_index, DWORD dwUserIndex, DWORD dwFlags,
-                                                      XINPUT_CAPABILITIES* pCapabilities) {
-    CALL_GUARD(utils::get_now_ns());
-    if (pCapabilities == nullptr) {
-        return ERROR_INVALID_PARAMETER;
-    }
-
-    XInputGetCapabilities_pfn get_capabilities = nullptr;
-    if (module_index < original_xinput_get_capabilities_procs.size()) {
-        get_capabilities = original_xinput_get_capabilities_procs[module_index];
-    }
-
-    if (get_capabilities == nullptr) {
-        LogErrorThrottled(10, "XInputGetCapabilities_Detour called but no original function pointer is available");
-        return ERROR_DEVICE_NOT_CONNECTED;
-    }
-
-    DWORD result = get_capabilities(dwUserIndex, dwFlags, pCapabilities);
-
-    return result;
 }
 
 std::uint64_t GetXInputGetStateUserIndexZeroCallCount() {
@@ -610,174 +570,63 @@ std::uint64_t GetXInputGetStateUserIndexZeroLastDurationNs() {
 
 bool IsXInputHooksInstalled() { return g_xinput_hooks_installed.load(std::memory_order_relaxed); }
 
-bool InstallXInputHooks(HMODULE xinput_module) {
+bool InstallXInputHooks() {
     // Check if XInput hooks should be suppressed
     if (display_commanderhooks::HookSuppressionManager::GetInstance().ShouldSuppressHook(
             display_commanderhooks::HookType::XINPUT)) {
-        LogInfo("XInput hooks installation suppressed by user setting");
         return false;
     }
 
-    /*
-    if (!g_initialized_with_hwnd.load()) {
-        LogInfo("Skipping XInput hooks installation until display commander is initialized");
-        return true;
-    }*/
-
-    bool any_success = false;
+    // Hook all XInput DLLs that are loaded
+    bool hooked = false;
     for (size_t idx = 0; idx < std::size(xinput_modules); ++idx) {
-        const char* module_name = xinput_modules[idx];
-        HMODULE current_module = GetModuleHandleA(module_name);
-        if (current_module == nullptr) {
-            any_success = true;
-            break;
-        }
+        const HMODULE module = GetModuleHandleA(xinput_modules[idx]);
+        if (module == nullptr || hooked_modules[idx].exchange(true)) continue;
+
+        const auto hook = [&](LPCSTR function, auto detour, auto* original, const char* name) {
+            const FARPROC target = GetProcAddress(module, function);
+            if (target == nullptr) return;
+            const bool ok = CreateAndEnableHook(reinterpret_cast<LPVOID>(target), reinterpret_cast<LPVOID>(detour),
+                                                reinterpret_cast<LPVOID*>(original), name);
+            LogInfo("%s %s in %s", ok ? "Hooked" : "Could not hook", name, xinput_modules[idx]);
+            hooked |= ok;
+        };
+        hook("XInputGetState", xinput_get_state_detours[idx], &original_xinput_get_state_procs[idx], "XInputGetState");
+        // Ordinal 100: XInputGetState with the Home button, many games use it
+        hook(reinterpret_cast<LPCSTR>(100), xinput_get_state_ex_detours[idx], &original_xinput_get_state_ex_procs[idx],
+             "XInputGetStateEx");
+        hook("XInputSetState", xinput_set_state_detours[idx], &original_xinput_set_state_procs[idx], "XInputSetState");
     }
-    if (!any_success) {
-        LogInfo("No XInput modules found, skipping installation");
-        return false;
+    if (!hooked) return false;
+
+    g_xinput_hooks_installed.store(true);
+    display_commanderhooks::HookSuppressionManager::GetInstance().MarkHookInstalled(
+        display_commanderhooks::HookType::XINPUT);
+    return true;
+}
+
+void SetControllerModuleOn(bool on) {
+    g_controller_module_on.store(on);
+    if (on) {
+        InstallXInputHooks();
+        return;
     }
-
-    // InitializeXInputDirectFunctions();
-
-    static int min_set_value = -1;
-
-    // Try to hook ALL loaded XInput modules
-    for (size_t idx = 0; idx < std::size(xinput_modules); ++idx) {
-        const char* module_name = xinput_modules[idx];
-        HMODULE xinput_module = GetModuleHandleA(module_name);
-        if (xinput_module == nullptr) {
-            LogInfo("XInput module %s not found", module_name);
-            continue;
-        }
-        if (hooked_modules[idx]) {
-            min_set_value = idx;
-            LogInfo("XInput module %s already hooked", module_name);
-            any_success = true;
-            continue;
-        }
-        LogInfo("XInput module %s found", module_name);
-        hooked_modules[idx] = true;
-
-        bool update = false;
-        if (min_set_value == 1) {
-            update = true;
-            min_set_value = idx;
-        }
-
-        // Hook XInputGetState
-        FARPROC xinput_get_state_proc = GetProcAddress(xinput_module, "XInputGetState");
-        if (xinput_get_state_proc != nullptr) {
-            LogInfo("Found XInputGetState in %s at: 0x%p", module_name, xinput_get_state_proc);
-
-            if (MH_CreateHook(xinput_get_state_proc, xinput_get_state_detours[idx],
-                              reinterpret_cast<LPVOID*>(&original_xinput_get_state_procs[idx]))
-                == MH_OK) {
-                if (update) {
-                    XInputGetState_Direct = original_xinput_get_state_procs[idx];
-                }
-                if (MH_EnableHook(xinput_get_state_proc) == MH_OK) {
-                    LogInfo("Successfully hooked XInputGetState in %s", module_name);
-                } else {
-                    MH_RemoveHook(xinput_get_state_proc);
-                }
-            }
-        }
-
-        // Hook XInputGetStateEx (ordinal 100) - this is what many games actually use
-        FARPROC xinput_get_state_ex_proc = GetProcAddress(xinput_module, (LPCSTR)100);  // Ordinal 100
-        if (xinput_get_state_ex_proc != nullptr) {
-            LogInfo("Found XInputGetStateEx (ordinal 100) in %s at: 0x%p", module_name, xinput_get_state_ex_proc);
-
-            if (MH_CreateHook(xinput_get_state_ex_proc, xinput_get_state_ex_detours[idx],
-                              reinterpret_cast<LPVOID*>(&original_xinput_get_state_ex_procs[idx]))
-                == MH_OK) {
-                if (MH_EnableHook(xinput_get_state_ex_proc) == MH_OK) {
-                    if (update) {
-                        XInputGetStateEx_Direct = original_xinput_get_state_ex_procs[idx];
-                    }
-                    LogInfo("Successfully hooked XInputGetStateEx (ordinal 100) in %s", module_name);
-                } else {
-                    MH_RemoveHook(xinput_get_state_ex_proc);
-                }
-            }
-        }
-
-        // Hook XInputSetState
-        FARPROC xinput_set_state_proc = GetProcAddress(xinput_module, "XInputSetState");
-        if (xinput_set_state_proc != nullptr) {
-            LogInfo("Found XInputSetState in %s at: 0x%p", module_name, xinput_set_state_proc);
-
-            if (MH_CreateHook(xinput_set_state_proc, xinput_set_state_detours[idx],
-                              reinterpret_cast<LPVOID*>(&original_xinput_set_state_procs[idx]))
-                == MH_OK) {
-                if (update) {
-                    XInputSetState_Direct = original_xinput_set_state_procs[idx];
-                }
-                if (MH_EnableHook(xinput_set_state_proc) == MH_OK) {
-                    LogInfo("Successfully hooked XInputSetState in %s", module_name);
-                } else {
-                    MH_RemoveHook(xinput_set_state_proc);
-                }
-            }
-        } else if (update) {
-            // Fallback: get function pointer directly if hooking failed
-            XInputSetState_Direct = (XInputSetState_pfn)GetProcAddress(xinput_module, "XInputSetState");
-        }
-
-        if (update) {
-            if (XInputSetState_Direct == nullptr) {
-                XInputSetState_Direct = (XInputSetState_pfn)GetProcAddress(xinput_module, "XInputSetState");
-            }
-            XInputGetCapabilities_Direct =
-                (XInputGetCapabilities_pfn)GetProcAddress(xinput_module, "XInputGetCapabilities");
-        }
-
-        // Hook XInputGetCapabilities
-        FARPROC xinput_get_capabilities_proc = GetProcAddress(xinput_module, "XInputGetCapabilities");
-        if (xinput_get_capabilities_proc != nullptr) {
-            LogInfo("Found XInputGetCapabilities in %s at: 0x%p", module_name, xinput_get_capabilities_proc);
-
-            if (MH_CreateHook(xinput_get_capabilities_proc, xinput_get_capabilities_detours[idx],
-                              reinterpret_cast<LPVOID*>(&original_xinput_get_capabilities_procs[idx]))
-                == MH_OK) {
-                if (update) {
-                    XInputGetCapabilities_Direct = original_xinput_get_capabilities_procs[idx];
-                }
-                MH_STATUS enable_result = MH_EnableHook(xinput_get_capabilities_proc);
-                if (enable_result == MH_OK) {
-                    LogInfo("Successfully hooked XInputGetCapabilities in %s", module_name);
-                } else {
-                    LogError("Failed to enable XInputGetCapabilities hook in %s: %d", module_name, enable_result);
-                    MH_RemoveHook(xinput_get_capabilities_proc);
-                }
-            } else {
-                LogError("Failed to create XInputGetCapabilities hook in %s", module_name);
-            }
-        } else {
-            LogInfo("XInputGetCapabilities not found in %s (may not be exported by name)", module_name);
-            if (update) {
-                // Fallback: try to get function pointer directly (might work if function exists but not exported by
-                // name)
-                XInputGetCapabilities_Direct =
-                    (XInputGetCapabilities_pfn)GetProcAddress(xinput_module, "XInputGetCapabilities");
-                if (XInputGetCapabilities_Direct == nullptr) {
-                    LogInfo("XInputGetCapabilities function pointer also not available in %s", module_name);
-                }
-            }
-        }
-
-        any_success = true;
+    if (auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState()) {
+        shared_state->test_gamepad_suppression.store(false);
     }
-    if (any_success) {
-        g_xinput_hooks_installed.store(true);
-
-        // Mark XInput hooks as installed
-        display_commanderhooks::HookSuppressionManager::GetInstance().MarkHookInstalled(
-            display_commanderhooks::HookType::XINPUT);
+    // Lets go of everything the module holds down.
+    for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i) {
+        display_commander::input_remapping::release_disconnected_gamepad_for_remapping(i);
     }
+}
 
-    return any_success;
+void InstallXInputHooksForBlocking() {
+    // "While a controller is connected" has to see that the game reads one.
+    if (settings::g_mainTabSettings.gamepad_input_blocking.GetValue() != static_cast<int>(InputBlockingMode::kDisabled)
+        || settings::g_mainTabSettings.mouse_input_blocking.GetValue()
+               == static_cast<int>(InputBlockingMode::kEnabledWhenXInputDetected)) {
+        InstallXInputHooks();
+    }
 }
 
 }  // namespace display_commanderhooks

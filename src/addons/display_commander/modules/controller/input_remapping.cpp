@@ -922,24 +922,9 @@ void InputRemapper::execute_action(const std::string& action_name) {
     };
 
     if (action_name == "screenshot") {
-        // Use ReShade 6.6.2+ runtime screenshot API
-        reshade::api::effect_runtime* runtime = GetSelectedReShadeRuntime();
-        if (runtime != nullptr) {
-            runtime->save_screenshot();
-            trigger_action_notification("Screenshot");
-            LogInfo("InputRemapper::execute_action() - Screenshot taken via ReShade runtime API");
-        } else {
-            LogWarn("InputRemapper::execute_action() - ReShade runtime not available for screenshot");
-            // Fallback to old mechanism if runtime is not available
-            auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();
-            if (shared_state) {
-                shared_state->trigger_screenshot.store(true);
-                trigger_action_notification("Screenshot");
-                LogInfo("InputRemapper::execute_action() - Screenshot triggered via fallback mechanism");
-            } else {
-                LogError("InputRemapper::execute_action() - No screenshot mechanism available");
-            }
-        }
+        // Not here: this is the thread in which the game reads the controller.
+        display_commander::widgets::xinput_widget::XInputWidget::GetSharedState()->trigger_screenshot.store(true);
+        trigger_action_notification("Screenshot");
     } else if (action_name == "osd toggle" || action_name == "performance overlay toggle") {
         // Toggle OSD (legacy action id: performance overlay toggle)
         bool current_state = settings::g_mainTabSettings.show_performance_overlay.GetValue();

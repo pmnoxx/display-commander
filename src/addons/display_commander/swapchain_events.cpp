@@ -303,10 +303,6 @@ void DoInitializationWithHwnd(HWND hwnd) {
 
     LogInfo("[DoInitializationWithHwnd]: Initialization completed");
 
-    // Retry XInput hooks for any XInput DL L already loaded (e.g. before first present)
-    //LogInfo("[DoInitializationWithHwnd] before Controller module XInput hook retry");
-   // modules::controller::RetryInstallXInputHooksIfEnabled();
-   // LogInfo("[DoInitializationWithHwnd] after Controller module XInput hook retry");
 
     // Initialize keyboard tracking system
     LogInfo("[DoInitializationWithHwnd] before keyboard_tracker::Initialize");

@@ -12,7 +12,6 @@ void OnDisabled();
 /** Uninstall module-owned hooks before global API teardown (`NotifyModulesUninstallApiHooks`). */
 void OnUninstallApiHooks();
 /** Re-scan for already-loaded XInput DLLs (e.g. after first HWND / present). No-op if the Controller module is disabled. */
-void RetryInstallXInputHooksIfEnabled();
 void OnLibraryLoaded(HMODULE h_module, const wchar_t* module_path_lower);
 /** ReShade present-before path (module registry); runs only when Controller is enabled. */
 void OnReshadePresentBefore();

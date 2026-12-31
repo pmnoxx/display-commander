@@ -83,15 +83,6 @@ void XInputWidget::OnDraw(display_commander::ui::IImGuiWrapper& imgui) {
         return;
     }
 
-    // Auto-stop vibration test after 10s (runs whenever this tab is drawn)
-    if (vibration_test_start_ns_ != 0) {
-        const uint64_t now_ns = utils::get_now_ns();
-        if (now_ns - vibration_test_start_ns_ >= VIBRATION_TEST_DURATION_NS) {
-            StopVibration();
-            vibration_test_start_ns_ = 0;
-        }
-    }
-
     if (imgui.CollapsingHeader("Settings", 0)) {
         imgui.Indent();
         DrawSettings(imgui);
@@ -133,7 +124,7 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
     bool enable_hooks = !suppress_hooks;
     if (imgui.Checkbox("Enable XInput Hooks", &enable_hooks)) {
         settings::g_hook_suppression_settings.suppress_xinput_hooks.SetValue(!enable_hooks);
-        display_commanderhooks::InstallXInputHooks(nullptr);
+        display_commanderhooks::SetControllerModuleOn(enable_hooks);
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Enable XInput API hooks for input processing and remapping");
@@ -508,18 +499,11 @@ void XInputWidget::DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui
     imgui.Text("Test controller vibration motors:");
     imgui.Spacing();
 
-    // Auto-stop after 10s and show timer
-    if (vibration_test_start_ns_ != 0) {
-        const uint64_t now_ns = utils::get_now_ns();
-        const uint64_t elapsed_ns = now_ns - vibration_test_start_ns_;
-        if (elapsed_ns >= VIBRATION_TEST_DURATION_NS) {
-            StopVibration();
-            vibration_test_start_ns_ = 0;
-        } else {
-            const float remaining_s = static_cast<float>(VIBRATION_TEST_DURATION_NS - elapsed_ns) / 1e9f;
-            imgui.TextColored(::ui::colors::TEXT_DIMMED, "Stopping in %.1f s (auto-stop)", remaining_s);
-            imgui.Spacing();
-        }
+    if (const uint64_t start_ns = vibration_test_start_ns_.load(); start_ns != 0) {
+        const float elapsed_s = static_cast<float>(utils::get_now_ns() - start_ns) / 1e9f;
+        const float remaining_s = (std::max)(static_cast<float>(VIBRATION_TEST_DURATION_NS) / 1e9f - elapsed_s, 0.0f);
+        imgui.TextColored(::ui::colors::TEXT_DIMMED, "Stopping in %.1f s (auto-stop)", remaining_s);
+        imgui.Spacing();
     }
 
     // Show current controller selection
@@ -528,7 +512,7 @@ void XInputWidget::DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui
 
     // Left motor test
     if (imgui.Button("Test Left Motor", ImVec2(120, 30))) {
-        TestLeftMotor();
+        TestMotors(65535, 0);
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Test the left (low-frequency) vibration motor");
@@ -538,7 +522,7 @@ void XInputWidget::DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui
 
     // Right motor test
     if (imgui.Button("Test Right Motor", ImVec2(120, 30))) {
-        TestRightMotor();
+        TestMotors(0, 65535);
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Test the right (high-frequency) vibration motor");
@@ -551,15 +535,14 @@ void XInputWidget::DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui
         StopVibration();
     }
     if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Stop all vibration on the selected controller");
+        imgui.SetTooltipEx("Stop the vibration test");
     }
 
     imgui.SameLine();
 
     // Test both motors
     if (imgui.Button("Test Both Motors", ImVec2(120, 30))) {
-        TestLeftMotor();
-        TestRightMotor();
+        TestMotors(65535, 65535);
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Test both vibration motors simultaneously");
@@ -1493,128 +1476,40 @@ void IncrementEventCounter(const std::string& event_type) {
 }
 
 // Vibration test functions
-void XInputWidget::TestLeftMotor() {
-    if (selected_controller_ < 0 || selected_controller_ >= XUSER_MAX_COUNT) {
-        LogError("XInputWidget::TestLeftMotor() - Invalid controller index: %d", selected_controller_);
-        return;
-    }
+void XInputWidget::TestMotors(WORD left, WORD right) {
+    if (vibration_test_controller_ != selected_controller_) StopVibration();
 
     display_commanderhooks::EnsureXInputSetStateForTest();
-
-    XINPUT_VIBRATION vibration = {};
-    vibration.wLeftMotorSpeed = 65535;  // Maximum intensity
-    vibration.wRightMotorSpeed = 0;     // Right motor off
-
-    DWORD result = display_commanderhooks::XInputSetState_Detour(selected_controller_, &vibration);
-    if (result == ERROR_SUCCESS) {
-        vibration_test_start_ns_ = utils::get_now_ns();
-        LogInfo("XInputWidget::TestLeftMotor() - Left motor test started for controller %d", selected_controller_);
-    } else {
-        LogError("XInputWidget::TestLeftMotor() - Failed to set vibration for controller %d, error: %lu",
-                 selected_controller_, result);
-    }
-}
-
-void XInputWidget::TestRightMotor() {
-    if (selected_controller_ < 0 || selected_controller_ >= XUSER_MAX_COUNT) {
-        LogError("XInputWidget::TestRightMotor() - Invalid controller index: %d", selected_controller_);
+    XINPUT_VIBRATION vibration = {left, right};
+    const DWORD result = display_commanderhooks::XInputSetState_Detour(selected_controller_, &vibration);
+    if (result != ERROR_SUCCESS) {
+        LogWarn("Vibration test: controller %d does not vibrate, error %lu", selected_controller_, result);
         return;
     }
-
-    display_commanderhooks::EnsureXInputSetStateForTest();
-
-    XINPUT_VIBRATION vibration = {};
-    vibration.wLeftMotorSpeed = 0;       // Left motor off
-    vibration.wRightMotorSpeed = 65535;  // Maximum intensity
-
-    DWORD result = display_commanderhooks::XInputSetState_Detour(selected_controller_, &vibration);
-    if (result == ERROR_SUCCESS) {
-        vibration_test_start_ns_ = utils::get_now_ns();
-        LogInfo("XInputWidget::TestRightMotor() - Right motor test started for controller %d", selected_controller_);
-    } else {
-        LogError("XInputWidget::TestRightMotor() - Failed to set vibration for controller %d, error: %lu",
-                 selected_controller_, result);
-    }
+    vibration_test_controller_ = selected_controller_;
+    vibration_test_start_ns_ = utils::get_now_ns();
+    LogInfo("Vibration test: controller %d, motors %u and %u", selected_controller_, left, right);
 }
 
 void XInputWidget::StopVibration() {
-    if (selected_controller_ < 0 || selected_controller_ >= XUSER_MAX_COUNT) {
-        LogError("XInputWidget::StopVibration() - Invalid controller index: %d", selected_controller_);
-        return;
-    }
-
-    display_commanderhooks::EnsureXInputSetStateForTest();
+    if (vibration_test_start_ns_.exchange(0) == 0) return;
 
     XINPUT_VIBRATION vibration = {};
-    vibration.wLeftMotorSpeed = 0;  // Both motors off
-    vibration.wRightMotorSpeed = 0;
+    const DWORD result = display_commanderhooks::XInputSetState_Detour(vibration_test_controller_, &vibration);
+    LogInfo("Vibration test: controller %d stopped, result %lu", vibration_test_controller_, result);
+}
 
-    vibration_test_start_ns_ = 0;  // Clear timer so UI stops showing countdown
-    DWORD result = display_commanderhooks::XInputSetState_Detour(selected_controller_, &vibration);
-    if (result == ERROR_SUCCESS) {
-        LogInfo("XInputWidget::StopVibration() - Vibration stopped for controller %d", selected_controller_);
-    } else {
-        LogError("XInputWidget::StopVibration() - Failed to stop vibration for controller %d, error: %lu",
-                 selected_controller_, result);
+void XInputWidget::OnPresent() {
+    if (!g_xinput_widget) return;
+    const uint64_t start_ns = g_xinput_widget->vibration_test_start_ns_.load();
+    if (start_ns != 0 && utils::get_now_ns() - start_ns >= VIBRATION_TEST_DURATION_NS) {
+        g_xinput_widget->StopVibration();
     }
 }
 
-void CheckAndHandleScreenshot() {
-    try {
-        auto shared_state = XInputWidget::GetSharedState();
-        if (!shared_state) return;
-
-        // Check if screenshot should be triggered
-        if (shared_state->trigger_screenshot.load()) {
-            // Reset the flag
-            shared_state->trigger_screenshot.store(false);
-
-            // Get the ReShade runtime instance
-            reshade::api::effect_runtime* runtime = GetSelectedReShadeRuntime();
-
-            if (runtime != nullptr) {
-                // Use PrintScreen key simulation to trigger ReShade's built-in screenshot system
-                // This is the safest and most reliable method
-                try {
-                    LogInfo("XXX Triggering ReShade screenshot via PrintScreen key simulation");
-
-                    // Simulate PrintScreen key press to trigger ReShade's screenshot
-                    INPUT input = {};
-                    input.type = INPUT_KEYBOARD;
-                    input.ki.wVk = VK_SNAPSHOT;  // PrintScreen key
-                    input.ki.dwFlags = 0;        // Key down
-
-                    // Send key down
-                    UINT result = SendInput(1, &input, sizeof(INPUT));
-                    if (result == 0) {
-                        LogError("XXX SendInput failed for key down, error: %lu", GetLastError());
-                    }
-
-                    // Small delay to ensure the key press is registered
-                    Sleep(50);
-
-                    // Send key up
-                    input.ki.dwFlags = KEYEVENTF_KEYUP;
-                    result = SendInput(1, &input, sizeof(INPUT));
-                    if (result == 0) {
-                        LogError("XXX SendInput failed for key up, error: %lu", GetLastError());
-                    }
-
-                    LogInfo("XXX PrintScreen key simulation completed successfully");
-
-                } catch (const std::exception& e) {
-                    LogError("XXX Exception in PrintScreen simulation: %s", e.what());
-                } catch (...) {
-                    LogError("XXX Unknown exception in PrintScreen simulation");
-                }
-            } else {
-                LogError("XXX ReShade runtime not available for screenshot");
-            }
-        }
-    } catch (const std::exception& e) {
-        LogError("XXX Exception in CheckAndHandleScreenshot: %s", e.what());
-    } catch (...) {
-        LogError("XXX Unknown exception in CheckAndHandleScreenshot");
+void XInputWidget::TakeRequestedScreenshot(reshade::api::effect_runtime* runtime) {
+    if (runtime == GetSelectedReShadeRuntime() && g_shared_state->trigger_screenshot.exchange(false)) {
+        runtime->save_screenshot();
     }
 }
 

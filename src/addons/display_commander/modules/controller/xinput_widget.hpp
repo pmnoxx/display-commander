@@ -23,6 +23,10 @@ struct IImGuiWrapper;
 }
 }  // namespace display_commander
 
+namespace reshade::api {
+struct effect_runtime;
+}
+
 // Guide button constant (not defined in standard XInput headers)
 #ifndef XINPUT_GAMEPAD_GUIDE
 #define XINPUT_GAMEPAD_GUIDE 0x0400
@@ -231,13 +235,23 @@ class XInputWidget {
     /** Draw the XInput settings panel if `InitializeXInputWidget` has run; no-op otherwise. */
     static void DrawIfReady(display_commander::ui::IImGuiWrapper& imgui);
 
+    /** Every frame, also with the tab closed: ends the vibration test after 10 s. */
+    static void OnPresent();
+
+    /**
+     * Takes the screenshot of the shortcut. Called in ReShade's overlay event: the effects are drawn and the overlay
+     * is not, as with ReShade's own screenshot key.
+     */
+    static void TakeRequestedScreenshot(reshade::api::effect_runtime* runtime);
+
    private:
     // UI state
     bool is_initialized_ = false;
     int selected_controller_ = 0;
 
-    // Vibration test auto-stop: start time in ns (0 = not running), auto-stops after 10s
-    uint64_t vibration_test_start_ns_ = 0;
+    // Vibration test: start time in ns (0 = not running) and controller
+    std::atomic<uint64_t> vibration_test_start_ns_{0};
+    int vibration_test_controller_ = 0;
 
     // UI helper functions (all take ImGui wrapper for ReShade/standalone)
     void DrawControllerSelector(display_commander::ui::IImGuiWrapper& imgui);
@@ -262,8 +276,7 @@ class XInputWidget {
     void SaveSettings();
 
     // Vibration test functions
-    void TestLeftMotor();
-    void TestRightMotor();
+    void TestMotors(WORD left, WORD right);
     void StopVibration();
 
     // Autofire functions
@@ -285,7 +298,6 @@ void InitializeXInputWidget();
 // Global functions for hooks to use
 void UpdateXInputState(DWORD user_index, const XINPUT_STATE* state);
 void IncrementEventCounter(const std::string& event_type);
-void CheckAndHandleScreenshot();
 void ProcessAutofire(DWORD user_index, XINPUT_STATE* pState);
 
 }  // namespace display_commander::widgets::xinput_widget

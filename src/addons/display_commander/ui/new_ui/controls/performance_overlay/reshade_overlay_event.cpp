@@ -3,6 +3,7 @@
 
 #include "globals.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "modules/controller/xinput_widget.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "ui/imgui_wrapper_reshade.hpp"
 #include "ui/new_ui/hotkeys_tab.hpp"
@@ -155,6 +156,7 @@ void OnPerformanceOverlay_TestWindow(reshade::api::effect_runtime* runtime, bool
 void OnPerformanceOverlay(reshade::api::effect_runtime* runtime) {
     CALL_GUARD_NO_TS();
     if (ImGui::GetIO().WantTextInput) ui::new_ui::NoteHotkeysTextInput();
+    display_commander::widgets::xinput_widget::XInputWidget::TakeRequestedScreenshot(runtime);
     const bool show_display_commander_ui = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
     const bool show_tooltips = show_display_commander_ui;
 

@@ -130,7 +130,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
             imgui.TextColored(ui::colors::TEXT_DIMMED, "Driver preset query: %s",
                               drv && !drv->error_message.empty() ? drv->error_message.c_str() : "unavailable");
         } else if (!drv->has_profile) {
-            imgui.TextColored(ui::colors::TEXT_DIMMED, "No NVIDIA profile contains this exe; SR/RR use global defaults.");
+            imgui.TextColored(ui::colors::TEXT_DIMMED, "No NVIDIA profile for this game: the global settings of the driver apply.");
         } else {
             imgui.Text("Profile: %s", drv->profile_name.empty() ? "(unnamed)" : drv->profile_name.c_str());
         }

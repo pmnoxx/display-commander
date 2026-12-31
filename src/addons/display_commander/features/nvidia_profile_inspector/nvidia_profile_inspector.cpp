@@ -174,10 +174,13 @@ std::shared_ptr<const DriverDlssRenderPresetSnapshot> BuildSnapshot() {
 
     NvDRSProfileHandle hProfile = nullptr;
     NVDRS_APPLICATION app{};
-    if (!FindApplicationByPathForCurrentExe(hSession, &hProfile, &app, p)) {
+    out->has_profile = FindApplicationByPathForCurrentExe(hSession, &hProfile, &app, p);
+    // A game without a profile of its own gets the global settings of the NVIDIA app.
+    if (!out->has_profile
+        && (p->DRS_GetCurrentGlobalProfile == nullptr
+            || p->DRS_GetCurrentGlobalProfile(hSession, &hProfile) != NVAPI_OK)) {
         p->DRS_DestroySession(hSession);
         out->query_succeeded = true;
-        out->has_profile = false;
         out->sr_display = "Global default (Off)";
         out->rr_display = "Global default (Off)";
         out->sr_value_u32 = static_cast<std::uint32_t>(NGX_DLSS_SR_OVERRIDE_RENDER_PRESET_SELECTION_DEFAULT);
@@ -194,7 +197,6 @@ std::shared_ptr<const DriverDlssRenderPresetSnapshot> BuildSnapshot() {
             out->profile_name = display_commander::utils::WideToUtf8(wname);
         }
     }
-    out->has_profile = true;
 
     auto readOne = [&](NvU32 settingId, NvU32 defaultVal, bool* defined_in_profile, std::uint32_t* value_out,
                        std::string* display_out, bool* is_override_out) {
@@ -208,7 +210,7 @@ std::shared_ptr<const DriverDlssRenderPresetSnapshot> BuildSnapshot() {
             *is_override_out = false;
             return;
         }
-        *defined_in_profile = true;
+        *defined_in_profile = out->has_profile && s.settingLocation == NVDRS_CURRENT_PROFILE_LOCATION;
         *value_out = static_cast<std::uint32_t>(s.u32CurrentValue);
         *display_out = FormatPresetOrHex(s.u32CurrentValue);
         *is_override_out = (static_cast<NvU32>(s.u32CurrentValue) != defaultVal);

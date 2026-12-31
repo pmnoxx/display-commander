@@ -50,6 +50,8 @@ using NvAPI_DRS_FindApplicationByName_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionH
                                                                    NvAPI_UnicodeString appName,
                                                                    NvDRSProfileHandle* phProfile,
                                                                    NVDRS_APPLICATION* pApplication);
+using NvAPI_DRS_GetCurrentGlobalProfile_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle hSession,
+                                                                     NvDRSProfileHandle* phProfile);
 using NvAPI_DRS_CreateApplication_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle hSession, NvDRSProfileHandle hProfile,
                                                                NVDRS_APPLICATION* pApplication);
 using NvAPI_DRS_GetSetting_pfn = NvAPI_Status(__cdecl*)(NvDRSSessionHandle hSession, NvDRSProfileHandle hProfile,
@@ -95,6 +97,7 @@ struct NvApiPtrs {
     NvAPI_DRS_CreateProfile_pfn DRS_CreateProfile = nullptr;
     NvAPI_DRS_DeleteProfile_pfn DRS_DeleteProfile = nullptr;
     NvAPI_DRS_FindApplicationByName_pfn DRS_FindApplicationByName = nullptr;
+    NvAPI_DRS_GetCurrentGlobalProfile_pfn DRS_GetCurrentGlobalProfile = nullptr;
     NvAPI_DRS_CreateApplication_pfn DRS_CreateApplication = nullptr;
     NvAPI_DRS_GetSetting_Internal_pfn DRS_GetSettingInternal = nullptr;
     NvAPI_DRS_GetSetting_pfn DRS_GetSetting = nullptr;

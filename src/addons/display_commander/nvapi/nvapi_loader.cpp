@@ -33,6 +33,7 @@ static constexpr NvU32 ID_DRS_GetProfileInfo = 0x61cd6fd6;
 static constexpr NvU32 ID_DRS_CreateProfile = 0xcc176068;
 static constexpr NvU32 ID_DRS_DeleteProfile = 0x17093206;
 static constexpr NvU32 ID_DRS_FindApplicationByName = 0xeee566b2;
+static constexpr NvU32 ID_DRS_GetCurrentGlobalProfile = 0x617bff9f;
 static constexpr NvU32 ID_DRS_CreateApplication = 0x4347a9de;
 static constexpr NvU32 ID_DRS_GetSetting = 0x73bf8338;
 static constexpr NvU32 ID_DRS_GetSettingInternal = 0xEA99498D;
@@ -131,6 +132,8 @@ bool Load() {
     g_ptrs.DRS_CreateProfile = Query<NvAPI_DRS_CreateProfile_pfn>(query, ID_DRS_CreateProfile);
     g_ptrs.DRS_DeleteProfile = Query<NvAPI_DRS_DeleteProfile_pfn>(query, ID_DRS_DeleteProfile);
     g_ptrs.DRS_FindApplicationByName = Query<NvAPI_DRS_FindApplicationByName_pfn>(query, ID_DRS_FindApplicationByName);
+    g_ptrs.DRS_GetCurrentGlobalProfile =
+        Query<NvAPI_DRS_GetCurrentGlobalProfile_pfn>(query, ID_DRS_GetCurrentGlobalProfile);
     g_ptrs.DRS_CreateApplication = Query<NvAPI_DRS_CreateApplication_pfn>(query, ID_DRS_CreateApplication);
     // Prefer internal DRS_GetSetting (NPI NvapiDrsWrapper.cs GetDelegate 0xEA99498D, fallback 0x73BF8338).
     g_ptrs.DRS_GetSettingInternal = Query<NvAPI_DRS_GetSetting_Internal_pfn>(query, ID_DRS_GetSettingInternal);

@@ -58,14 +58,6 @@ inline MergedDlssRenderPresetText MergeDriverAndDcRenderPreset(bool is_rr,
         return out;
     }
 
-    if (!drv->has_profile) {
-        out.primary = dc_primary;
-        out.warn_color = false;
-        out.tooltip = "DRS: no NVIDIA profile for this exe\nDC: ";
-        out.tooltip += dc_primary;
-        return out;
-    }
-
     const bool driver_override =
         is_rr ? drv->rr_is_non_default_override : drv->sr_is_non_default_override;
     const std::string& drs_display = is_rr ? drv->rr_display : drv->sr_display;

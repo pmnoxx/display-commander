@@ -146,7 +146,6 @@ void ChooseAndSetDcConfigPath(HMODULE h_module) {
         config_path_w = exe_path;
     }
     if (config_path_w.empty()) return;
-    SetEnvironmentVariableW(L"RESHADE_BASE_PATH_OVERRIDE", config_path_w.c_str());
     g_dc_config_directory.store(std::make_shared<std::wstring>(config_path_w));
 }
 

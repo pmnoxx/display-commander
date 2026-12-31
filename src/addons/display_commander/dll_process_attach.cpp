@@ -598,6 +598,10 @@ void OnProcessAttach(HMODULE h_module) {
     g_vulkan1_loaded_during_process_attach_init.store(GetModuleHandleW(L"vulkan-1.dll") != nullptr,
                                                       std::memory_order_release);
     ProcessAttach_DetectReShadeInModules();
+    if (g_reshade_module == nullptr && dc_dir != nullptr) {
+        // ReShade comes after us and keeps its files in our folder. Only then: programs that the game starts inherit this.
+        SetEnvironmentVariableW(L"RESHADE_BASE_PATH_OVERRIDE", dc_dir->c_str());
+    }
     ProcessAttach_LoadLocalAddonDlls(h_module);
     LogBootDllMainStage("PROCESS_ATTACH: after ReShade module detect and local addon DLL load");
 

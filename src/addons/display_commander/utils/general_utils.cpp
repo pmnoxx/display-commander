@@ -149,17 +149,13 @@ void ComputeDesiredSize(int display_width, int display_height, int& out_w, int& 
     // kAspectRatio: Borderless Windowed (Aspect Ratio) - aspect mode
     // Get the selected width from the dropdown
     const int want_w = GetAspectWidthValue(display_width);
-    AspectRatio ar = GetAspectByIndex(s_aspect_index.load());
-    // height = round(width * h / w)
-    // prevent division by zero
-    if (ar.w <= 0 || ar.h <= 0) {
-        ar.h = 16;
-        ar.w = 9;
-    }
+    const AspectRatio ar = GetAspectByIndex(s_aspect_index.load());
     out_w = want_w;
     out_h = want_w * ar.h / ar.w;
-
-    // LogInfo("ComputeDesiredSize: out_w=%d, out_h=%d (width_index=%d)", out_w, out_h, s_aspect_width.load());
+    if (out_h > display_height) {  // taller than the screen: the height decides
+        out_h = display_height;
+        out_w = display_height * ar.w / ar.h;
+    }
 }
 
 // XInput processing functions

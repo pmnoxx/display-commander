@@ -644,7 +644,8 @@ void RemappingWidget::ResetDialogState() {
     dialog_state_.selected_remap_type = 0;
     dialog_state_.selected_gamepad_button = 0;
     dialog_state_.selected_keyboard_key = 0;
-    dialog_state_.selected_input_method = 0;
+    dialog_state_.selected_input_method =
+        static_cast<int>(input_remapping::InputRemapper::get_instance().get_default_input_method());
     dialog_state_.selected_gamepad_target_button = 0;
     dialog_state_.selected_action = 0;
     dialog_state_.hold_mode = true;

@@ -312,7 +312,9 @@ void InputRemapper::set_block_input_on_home_button(bool enabled) {
 }
 
 void InputRemapper::set_default_input_method(KeyboardInputMethod method) {
+    utils::SRWLockExclusive lock(_srwlock);
     _default_input_method = method;
+    save_settings();
     LogInfo("InputRemapper::set_default_input_method() - Set to %s", get_keyboard_input_method_name(method).c_str());
 }
 

@@ -26,7 +26,6 @@
 #include "utils/reshade_load_path.hpp"
 #include "utils/string_utils.hpp"
 #include "utils/timing.hpp"
-#include "utils/version_check.hpp"
 #include "version.hpp"
 #include "debug_pipe.hpp"
 
@@ -52,10 +51,6 @@
 #include <winver.h>
 
 namespace {
-enum class ProcessAttachEarlyResult { Continue, RefuseLoad, EarlySuccess };
-
-constexpr const char* kDisplayCommanderMinLoadVersion = "0.12.194";
-
 void ProcessAttach_DetectReShadeInModules() {
     HMODULE modules[1024];
     DWORD num_modules_bytes = 0;
@@ -555,79 +550,30 @@ void ProcessAttach_RegisterAndPostInit(HMODULE h_module, const std::wstring& ent
     LogBootRegisterAndPostInitStage("complete");
 }
 
-ProcessAttachEarlyResult ProcessAttach_EarlyChecksAndInit(HMODULE h_module) {
-    g_hmodule = h_module;
-    g_dll_load_time_ns.store(utils::get_now_ns(), std::memory_order_release);
-    g_display_commander_state.store(DisplayCommanderState::DC_STATE_UNDECIDED, std::memory_order_release);
-
-    if (display_commander::utils::version_check::CompareVersions(DISPLAY_COMMANDER_VERSION_STRING,
-                                                                 kDisplayCommanderMinLoadVersion)
-        < 0) {
-        char msg[384];
-        snprintf(msg, sizeof(msg), "[DisplayCommander] Version %s is below minimum allowed %s - refusing to load.\n",
-                 DISPLAY_COMMANDER_VERSION_STRING, kDisplayCommanderMinLoadVersion);
-        OutputDebugStringA(msg);
-        return ProcessAttachEarlyResult::RefuseLoad;
-    }
-
-    {
-        WCHAR exe_path[MAX_PATH] = {};
-        if (GetModuleFileNameW(nullptr, exe_path, MAX_PATH) > 0) {
-            const wchar_t* last_slash = wcsrchr(exe_path, L'\\');
-            const wchar_t* exe_name = (last_slash != nullptr) ? (last_slash + 1) : exe_path;
-            if (is_helper_or_crash_handler_exe(exe_name)) {
-                OutputDebugStringA("[DisplayCommander] Refusing to load in helper/crash-handler process.\n");
-                return ProcessAttachEarlyResult::RefuseLoad;
-            }
-        }
-    }
-
-    LPSTR command_line = GetCommandLineA();
-    if (command_line != nullptr && command_line[0] != '\0') {
-        OutputDebugStringA("[DisplayCommander] Command line: ");
-        OutputDebugStringA(command_line);
-        OutputDebugStringA("\n");
-        if (strstr(command_line, "rundll32") != nullptr) {
-            OutputDebugStringA("Run32DLL command line detected");
-            return ProcessAttachEarlyResult::EarlySuccess;
-        }
-    } else {
-        OutputDebugStringA("[DisplayCommander] Command line: (empty)\n");
-    }
-
-    g_display_commander_state.store(DisplayCommanderState::DC_STATE_HOOKED, std::memory_order_release);
-    g_shutdown.store(false);
-    return ProcessAttachEarlyResult::Continue;
+// Crash handlers and other helpers of a game, and rundll32, in which our own daemon runs: no settings, log or hooks there.
+bool IsHelperProcess() {
+    WCHAR exe_path[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, exe_path, MAX_PATH) == 0) return false;
+    const wchar_t* last_slash = wcsrchr(exe_path, L'\\');
+    const wchar_t* exe_name = (last_slash != nullptr) ? (last_slash + 1) : exe_path;
+    return _wcsicmp(exe_name, L"rundll32.exe") == 0 || is_helper_or_crash_handler_exe(exe_name);
 }
 }  // namespace
 
 namespace display_commander::dll_main {
 
 void OnProcessAttach(HMODULE h_module) {
+    g_hmodule = h_module;
+    if (IsHelperProcess()) {
+        OutputDebugStringA("[DisplayCommander] Not active in a helper process.\n");
+        return;  // g_display_commander_state stays undecided: AddonInit refuses
+    }
+    g_dll_load_time_ns.store(::utils::get_now_ns(), std::memory_order_release);
+    g_display_commander_state.store(DisplayCommanderState::DC_STATE_HOOKED, std::memory_order_release);
+
     ChooseAndSetDcConfigPath(h_module);
     LogBootModulePath(h_module);
     LogBootDcConfigPath();
-    LogBootDllMainStage("PROCESS_ATTACH: start (after module path log)");
-    static const char* reason = "";
-    auto set_process_attached_on_exit = [h_module]() {
-        WCHAR current_module_path[MAX_PATH] = {0};
-        if (GetModuleFileNameW(h_module, current_module_path, MAX_PATH) > 0) {
-            char current_module_path_narrow[MAX_PATH];
-            WideCharToMultiByte(CP_ACP, 0, current_module_path, -1, current_module_path_narrow, MAX_PATH, nullptr,
-                                nullptr);
-            LogInfo("[main_entry] DLL_PROCESS_ATTACH: current module path: %s", current_module_path_narrow);
-        }
-        LogInfo("[main_entry] DLL_PROCESS_ATTACH: DLL process attach reason: %s, state: %d", reason,
-                static_cast<int>(g_display_commander_state.load(std::memory_order_acquire)));
-    };
-    struct ScopeGuard {
-        std::function<void()> run_;
-        explicit ScopeGuard(std::function<void()> fn) : run_(std::move(fn)) {}
-        ~ScopeGuard() {
-            if (run_) run_();
-        }
-    } guard(set_process_attached_on_exit);
-
     LogBootDllMainStage("PROCESS_ATTACH: before DisplayCommanderConfigManager::Initialize");
     auto dc_dir = g_dc_config_directory.load(std::memory_order_acquire);
     try {
@@ -649,18 +595,6 @@ void OnProcessAttach(HMODULE h_module) {
         LogInfo("[main_entry] DLL_PROCESS_ATTACH: RenameUnusedDcProxyDlls");
         RenameUnusedDcProxyDlls(h_module);
     }
-    ProcessAttachEarlyResult early = ProcessAttach_EarlyChecksAndInit(h_module);
-    if (early == ProcessAttachEarlyResult::RefuseLoad) {
-        reason = "RefuseLoad";
-        LogBootDllMainStage("PROCESS_ATTACH: return TRUE (RefuseLoad)");
-        return;
-    }
-    if (early == ProcessAttachEarlyResult::EarlySuccess) {
-        reason = "EarlySuccess";
-        LogBootDllMainStage("PROCESS_ATTACH: return TRUE (EarlySuccess)");
-        return;
-    }
-    LogBootDllMainStage("PROCESS_ATTACH: after ProcessAttach_EarlyChecksAndInit (continue)");
     g_vulkan1_loaded_during_process_attach_init.store(GetModuleHandleW(L"vulkan-1.dll") != nullptr,
                                                       std::memory_order_release);
     ProcessAttach_DetectReShadeInModules();
@@ -690,7 +624,6 @@ void OnProcessAttach(HMODULE h_module) {
             LogBootDllMainStage("PROCESS_ATTACH: entering no-ReShade mode init");
             ProcessAttach_NoReShadeModeInit(h_module);
             g_dll_initialization_complete.store(true);
-            reason = "NoReShadeMode: ReShade not loaded";
             LogBootDllMainStage("PROCESS_ATTACH: no-ReShade path complete");
             return;
         }
@@ -709,7 +642,6 @@ void OnProcessAttach(HMODULE h_module) {
         ProcessAttach_RegisterAndPostInit(h_module, entry_point);
         LogInfo("[main_entry] DLL_PROCESS_ATTACH: RegisterAndPostInit complete");
         g_dll_initialization_complete.store(true);
-        reason = "RegisterAndPostInit complete";
         LogBootDllMainStage("PROCESS_ATTACH: complete (ReShade addon registered)");
     } catch (const std::exception& ex) {
         char boot_msg[512];

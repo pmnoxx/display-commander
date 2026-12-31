@@ -286,8 +286,8 @@ bool IsGlobalShadersMarkerEnabled() {
 
 bool IsGlobalShadersPathsConfigEnabled() {
     bool enabled = false;
-    display_commander::config::get_config_value_ensure_exists(kDisplayCommanderSection, kConfigKeyGlobalShadersPathsEnabled,
-                                                               enabled, false);
+    display_commander::config::get_config_value_or_default(kDisplayCommanderSection, kConfigKeyGlobalShadersPathsEnabled,
+                                                           false, &enabled);
     if (enabled) {
         return true;
     }

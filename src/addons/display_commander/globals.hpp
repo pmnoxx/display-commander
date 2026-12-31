@@ -711,8 +711,6 @@ extern std::atomic<bool> g_app_in_background;
 extern std::atomic<int> g_debug_focus_spoof;
 // Returns true if the current process is not the foreground process (same logic as g_app_in_background).
 bool IsAppInBackground();
-// Timestamp (ns) of last foreground<->background switch; used to limit VRR/NVAPI updates to 5s after switch
-extern std::atomic<LONGLONG> g_last_foreground_background_switch_ns;
 
 // FPS limiter: enabled by checkbox (s_fps_limiter_enabled). Mode: 0 = OnPresentSync, 1 = Reflex
 // (VBlank).

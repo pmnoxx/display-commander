@@ -499,7 +499,6 @@ std::atomic<int> g_game_render_height{0};
 // Background/foreground state (updated by monitoring thread)
 std::atomic<bool> g_app_in_background{false};
 std::atomic<int> g_debug_focus_spoof{0};
-std::atomic<LONGLONG> g_last_foreground_background_switch_ns{0};
 
 // FPS limiter: enabled by checkbox; mode 0 = OnPresentSync, 1 = Reflex
 std::atomic<bool> s_fps_limiter_enabled{true};

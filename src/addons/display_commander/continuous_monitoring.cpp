@@ -136,8 +136,7 @@ void check_is_background() {
     CALL_GUARD_NO_TS();
     HWND hwnd = g_last_swapchain_hwnd.load();
 
-    // BACKGROUND DETECTION: Run at least once (no early return) so g_app_in_background and
-    // g_last_foreground_background_switch_ns are set; downstream (e.g. NVAPI VRR cache) relies on this.
+    // BACKGROUND DETECTION: Run at least once (no early return) so g_app_in_background is set.
     const bool prev_in_bg = g_app_in_background.load(std::memory_order_acquire);
     bool app_in_background = IsAppInBackground();
     static bool first_time = true;
@@ -146,8 +145,6 @@ void check_is_background() {
         first_time = false;
 
         g_app_in_background.store(app_in_background);
-        g_last_foreground_background_switch_ns.store(static_cast<LONGLONG>(utils::get_now_ns()),
-                                                     std::memory_order_release);
 
         if (hwnd != nullptr) {
             LogInfo("Continuous monitoring: App moved to %s", app_in_background ? "BACKGROUND" : "FOREGROUND");
@@ -303,29 +300,17 @@ static void Every1sVrrStatus() {
     g_continuous_monitoring_section.store("every1s_tasks:vrr_status", std::memory_order_release);
     bool show_vrr_status = settings::g_mainTabSettings.show_vrr_status.GetValue();
     bool show_vrr_debug_mode = settings::g_mainTabSettings.vrr_debug_mode.GetValue();
-    LONGLONG now_ns = utils::get_now_ns();
-    LONGLONG last_switch_ns = g_last_foreground_background_switch_ns.load(std::memory_order_acquire);
-    constexpr LONGLONG vrr_update_window_ns = 5 * utils::SEC_TO_NS;
-    bool within_5s_of_switch = (last_switch_ns != 0 && (now_ns - last_switch_ns <= vrr_update_window_ns));
-    if ((show_vrr_status || show_vrr_debug_mode) && within_5s_of_switch) {
-        static LONGLONG last_nvapi_update_ns = 0;
-        const LONGLONG nvapi_update_interval_ns = 1 * utils::SEC_TO_NS;
-
-        if (now_ns - last_nvapi_update_ns >= nvapi_update_interval_ns) {
-            last_nvapi_update_ns = now_ns;
-            // The window's screen, not the swapchain's output: a screen can be plugged into another graphics card.
-            MONITORINFOEXW monitor = {};
-            monitor.cbSize = sizeof(monitor);
-            nvapi::VrrStatus vrr{};
-            const bool ok =
-                GetMonitorInfoW(MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY),
-                                &monitor)
-                != FALSE
-                && nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(monitor.szDevice, vrr);
-            vrr_status::cached_nvapi_ok.store(ok);
-            vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
-        }
-    }
+    if (!show_vrr_status && !show_vrr_debug_mode) return;
+    // The window's screen, not the swapchain's output: a screen can be plugged into another graphics card.
+    MONITORINFOEXW monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    nvapi::VrrStatus vrr{};
+    const bool ok =
+        GetMonitorInfoW(MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor)
+        != FALSE
+        && nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(monitor.szDevice, vrr);
+    vrr_status::cached_nvapi_ok.store(ok);
+    vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
 }
 
 }  // namespace

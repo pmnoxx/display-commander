@@ -110,10 +110,9 @@ std::atomic<uint64_t> s_debug_dlssg_evaluate_override_last_ns{0};
 static constexpr const char* kNgxDlssgParameterMode = "DLSSG.Mode";
 static constexpr const char* kNgxDlssgParameterEnableInterp = "DLSSG.EnableInterp";
 
-static void ClearMirroredDlssgModeAndEnableInterp() {
-    g_ngx_parameters.update_int(kNgxDlssgParameterMode, 0);
-    g_ngx_parameters.update_int(kNgxDlssgParameterEnableInterp, 0);
-}
+// No frames are generated until the next evaluation says so. The mode stays: it is the game's setting, and many games
+// tell it only when it changes, not again after a new resolution or window.
+static void NoteFrameGenerationStopped() { g_ngx_parameters.update_int(kNgxDlssgParameterEnableInterp, 0); }
 } // namespace
 
 int GetDebugDLSSGMultiFrameCountOverride() {
@@ -226,7 +225,7 @@ static void UntrackNGXHandle(NVSDK_NGX_Handle* handle) {
                 uint32_t before = g_dlssg_enabled.fetch_sub(1);
                 if (before == 0) g_dlssg_enabled.fetch_add(1);
                 LogInfo("NGX DLSS Frame Generation disabled (count=%u)", g_dlssg_enabled.load());
-                ClearMirroredDlssgModeAndEnableInterp();
+                if (g_dlssg_enabled.load() == 0) NoteFrameGenerationStopped();
                 break;
             }
             case NVSDK_NGX_Feature_RayReconstruction: {
@@ -262,7 +261,7 @@ static void CleanupNGXHandleTracking() {
     g_dlssg_was_active_once.store(false);
     g_ray_reconstruction_was_active_once.store(false);
 
-    ClearMirroredDlssgModeAndEnableInterp();
+    NoteFrameGenerationStopped();
 
     LogInfo("NGX handle tracking cleaned up");
 }
@@ -1416,14 +1415,20 @@ static void LogNGXCreateFeatureParameters(NVSDK_NGX_Parameter* InParameters) {
     }
 }
 
-static void UpdateDLSSGEnableInterpFromEvaluate(const NVSDK_NGX_Handle* InFeatureHandle,
-                                                const NVSDK_NGX_Parameter* InParameters) {
-    CALL_GUARD_NO_TS();
-    if (InFeatureHandle == nullptr || InParameters == nullptr || NVSDK_NGX_Parameter_GetI_Original == nullptr) {
-        return;
-    }
+// Last time DLSS drew the picture, without and with Ray Reconstruction.
+static std::atomic<LONGLONG> g_dlss_last_evaluate_ns{0};
+static std::atomic<LONGLONG> g_ray_reconstruction_last_evaluate_ns{0};
 
-    if (GetFeatureFromHandle(const_cast<NVSDK_NGX_Handle*>(InFeatureHandle)) != NVSDK_NGX_Feature_FrameGeneration) {
+// The game has DLSS draw a picture or generate a frame.
+static void NoteEvaluate(const NVSDK_NGX_Handle* InFeatureHandle, const NVSDK_NGX_Parameter* InParameters) {
+    CALL_GUARD_NO_TS();
+    const NVSDK_NGX_Feature feature = GetFeatureFromHandle(const_cast<NVSDK_NGX_Handle*>(InFeatureHandle));
+    if (feature == NVSDK_NGX_Feature_SuperSampling) {
+        g_dlss_last_evaluate_ns.store(utils::get_now_ns());
+    } else if (feature == NVSDK_NGX_Feature_RayReconstruction) {
+        g_ray_reconstruction_last_evaluate_ns.store(utils::get_now_ns());
+    }
+    if (feature != NVSDK_NGX_Feature_FrameGeneration || NVSDK_NGX_Parameter_GetI_Original == nullptr) {
         return;
     }
 
@@ -1618,7 +1623,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_Detour(ID3D12Graphic
     // Hook the parameter vtable if we have parameters
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D12_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
 
@@ -1663,7 +1668,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_C_Detour(ID3D12Graph
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D12_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_D3D12_EvaluateFeature_C_Original != nullptr) {
@@ -1682,7 +1687,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_EvaluateFeature_C_Detour(ID3D11Devic
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D11_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_D3D11_EvaluateFeature_C_Original != nullptr) {
@@ -1902,7 +1907,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_EvaluateFeature_Detour(VkCommandBuf
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "Vulkan_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_VULKAN_EvaluateFeature_Original != nullptr) {
@@ -1920,7 +1925,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_EvaluateFeature_C_Detour(VkCommandB
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "Vulkan_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_VULKAN_EvaluateFeature_C_Original != nullptr) {
@@ -2297,7 +2302,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_EvaluateFeature_Detour(ID3D11DeviceC
     // Hook the parameter vtable if we have parameters
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D11_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
 
@@ -2716,12 +2721,23 @@ void CleanupNGXHooks() {
 
 bool AreNGXParameterVTableHooksInstalled() { return g_ngx_vtable_hooks_installed; }
 
-// Feature status checking functions (active if any handle exists)
-bool IsDLSSEnabled() { return g_dlss_enabled.load() != 0 || g_streamline_dlss_enabled.load(); }
+// A feature is on while the game uses it. That it exists says little: Streamline keeps it when the game switches it off.
+static bool IsInUse(const std::atomic<LONGLONG>& last_ns, bool exists) {
+    const LONGLONG last = last_ns.load();
+    return last != 0 ? utils::get_now_ns() - last < utils::SEC_TO_NS : exists;
+}
 
-bool IsDLSSGEnabled() { return g_dlssg_enabled.load() != 0 || g_streamline_dlssg_fg_enabled.load(); }
+bool IsDLSSEnabled() {
+    return IsInUse(g_dlss_last_evaluate_ns, g_dlss_enabled.load() != 0 || g_streamline_dlss_enabled.load());
+}
 
-bool IsRayReconstructionEnabled() { return g_ray_reconstruction_enabled.load() != 0; }
+bool IsDLSSGEnabled() {
+    return IsInUse(g_dlssg_last_generate_ns, g_dlssg_enabled.load() != 0 || g_streamline_dlssg_fg_enabled.load());
+}
+
+bool IsRayReconstructionEnabled() {
+    return IsInUse(g_ray_reconstruction_last_evaluate_ns, g_ray_reconstruction_enabled.load() != 0);
+}
 
 std::string GetEnabledFeaturesSummary() {
     std::vector<std::string> enabled_features;

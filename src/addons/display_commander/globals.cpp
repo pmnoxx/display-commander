@@ -3,6 +3,7 @@
 // Source Code <Display Commander>
 #include "globals.hpp"
 #include "dxgi/vram_info.hpp"
+#include "hooks/nvidia/ngx_hooks.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "latency/reflex_provider.hpp"
 #include "nvapi/vrr_status.hpp"
@@ -821,10 +822,9 @@ DLSSGSummary GetDLSSGSummary() {
         return nullptr;
     };
 
-    // Use the new global tracking variables for more accurate status
-    summary.dlss_active = (g_dlss_enabled.load() != 0) || g_streamline_dlss_enabled.load();
-    summary.dlss_g_active = (g_dlssg_enabled.load() != 0) || g_streamline_dlssg_fg_enabled.load();
-    summary.ray_reconstruction_active = g_ray_reconstruction_enabled.load() != 0;
+    summary.dlss_active = IsDLSSEnabled();
+    summary.dlss_g_active = IsDLSSGEnabled();
+    summary.ray_reconstruction_active = IsRayReconstructionEnabled();
     summary.any_dlss_was_active_once =
         g_dlss_was_active_once.load() || g_dlssg_was_active_once.load() || g_ray_reconstruction_was_active_once.load();
 
@@ -1232,9 +1232,9 @@ std::atomic<LONGLONG> g_dlssg_last_generate_ns{0};
 // FPS limiter / overlay)
 DLSSGSummaryLite GetDLSSGSummaryLite() {
     DLSSGSummaryLite summary;
-    summary.dlss_active = (g_dlss_enabled.load() != 0) || g_streamline_dlss_enabled.load();
-    summary.dlss_g_active = (g_dlssg_enabled.load() != 0) || g_streamline_dlssg_fg_enabled.load();
-    summary.ray_reconstruction_active = g_ray_reconstruction_enabled.load() != 0;
+    summary.dlss_active = IsDLSSEnabled();
+    summary.dlss_g_active = IsDLSSGEnabled();
+    summary.ray_reconstruction_active = IsRayReconstructionEnabled();
     summary.any_dlss_active = summary.dlss_active || summary.dlss_g_active || summary.ray_reconstruction_active;
 
 

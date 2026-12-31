@@ -42,13 +42,8 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id);
 bool SetChannelVolumeForCurrentProcess(unsigned int channel_index, float volume_0_1);
 bool GetAllChannelVolumesForCurrentProcess(std::vector<float>* out_volumes_0_1);
 
-// VU meter: per-channel peak levels (0.0-1.0) for the default render endpoint (mixed output).
-// Use for level meters in the UI; channel count may differ from session channel count.
-bool GetAudioMeterChannelCount(unsigned int* channel_count_out);
-bool GetAudioMeterPeakValues(unsigned int channel_count, float* peak_values_0_1_out);
-
 // Default render device format info (mix format from WASAPI).
-// Filled by GetDefaultAudioDeviceFormatInfo; strings are UTF-8 for display.
+// Strings are UTF-8 for display.
 struct AudioDeviceFormatInfo {
     unsigned int channel_count = 0;
     unsigned int sample_rate_hz = 0;
@@ -59,7 +54,6 @@ struct AudioDeviceFormatInfo {
     std::string device_friendly_name_utf8;  // Default render device name, e.g. "Speakers (Dolby Atmos)"
     std::string raw_format_utf8;            // Raw WAVEFORMATEX/WAVEFORMATEXTENSIBLE fields for tooltip
 };
-bool GetDefaultAudioDeviceFormatInfo(AudioDeviceFormatInfo* out);
 // Call only from a thread that has already initialized COM (e.g. STA via CoInitializeEx for the sampler worker).
 bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out);
 bool GetAudioMeterPeaksForUi_AssumeComInitialized(unsigned int* effective_meter_channel_count_out,

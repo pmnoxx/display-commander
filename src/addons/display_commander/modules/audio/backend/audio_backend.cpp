@@ -671,182 +671,38 @@ void RunBackgroundAudioMonitor() {
     }
 }
 
+static ComPtr<IAudioEndpointVolume> GetSystemVolumeControl() {
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioEndpointVolume> volume;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)))
+        && SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device))) {
+        device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, &volume);
+    }
+    return volume;
+}
+
 bool SetSystemVolume(float volume_0_100) {
-    float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
-    const float scalar = clamped / 100.0f;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for system volume control");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioEndpointVolume* endpoint_volume = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&endpoint_volume));
-        if (FAILED(hr) || endpoint_volume == nullptr) break;
-        hr = endpoint_volume->SetMasterVolumeLevelScalar(scalar, nullptr);
-        success = SUCCEEDED(hr);
-    } while (false);
-
-    if (endpoint_volume != nullptr) endpoint_volume->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    if (success) {
-        std::ostringstream oss;
-        oss << "System volume set to " << clamped << "%";
-        LogInfo(oss.str().c_str());
-    }
-    return success;
+    const float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
+    const ComScope com;
+    const ComPtr<IAudioEndpointVolume> volume = GetSystemVolumeControl();
+    if (volume == nullptr || FAILED(volume->SetMasterVolumeLevelScalar(clamped / 100.0f, nullptr))) return false;
+    LogInfo("System volume set to %g%%", clamped);
+    return true;
 }
 
 bool GetSystemVolume(float* volume_0_100_out) {
-    g_continuous_monitoring_section.store("volume:system:entry", std::memory_order_release);
-    if (volume_0_100_out == nullptr) {
-        return false;
-    }
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for system volume query");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioEndpointVolume* endpoint_volume = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&endpoint_volume));
-        if (FAILED(hr) || endpoint_volume == nullptr) break;
-        float scalar = 0.0f;
-        if (SUCCEEDED(endpoint_volume->GetMasterVolumeLevelScalar(&scalar))) {
-            *volume_0_100_out = scalar * 100.0f;
-            success = true;
-        }
-    } while (false);
-
-    if (endpoint_volume != nullptr) endpoint_volume->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
-}
-
-bool GetAudioMeterChannelCount(unsigned int* channel_count_out) {
-    if (channel_count_out == nullptr) {
-        return false;
-    }
-    *channel_count_out = 0;
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio meter");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioMeterInformation* meter = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&meter));
-        if (FAILED(hr) || meter == nullptr) break;
-        UINT32 n = 0;
-        if (SUCCEEDED(meter->GetMeteringChannelCount(&n))) {
-            *channel_count_out = n;
-            success = true;
-        }
-    } while (false);
-
-    if (meter != nullptr) meter->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
-}
-
-bool GetAudioMeterPeakValues(unsigned int channel_count, float* peak_values_0_1_out) {
-    if (peak_values_0_1_out == nullptr || channel_count == 0) {
-        return false;
-    }
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio meter peaks");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioMeterInformation* meter = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&meter));
-        if (FAILED(hr) || meter == nullptr) break;
-        hr = meter->GetChannelsPeakValues(channel_count, peak_values_0_1_out);
-        success = SUCCEEDED(hr);
-    } while (false);
-
-    if (meter != nullptr) meter->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
+    const ComScope com;
+    const ComPtr<IAudioEndpointVolume> volume = GetSystemVolumeControl();
+    float scalar = 0.0f;
+    if (volume == nullptr || FAILED(volume->GetMasterVolumeLevelScalar(&scalar))) return false;
+    *volume_0_100_out = scalar * 100.0f;
+    return true;
 }
 
 bool AdjustSystemVolume(float percent_change) {
     float current_volume = 0.0f;
-    if (!GetSystemVolume(&current_volume)) {
-        return false;
-    }
-
-    float new_volume = current_volume + percent_change;
-    // Clamp to valid range
-    new_volume = (std::max)(0.0f, (std::min)(new_volume, 100.0f));
-
-    if (SetSystemVolume(new_volume)) {
-        std::ostringstream oss;
-        oss << "System volume adjusted by " << (percent_change >= 0.0f ? "+" : "") << percent_change << "% to "
-            << new_volume << "%";
-        LogInfo(oss.str().c_str());
-        return true;
-    }
-
-    return false;
+    return GetSystemVolume(&current_volume) && SetSystemVolume(current_volume + percent_change);
 }
 
 // Speaker channel mask constants (same as KSAUDIO_SPEAKER_* in ksmedia.h) for decoding channel config.
@@ -943,10 +799,7 @@ static std::string FormatTagToDisplayString(DWORD tag) {
     }
 }
 
-static bool GetDefaultAudioDeviceFormatInfo_Impl(AudioDeviceFormatInfo* out) {
-    if (out == nullptr) {
-        return false;
-    }
+bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out) {
     *out = AudioDeviceFormatInfo{};
 
     bool success = false;
@@ -1050,29 +903,6 @@ static bool GetDefaultAudioDeviceFormatInfo_Impl(AudioDeviceFormatInfo* out) {
     if (audio_client != nullptr) audio_client->Release();
     if (device != nullptr) device->Release();
     if (device_enumerator != nullptr) device_enumerator->Release();
-
-    return success;
-}
-
-bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out) {
-    return GetDefaultAudioDeviceFormatInfo_Impl(out);
-}
-
-bool GetDefaultAudioDeviceFormatInfo(AudioDeviceFormatInfo* out) {
-    if (out == nullptr) {
-        return false;
-    }
-
-    const HRESULT hr_init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr_init);
-    if (!did_init && hr_init != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio device format info");
-        return false;
-    }
-
-    const bool success = GetDefaultAudioDeviceFormatInfo_Impl(out);
-
-    if (did_init && hr_init != RPC_E_CHANGED_MODE) CoUninitialize();
 
     return success;
 }

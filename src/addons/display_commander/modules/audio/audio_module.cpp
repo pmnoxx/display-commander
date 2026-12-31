@@ -18,7 +18,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <iomanip>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -34,7 +33,6 @@ namespace modules::audio {
 namespace {
 
 std::atomic<bool> g_background_audio_monitor_started{false};
-std::atomic<bool> g_audio_volume_sync_thread_started{false};
 std::atomic<bool> g_audio_ui_sampler_thread_started{false};
 
 struct AudioUiSamplerSnapshot {
@@ -47,6 +45,18 @@ struct AudioUiSamplerSnapshot {
 };
 
 std::atomic<std::shared_ptr<const AudioUiSamplerSnapshot>> g_audio_ui_sampler_snapshot;
+std::atomic<LONGLONG> g_audio_ui_drawn_ns{0};  // When something last showed it
+
+std::shared_ptr<const AudioUiSamplerSnapshot> GetSnapshotToDraw() {
+    g_audio_ui_drawn_ns.store(utils::get_now_ns(), std::memory_order_relaxed);
+    return g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+}
+
+void ReadVolumes() {
+    float volume = 0.0f;
+    if (::GetVolumeForCurrentProcess(&volume)) s_game_volume_percent.store(volume, std::memory_order_release);
+    if (::GetSystemVolume(&volume)) s_system_volume_percent.store(volume, std::memory_order_release);
+}
 
 void RunAudioUiSamplerThread() {
     const HRESULT hr_com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -63,16 +73,26 @@ void RunAudioUiSamplerThread() {
     LogInfo("[AudioModule] audio UI sampler thread running");
     unsigned tick = 0;
     while (!g_shutdown.load(std::memory_order_acquire)) {
-        std::shared_ptr<const AudioUiSamplerSnapshot> prev =
-            g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
-        auto snap = std::make_shared<AudioUiSamplerSnapshot>();
-
-        if ((tick % 40u) == 0u) {
-            snap->device_info_valid = GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(&snap->device_info);
-        } else if (prev) {
-            snap->device_info = prev->device_info;
-            snap->device_info_valid = prev->device_info_valid;
+        // Only while somebody looks: each round asks the audio service of Windows several times.
+        const bool drawn =
+            utils::get_now_ns() - g_audio_ui_drawn_ns.load(std::memory_order_relaxed) < utils::SEC_TO_NS;
+        if (!drawn && !settings::g_experimentalTabSettings.show_volume.GetValue()) {
+            tick = 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            continue;
         }
+        if ((tick % 40u) == 0u) ReadVolumes();
+        if (drawn) {
+            std::shared_ptr<const AudioUiSamplerSnapshot> prev =
+                g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+            auto snap = std::make_shared<AudioUiSamplerSnapshot>();
+
+            if ((tick % 40u) == 0u) {
+                snap->device_info_valid = GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(&snap->device_info);
+            } else if (prev) {
+                snap->device_info = prev->device_info;
+                snap->device_info_valid = prev->device_info_valid;
+            }
 
             snap->meter_valid = GetAudioMeterPeaksForUi_AssumeComInitialized(&snap->meter_effective_count,
                                                                                &snap->meter_peaks_0_1);
@@ -83,28 +103,13 @@ void RunAudioUiSamplerThread() {
                 snap->session_channel_volumes_0_1 = prev->session_channel_volumes_0_1;
             }
 
-        g_audio_ui_sampler_snapshot.store(snap, std::memory_order_release);
+            g_audio_ui_sampler_snapshot.store(snap, std::memory_order_release);
+        }
         tick++;
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
 
     CoUninitialize();
-}
-
-void RunAudioVolumeSyncThread() {
-    while (!g_shutdown.load(std::memory_order_acquire)) {
-        float current_volume = 0.0f;
-        if (::GetVolumeForCurrentProcess(&current_volume)) {
-            s_game_volume_percent.store(current_volume, std::memory_order_release);
-        }
-
-        float system_volume = 0.0f;
-        if (::GetSystemVolume(&system_volume)) {
-            s_system_volume_percent.store(system_volume, std::memory_order_release);
-        }
-
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-    }
 }
 
 // Returns a short label for an audio channel (L, R, C, LFE, etc.) for display in per-channel volume/VU UI.
@@ -594,12 +599,6 @@ void OnEnabled() {
         std::thread(RunBackgroundAudioMonitor).detach();
     }
 
-    bool sync_expected = false;
-    if (g_audio_volume_sync_thread_started.compare_exchange_strong(sync_expected, true, std::memory_order_acq_rel)) {
-        LogInfo("[AudioModule] Starting audio volume sync thread");
-        std::thread(RunAudioVolumeSyncThread).detach();
-    }
-
     bool sampler_expected = false;
     if (g_audio_ui_sampler_thread_started.compare_exchange_strong(sampler_expected, true, std::memory_order_acq_rel)) {
         LogInfo("[AudioModule] Starting audio UI sampler thread");
@@ -616,8 +615,7 @@ void DrawTab(display_commander::ui::IImGuiWrapper& imgui, reshade::api::effect_r
 
 void DrawOverlayVUBars(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
     CALL_GUARD_NO_TS();
-    std::shared_ptr<const AudioUiSamplerSnapshot> snap =
-        g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+    const std::shared_ptr<const AudioUiSamplerSnapshot> snap = GetSnapshotToDraw();
     if (snap == nullptr || !snap->meter_valid || snap->meter_effective_count == 0
         || snap->meter_peaks_0_1.size() != snap->meter_effective_count) {
         return;

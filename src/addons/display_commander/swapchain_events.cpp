@@ -254,6 +254,7 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
 
     // Initialize if not already done
     DoInitializationWithHwnd(hwnd);
+    display_commanderhooks::InstallWindowProcHooks(hwnd);  // a new window of the game
 
     auto api = swapchain->get_device()->get_api();
 

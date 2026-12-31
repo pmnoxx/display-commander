@@ -354,21 +354,19 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -377,8 +375,9 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Call original function with potentially overridden path
-    HMODULE result =
-        LoadLibraryA_Original ? LoadLibraryA_Original(actual_lib_file_name) : LoadLibraryA(actual_lib_file_name);
+    HMODULE result = used_dlss_override      ? LoadLibraryW_Direct(override_path.c_str())
+                     : LoadLibraryA_Original ? LoadLibraryA_Original(lpLibFileName)
+                                             : LoadLibraryA(lpLibFileName);
 
     if (result && used_dlss_override) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
@@ -494,21 +493,19 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
 
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override_exa = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override_exa = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -517,8 +514,10 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     }
 
     // Call original function with potentially overridden path
-    HMODULE result = LoadLibraryExA_Original ? LoadLibraryExA_Original(actual_lib_file_name, hFile, dwFlags)
-                                             : LoadLibraryExA(actual_lib_file_name, hFile, dwFlags);
+    HMODULE result = used_dlss_override_exa && LoadLibraryExW_Original
+                         ? LoadLibraryExW_Original(override_path.c_str(), hFile, dwFlags)
+                     : LoadLibraryExA_Original ? LoadLibraryExA_Original(lpLibFileName, hFile, dwFlags)
+                                               : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
 
     if (result && used_dlss_override_exa) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);

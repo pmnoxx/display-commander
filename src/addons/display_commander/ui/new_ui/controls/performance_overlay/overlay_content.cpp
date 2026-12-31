@@ -3,6 +3,7 @@
 #include "performance_overlay_internal.hpp"
 #include "dxgi/vram_info.hpp"
 #include "features/nvidia_profile_inspector/nvidia_profile_inspector.hpp"
+#include "features/smooth_motion/smooth_motion.hpp"
 #include "feature/cpu_telemetry/cpu_telemetry.hpp"
 #include "globals.hpp"
 #include "hooks/nvidia/ngx_hooks.hpp"
@@ -250,7 +251,8 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     bool show_flip_status = settings::g_mainTabSettings.show_flip_status.GetValue();
     bool show_vrr_status = settings::g_mainTabSettings.show_vrr_status.GetValue();
     bool show_volume = settings::g_experimentalTabSettings.show_volume.GetValue();
-    bool show_gpu_measurement = (settings::g_mainTabSettings.gpu_measurement_enabled.GetValue() != 0);
+    bool show_gpu_measurement = settings::g_mainTabSettings.gpu_measurement_enabled.GetValue() != 0
+                                && !display_commander::features::smooth_motion::IsSmoothMotionLoaded();
     bool show_frame_time_graph = settings::g_mainTabSettings.show_frame_time_graph.GetValue();
     bool show_cpu_usage = settings::g_mainTabSettings.show_cpu_usage.GetValue();
     bool show_overlay_cpu_process_load = settings::g_mainTabSettings.show_overlay_cpu_process_load.GetValue();

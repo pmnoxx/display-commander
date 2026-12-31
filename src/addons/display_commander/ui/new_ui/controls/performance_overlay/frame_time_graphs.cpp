@@ -52,14 +52,15 @@ void DrawFrameTimeGraph(display_commander::ui::IImGuiWrapper& imgui) {
     imgui.Text("Min: %.2f ms | Max: %.2f ms | Avg: %.2f ms | FPS(avg): %.1f", min_frame_time, max_frame_time,
                avg_frame_time, avg_fps);
 
-    std::string overlay_text = "Frame time: " + std::to_string(frame_times.back()).substr(0, 4) + " ms";
+    char overlay_text[64];
+    snprintf(overlay_text, sizeof(overlay_text), "Frame time: %.1f ms", frame_times.back());
 
     ImVec2 graph_size = ImVec2(-1.0f, 200.0f);
     float scale_min = 0.0f;
     float scale_max = avg_frame_time * 4.f;
 
     imgui.PlotLines("##FrameTimeMs", frame_times.data(), static_cast<int>(frame_times.size()), 0,
-                    overlay_text.c_str(), scale_min, scale_max, graph_size);
+                    overlay_text, scale_min, scale_max, graph_size);
 
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx(

@@ -210,23 +210,20 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
     LogInfo("Effect runtime cleanup completed");
 }
 
+// Swapchains hookToSwapChain has seen. A destroyed one is forgotten: the next swapchain often gets the same address.
+static SRWLOCK s_known_swapchains_lock = SRWLOCK_INIT;
+static std::set<reshade::api::swapchain*> s_known_swapchains;
+
 void hookToSwapChain(reshade::api::swapchain* swapchain) {
     CALL_GUARD_NO_TS();
     HWND hwnd = static_cast<HWND>(swapchain->get_hwnd());
-    if (hwnd == g_proxy_hwnd) {
+    if (hwnd == nullptr || hwnd == g_proxy_hwnd) {
         return;
     }
-    static std::set<reshade::api::swapchain*> hooked_swapchains;
-
-    static reshade::api::swapchain* last_swapchain = nullptr;
-    if (last_swapchain == swapchain || swapchain == nullptr || swapchain->get_hwnd() == nullptr) {
-        return;
+    {
+        utils::SRWLockExclusive lock(s_known_swapchains_lock);
+        if (!s_known_swapchains.insert(swapchain).second) return;
     }
-    if (hooked_swapchains.find(swapchain) != hooked_swapchains.end()) {
-        return;
-    }
-    hooked_swapchains.insert(swapchain);
-    last_swapchain = swapchain;
 
     LogInfo("[hookToSwapChain] swapchain: 0x%p", swapchain);
 
@@ -245,11 +242,6 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
         LogInfo("[hookToSwapChain] Graphics card: vendor 0x%04X, device 0x%04X", gpu.vendor_id, gpu.device_id);
     }
 
-    // Schedule auto-apply even on resizes (generation counter ensures only latest
-    // runs)
-    if (hwnd == nullptr) {
-        return;
-    }
     g_last_swapchain_hwnd.store(hwnd);
 
     // Initialize if not already done
@@ -799,7 +791,13 @@ bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapch
 
 void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize) {
     CALL_GUARD_NO_TS();
-    if (resize && swapchain != nullptr) g_flip_upgrade_resizing_hwnd.store(swapchain->get_hwnd());
+    if (swapchain == nullptr) return;
+    if (resize) {
+        g_flip_upgrade_resizing_hwnd.store(swapchain->get_hwnd());
+        return;
+    }
+    utils::SRWLockExclusive lock(s_known_swapchains_lock);
+    s_known_swapchains.erase(swapchain);
 }
 
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {

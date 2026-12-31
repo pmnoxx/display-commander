@@ -331,19 +331,13 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
 
     auto syncPathInSearchPaths = [runtime, enabled](const char* section, const char* key,
                                                     const std::filesystem::path& path_to_sync) -> bool {
-        char buffer[4096] = {0};
-        size_t buffer_size = sizeof(buffer);
-        std::vector<std::string> existing_paths;
-        if ((g_reshade_module != nullptr) && reshade::get_config_value(runtime, section, key, buffer, &buffer_size)) {
-            const char* ptr = buffer;
-            while (*ptr != '\0' && ptr < buffer + buffer_size) {
-                std::string path(ptr);
-                if (!path.empty()) {
-                    existing_paths.push_back(path);
-                }
-                ptr += path.length() + 1;
-            }
-        }
+        // The whole list, however long: it is written back below.
+        size_t size = 0;
+        reshade::get_config_value(runtime, section, key, nullptr, &size);
+        std::string list(size, '\0');
+        if (size != 0) reshade::get_config_value(runtime, section, key, list.data(), &size);
+        std::vector<std::string> existing_paths = SplitNullDelimitedTokens(list);
+        std::erase(existing_paths, std::string());
         std::string path_str = display_commander::utils::FilesystemPathToUtf8(path_to_sync);
         path_str += "\\**";
         auto normalizeForComparison = [](const std::string& path) -> std::string {

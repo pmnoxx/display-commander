@@ -787,15 +787,16 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
     // Experimental Safe Mode fps limiter (only visible if OnPresentSync mode is selected)
     const FpsLimiterPreset fps_limiter_preset = settings::g_mainTabSettings.native_reflex_fps_preset.GetEnumValue();
     const bool show_safe_mode = !::IsNativeFramePacingInSync() || fps_limiter_preset == FpsLimiterPreset::kCustom;
-    if (show_safe_mode
-        && CheckboxSetting(settings::g_mainTabSettings.safe_mode_fps_limiter, "Safe Mode fps limiter", imgui)) {
-        LogInfo("Safe Mode fps limiter %s",
-                settings::g_mainTabSettings.safe_mode_fps_limiter.GetValue() ? "enabled" : "disabled");
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx(
-            "Uses a safer FPS limiting path with reduced risk of stutter or instability.\n"
-            "Experimental; may have slightly higher latency than the default limiter.");
+    if (show_safe_mode) {
+        if (CheckboxSetting(settings::g_mainTabSettings.safe_mode_fps_limiter, "Safe Mode fps limiter", imgui)) {
+            LogInfo("Safe Mode fps limiter %s",
+                    settings::g_mainTabSettings.safe_mode_fps_limiter.GetValue() ? "enabled" : "disabled");
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(
+                "Uses a safer FPS limiting path with reduced risk of stutter or instability.\n"
+                "Experimental; may have slightly higher latency than the default limiter.");
+        }
     }
 
     // ReShade runtime list (when multiple runtimes exist): select which runtime to use for DC features

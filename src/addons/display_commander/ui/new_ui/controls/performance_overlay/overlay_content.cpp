@@ -164,7 +164,7 @@ void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, Over
             }
             OverlayTableRow_TextUnformatted(
                 imgui, label_mode, "RAM", "RAM", buf, show_tooltips,
-                "System RAM in use (this app working set) / total (GlobalMemoryStatusEx, GetProcessMemoryInfo).");
+                "Memory in use by all programs (by this game) / memory of the PC.");
         } else {
             OverlayTableRow_TextColored(imgui, label_mode, "RAM", "RAM", ui::colors::TEXT_DIMMED, show_tooltips,
                                         "System memory info unavailable.", "%s", "N/A");

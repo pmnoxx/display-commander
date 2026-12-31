@@ -115,9 +115,7 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
                                static_cast<unsigned long long>(ram_total_mib));
                 }
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx(
-                        "System RAM in use (this app working set) / total (GlobalMemoryStatusEx, "
-                        "GetProcessMemoryInfo).");
+                    imgui.SetTooltipEx("Memory in use by all programs (by this game) / memory of the PC.");
                 }
             } else {
                 imgui.TextColored(ui::colors::TEXT_LABEL, "RAM:");

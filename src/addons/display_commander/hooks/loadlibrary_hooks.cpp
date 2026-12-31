@@ -1230,15 +1230,15 @@ bool EnumerateLoadedModules(bool modules_loaded_late_without_noticing) {
 
         int added = 0;
         for (DWORD i = 0; i < moduleCount; i++) {
-            if (g_module_handles.find(hModules[i]) != g_module_handles.end()) {
-                continue;
-            }
-
             bool already_reported = false;
-            if (!modules_loaded_late_without_noticing) {
-                utils::SRWLockExclusive lock_seen(utils::g_module_srwlock);
+            {
+                // The game's LoadLibrary calls change these at the same time.
+                utils::SRWLockExclusive lock(utils::g_module_srwlock);
+                if (g_module_handles.contains(hModules[i])) {
+                    continue;
+                }
                 already_reported =
-                    g_on_module_loaded_seen_handles.find(hModules[i]) != g_on_module_loaded_seen_handles.end();
+                    !modules_loaded_late_without_noticing && g_on_module_loaded_seen_handles.contains(hModules[i]);
             }
 
             ModuleInfo moduleInfo;
@@ -1268,8 +1268,11 @@ bool EnumerateLoadedModules(bool modules_loaded_late_without_noticing) {
             // Late enumeration: we discovered this module now; initial enumeration: loaded before our hooks
             moduleInfo.loadedBeforeHooks = !modules_loaded_late_without_noticing;
 
-            g_loaded_modules.push_back(moduleInfo);
-            g_module_handles.insert(hModules[i]);
+            {
+                utils::SRWLockExclusive lock(utils::g_module_srwlock);
+                g_loaded_modules.push_back(moduleInfo);
+                g_module_handles.insert(hModules[i]);
+            }
             host_apis_to_record.push_back(moduleInfo.moduleName);
             added++;
 

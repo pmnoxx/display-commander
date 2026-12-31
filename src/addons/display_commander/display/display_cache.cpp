@@ -377,72 +377,23 @@ static int ParseDisplayNumberFromDeviceName(const std::wstring& device_name) {
 }
 
 std::string DisplayCache::GetAdjacentDisplayDeviceId(const std::string& current_device_id, bool to_the_left) const {
-    auto displays_ptr = displays.load(std::memory_order_acquire);
-    if (!displays_ptr || displays_ptr->empty()) {
-        return {};
-    }
-
-    struct DisplayEntry {
-        std::string extended_id;
-        std::string simple_id_utf8;
-        int display_number = 0;
-    };
-    std::vector<DisplayEntry> entries;
-    entries.reserve(displays_ptr->size());
-    for (const auto& uptr : *displays_ptr) {
-        const DisplayInfo* d = uptr.get();
-        if (!d) {
-            continue;
-        }
-        std::string eid = GetExtendedDeviceIdFromMonitor(d->monitor_handle);
-        // Use simple device name as fallback so every monitor gets an entry (Win+Left/Right can then match).
-        if (eid.empty() || eid == "No Monitor" || eid == "Monitor Info Failed" || eid == "Conversion Failed") {
-            eid = WideCharToUTF8(d->simple_device_id);
-        }
-        std::string simple_utf8 = WideCharToUTF8(d->simple_device_id);
-        int display_num = ParseDisplayNumberFromDeviceName(d->simple_device_id);
-        entries.push_back({eid, simple_utf8, display_num});
-    }
-    if (entries.size() < 2) {
-        LogError("GetAdjacentDisplayDeviceId: Not enough displays to get adjacent display");
-        return {};
-    }
-
+    const auto displays_ptr = displays.load(std::memory_order_acquire);
     // Order by Windows display number (DISPLAY1 -> DISPLAY2 -> DISPLAY4) so Win+Right = next display, Win+Left =
     // previous.
-    std::sort(entries.begin(), entries.end(),
-              [](const DisplayEntry& a, const DisplayEntry& b) { return a.display_number < b.display_number; });
-
-    size_t idx = 0;
-    for (; idx < entries.size(); ++idx) {
-        if (entries[idx].extended_id == current_device_id || entries[idx].simple_id_utf8 == current_device_id) {
-            break;
-            LogError("GetAdjacentDisplayDeviceId: Failed to match current_device_id: %s", current_device_id.c_str());
-            for (size_t i = 0; i < entries.size(); ++i) {
-                LogInfo("GetAdjacentDisplayDeviceId: entry[%zu]: %s", i, entries[i].extended_id.c_str());
-            }
-        }
+    std::vector<const DisplayInfo*> sorted;
+    for (const auto& display : *displays_ptr) {
+        sorted.push_back(display.get());
     }
-    if (idx >= entries.size()) {
-        // in case current_device_id is not found, return first entry
-        // Workaround when config data is invalid
-        LogError("GetAdjacentDisplayDeviceId: Failed to match current_device_id: %s", current_device_id.c_str());
-        for (size_t i = 0; i < entries.size(); ++i) {
-            LogInfo("GetAdjacentDisplayDeviceId: entry[%zu]: %s", i, entries[i].extended_id.c_str());
-        }
-        // fallback to first entry
-        return entries[0].extended_id;
-    }
-    if (to_the_left) {
-        if (idx == 0) {
-            return {};
-        }
-        return entries[idx - 1].extended_id;
-    }
-    if (idx + 1 >= entries.size()) {
+    std::ranges::sort(sorted, {}, [](const DisplayInfo* d) { return ParseDisplayNumberFromDeviceName(d->simple_device_id); });
+    const auto current = std::ranges::find(sorted, current_device_id, &DisplayInfo::extended_device_id);
+    if (current == sorted.end()) {
+        LogError("GetAdjacentDisplayDeviceId: unknown display %s", current_device_id.c_str());
         return {};
     }
-    return entries[idx + 1].extended_id;
+    if (current == (to_the_left ? sorted.begin() : sorted.end() - 1)) {
+        return {};
+    }
+    return (*(to_the_left ? current - 1 : current + 1))->extended_device_id;
 }
 
 }  // namespace display_cache

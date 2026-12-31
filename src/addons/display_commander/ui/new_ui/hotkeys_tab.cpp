@@ -1,6 +1,7 @@
 #include "hotkeys_tab.hpp"
 #include "../../adhd_multi_monitor/adhd_simple_api.hpp"
 #include "../../config/display_commander_config.hpp"
+#include "../../display/display_cache.hpp"
 #include "../../globals.hpp"
 #include "../../hooks/system/display_settings_hooks.hpp"
 #include "../../hooks/windows_hooks/api_hooks.hpp"
@@ -14,7 +15,8 @@
 #include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/timing.hpp"
 #include "../imgui_wrapper_base.hpp"
-#include "../../display/display_cache.hpp"
+#include "../ui_colors.hpp"
+#include "../ui_display_tab.hpp"
 #include "imgui.h"
 #include "settings_wrapper.hpp"
 
@@ -202,86 +204,41 @@ bool Toggle(BoolSetting& setting, const char* name) {
     return on;
 }
 
-// Draw a single hotkey entry in the table. Display string is derived from def.parsed (no parsing).
-void DrawHotkeyEntry(display_commander::ui::IImGuiWrapper& imgui, HotkeyDefinition& def,
-                     const std::function<void(const std::string&)>& save_value, int index) {
-    imgui.TableNextRow();
+// These modes leave the game's window where it is.
+bool IsWindowLeftAlone() {
+    const WindowMode mode = GetCurrentWindowMode();
+    return mode == WindowMode::kNoChanges || mode == WindowMode::kPreventFullscreenNoResize;
+}
 
-    // Source of truth is def.parsed (numeric); display from formatted string
-    std::string display_value = FormatHotkeyString(def.parsed);
-    const bool this_row_capturing = (s_capturing_hotkey_index == index);
+// The four hotkeys that move the game to another display. find_display gets the id of the current one.
+void MoveToDisplay(const char* hotkey, std::string (*find_display)(const std::string& current_id)) {
+    const HWND game_hwnd = g_last_swapchain_hwnd.load();
+    if (HotkeyForegroundWindow() != game_hwnd || !display_cache::g_displayCache.IsInitialized()) return;
 
-    // Hotkey Name
-    imgui.TableNextColumn();
-    imgui.Text("%s", def.name.c_str());
-    if (imgui.IsItemHovered() && !def.description.empty()) {
-        imgui.SetTooltipEx("%s", def.description.c_str());
+    auto& selected = settings::g_mainTabSettings.selected_extended_display_device_id;
+    const std::string window_id = settings::GetExtendedDisplayDeviceIdFromWindow(game_hwnd);
+    const bool left_alone = IsWindowLeftAlone();
+    const std::string chosen_id = selected.GetValue();
+    const bool moved_to_chosen = !left_alone && ui::FindMonitorIndexByDeviceId(chosen_id) >= 0;
+    const std::string new_id = find_display(moved_to_chosen ? chosen_id : window_id);
+    if (new_id.empty()) {
+        LogInfo("%s: no such display.", hotkey);
+        return;
     }
-
-    // Shortcut Input + Capture
-    imgui.TableNextColumn();
-    // Apply pending capture from ProcessHotkeys (runs in same thread as keyboard_tracker::Update)
-    if (s_capture_pending && s_captured_for_index == index) {
-        save_value(SerializeHotkeyToConfigString(s_captured_parsed));
-        def.parsed = s_captured_parsed;
-        def.parsed.original_string = FormatHotkeyString(s_captured_parsed);
-        s_capture_pending = false;
-        s_captured_for_index = -1;
+    if (left_alone) {
+        if (new_id == window_id) return;  // Already there: no reason to change the window mode
+        settings::g_mainTabSettings.window_mode.SetValue(static_cast<int>(WindowMode::kFullscreen));
     }
+    selected.SetValue(new_id);
+    settings::g_mainTabSettings.target_extended_display_device_id.SetValue(new_id);
+    LogInfo("%s: target display set to \"%s\".", hotkey, new_id.c_str());
+}
 
-    if (this_row_capturing) {
-        imgui.TextColored(ImVec4(1.0f, 0.9f, 0.4f, 1.0f), "Press key... (Esc to cancel)");
-    } else {
-        char buffer[256] = {0};
-        strncpy_s(buffer, sizeof(buffer), display_value.c_str(), _TRUNCATE);
-
-        imgui.SetNextItemWidth(-1);
-        if (imgui.InputText(("##HotkeyInput" + std::to_string(index)).c_str(), buffer, sizeof(buffer))) {
-            std::string new_value(buffer);
-            save_value(new_value);
-            def.parsed = DeserializeHotkeyFromConfigString(new_value);
-        }
+std::string FirstDisplay(bool primary) {
+    for (const auto& info : display_cache::g_displayCache.GetDisplayInfoForUI()) {
+        if (info.is_primary == primary) return info.extended_device_id;
     }
-
-    // Status (from parsed state only; no string parsing)
-    imgui.TableNextColumn();
-    if (this_row_capturing) {
-        ui::colors::PushIconColor(&imgui, ui::colors::ICON_WARNING);
-        imgui.Text(ICON_FK_PENCIL " Capturing");
-        ui::colors::PopIconColor(&imgui);
-    } else if (def.parsed.IsValid()) {
-        ui::colors::PushIconColor(&imgui, ui::colors::ICON_SUCCESS);
-        imgui.Text(ICON_FK_OK " Active");
-        ui::colors::PopIconColor(&imgui);
-    } else if (!def.parsed.IsEmpty()) {
-        ui::colors::PushIconColor(&imgui, ui::colors::ICON_WARNING);
-        imgui.Text(ICON_FK_WARNING " Invalid");
-        ui::colors::PopIconColor(&imgui);
-    } else {
-        ui::colors::PushIconColor(&imgui, ui::colors::ICON_DISABLED);
-        imgui.Text(ICON_FK_MINUS " Disabled");
-        ui::colors::PopIconColor(&imgui);
-    }
-
-    // Actions: Capture + Reset
-    imgui.TableNextColumn();
-    if (this_row_capturing) {
-        if (imgui.Button(("Cancel##" + def.id).c_str())) {
-            s_capturing_hotkey_index = -1;
-        }
-    } else {
-        if (imgui.Button(("...##Capture" + def.id).c_str())) {
-            s_capturing_hotkey_index = index;
-        }
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("Capture shortcut (press key combination including numpad)");
-        }
-        imgui.SameLine();
-        if (imgui.Button(("Reset##" + def.id).c_str())) {
-            save_value(def.default_shortcut);
-            def.parsed = DeserializeHotkeyFromConfigString(def.default_shortcut);
-        }
-    }
+    return {};
 }
 
 // Again once a second: modules can be switched on and off.
@@ -336,113 +293,29 @@ void BuildHotkeyDefinitions() {
          &settings.hotkey_win_up},
         {"win_left", "Move to the previous display", "win left", kMoveDescription,
          []() {
-             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
-             if (!display_cache::g_displayCache.IsInitialized()) return;
-             HWND game_hwnd = g_last_swapchain_hwnd.load();
-             std::string current_id = settings::g_mainTabSettings.selected_extended_display_device_id.GetValue();
-             if (current_id.empty())
-                 current_id = settings::g_mainTabSettings.target_extended_display_device_id.GetValue();
-             if (current_id.empty() && game_hwnd)
-                 current_id = settings::GetExtendedDisplayDeviceIdFromWindow(game_hwnd);
-             if (current_id.empty() || current_id == "No Window" || current_id == "No Monitor"
-                 || current_id == "Monitor Info Failed")
-                 return;
-             std::string new_id = display_cache::g_displayCache.GetAdjacentDisplayDeviceId(current_id, false);
-             if (new_id.empty()) {
-                 LogInfo("Win+Right: no adjacent display.");
-                 return;
-             }
-             const WindowMode mode = GetCurrentWindowMode();
-             bool switched_mode = (mode == WindowMode::kNoChanges || mode == WindowMode::kPreventFullscreenNoResize);
-             if (switched_mode) {
-                 settings::g_mainTabSettings.window_mode.SetValue(static_cast<int>(WindowMode::kFullscreen));
-             }
-             settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(new_id);
-             settings::g_mainTabSettings.target_extended_display_device_id.SetValue(new_id);
-             LogInfo("Win+Right: target display set to \"%s\".", new_id.c_str());
-         }},
-        {"move_to_primary", "Move to primary monitor", "numpad+",
-         "Set target display to primary monitor. Only when game is in foreground.",
+             MoveToDisplay("Move to the previous display", [](const std::string& current_id) {
+                 return display_cache::g_displayCache.GetAdjacentDisplayDeviceId(current_id, true);
+             });
+         },
+         &settings.hotkey_win_left},
+        {"win_right", "Move to the next display", "win right", kMoveDescription,
          []() {
-             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
-             if (!display_cache::g_displayCache.IsInitialized()) return;
-             auto display_info = display_cache::g_displayCache.GetDisplayInfoForUI();
-             std::string primary_id;
-             for (const auto& info : display_info) {
-                 if (info.is_primary) {
-                     primary_id = info.extended_device_id;
-                     break;
-                 }
-             }
-             if (primary_id.empty()) {
-                 LogInfo("Move to primary: no primary display found.");
-                 return;
-             }
-             const WindowMode mode = GetCurrentWindowMode();
-             bool switched_mode = (mode == WindowMode::kNoChanges || mode == WindowMode::kPreventFullscreenNoResize);
-             if (switched_mode) {
-                 settings::g_mainTabSettings.window_mode.SetValue(static_cast<int>(WindowMode::kFullscreen));
-             }
-             settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(primary_id);
-             settings::g_mainTabSettings.target_extended_display_device_id.SetValue(primary_id);
-             LogInfo("Move to primary: target display set to primary monitor.");
-         }},
-        {"move_to_secondary", "Move to secondary monitor", "numpad-",
-         "Set target display to the first non-primary monitor. Only when game is in foreground.", []() {
-             if (HotkeyForegroundWindow() != g_last_swapchain_hwnd.load()) return;
-             if (!display_cache::g_displayCache.IsInitialized()) return;
-             auto display_info = display_cache::g_displayCache.GetDisplayInfoForUI();
-             std::string secondary_id;
-             for (const auto& info : display_info) {
-                 if (!info.is_primary) {
-                     secondary_id = info.extended_device_id;
-                     break;
-                 }
-             }
-             if (secondary_id.empty()) {
-                 LogInfo("Move to secondary: no non-primary display found.");
-                 return;
-             }
-             const WindowMode mode = GetCurrentWindowMode();
-             bool switched_mode = (mode == WindowMode::kNoChanges || mode == WindowMode::kPreventFullscreenNoResize);
-             if (switched_mode) {
-                 settings::g_mainTabSettings.window_mode.SetValue(static_cast<int>(WindowMode::kFullscreen));
-             }
-             settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(secondary_id);
-             settings::g_mainTabSettings.target_extended_display_device_id.SetValue(secondary_id);
-             LogInfo("Move to secondary: target display set to secondary monitor.");
-         }}};
-
-    // Map settings to definitions
-    auto& settings = settings::g_hotkeysTabSettings;
-    if (g_hotkey_definitions.size() >= kHotkeyDefinitionCount) {
-        // Load from config: "0x11;0x10;0x65" or legacy "ctrl+shift+m"
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::AdhdToggle)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_adhd_toggle.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::InputBlocking)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_input_blocking.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::DisplayCommanderUi)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_display_commander_ui.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::PerformanceOverlay)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_performance_overlay.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::WinDown)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_win_down.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::WinUp)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_win_up.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::WinLeft)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_win_left.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::WinRight)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_win_right.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::MoveToPrimary)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_move_to_primary.GetValue());
-        g_hotkey_definitions[static_cast<size_t>(HotkeyId::MoveToSecondary)].parsed =
-            DeserializeHotkeyFromConfigString(settings.hotkey_move_to_secondary.GetValue());
+             MoveToDisplay("Move to the next display", [](const std::string& current_id) {
+                 return display_cache::g_displayCache.GetAdjacentDisplayDeviceId(current_id, false);
+             });
+         },
+         &settings.hotkey_win_right},
+        {"move_to_primary", "Move to the primary display", "numpad+", kMoveDescription,
+         []() { MoveToDisplay("Move to the primary display", [](const std::string&) { return FirstDisplay(true); }); },
+         &settings.hotkey_move_to_primary},
+        {"move_to_secondary", "Move to the second display", "numpad-", kMoveDescription,
+         []() { MoveToDisplay("Move to the second display", [](const std::string&) { return FirstDisplay(false); }); },
+         &settings.hotkey_move_to_secondary}};
+    for (HotkeyDefinition& def : g_hotkey_definitions) {
+        def.parsed = ParseHotkey(def.setting->GetValue());
     }
 
-    g_module_hotkey_bindings.clear();
-    const std::vector<modules::RegisteredModuleHotkey> module_hotkeys = modules::GetEnabledModuleHotkeys();
-    g_hotkey_definitions.reserve(g_hotkey_definitions.size() + module_hotkeys.size());
-    for (const modules::RegisteredModuleHotkey& module_hotkey : module_hotkeys) {
+    for (const modules::RegisteredModuleHotkey& module_hotkey : modules::GetEnabledModuleHotkeys()) {
         HotkeyDefinition definition{};
         definition.id = "module_" + module_hotkey.module_id + "_" + module_hotkey.spec.id;
         definition.name = module_hotkey.spec.display_name;

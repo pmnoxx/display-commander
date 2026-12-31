@@ -803,7 +803,6 @@ inline LogLevel LogLevelFromComboIndex(int index) {
 LogLevel GetMinLogLevel();
 
 // Reflex settings
-extern std::atomic<bool> s_reflex_auto_configure;
 extern std::atomic<bool> s_reflex_enable_current_frame;
 // extern std::atomic<bool> s_reflex_supress_native;
 extern std::atomic<bool> s_enable_reflex_logging;
@@ -1387,4 +1386,3 @@ extern std::atomic<bool> g_swapchain_wrapper_present1_called;
 // Continuous monitoring functions
 void StartContinuousMonitoring();
 void StopContinuousMonitoring();
-void HandleReflexAutoConfigure();

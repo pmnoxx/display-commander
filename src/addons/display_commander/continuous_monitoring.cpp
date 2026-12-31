@@ -44,7 +44,6 @@ constexpr bool kMonitorScreensaver = true;
 constexpr bool kMonitorFpsAggregate = true;
 constexpr bool kMonitorVrrStatus = true;
 constexpr bool kMonitorExclusiveKeyGroups = true;
-constexpr bool kMonitorReflexAutoConfigure = true;
 constexpr int kMonitorDisplayCacheIntervalSec = 2;  // only while our settings are open
 }  // namespace
 
@@ -61,47 +60,6 @@ HWND GetCurrentForeGroundWindow() {
     GetWindowThreadProcessId(foreground_window, &window_pid);
 
     return window_pid == GetCurrentProcessId() ? foreground_window : nullptr;
-}
-
-void HandleReflexAutoConfigure() {
-    CALL_GUARD_NO_TS();
-    // Only run if auto-configure is enabled
-    if (!settings::g_advancedTabSettings.reflex_auto_configure.GetValue()) {
-        return;
-    }
-
-    // Check if native Reflex is active
-    uint64_t now_ns = utils::get_now_ns();
-    bool is_native_reflex_active = IsNativeReflexActive();
-
-    bool is_reflex_mode =
-        static_cast<FpsLimiterMode>(settings::g_mainTabSettings.fps_limiter_mode.GetValue()) == FpsLimiterMode::kReflex;
-
-    // Get current settings (Reflex enable/low-latency/boost are derived from Main tab FPS limiter mode)
-    bool reflex_generate_markers = settings::g_advancedTabSettings.reflex_generate_markers.GetValue();
-    bool reflex_enable_sleep = settings::g_advancedTabSettings.reflex_enable_sleep.GetValue();
-
-    // Auto-configure Reflex: when in Reflex FPS limiter mode, ensure reflex_limiter_reflex_mode is LowLatency so Reflex
-    // is enabled
-    if (is_reflex_mode) {
-        static_cast<void>(settings::g_mainTabSettings.reflex_limiter_reflex_mode.GetValue());
-    }
-
-    {
-        if (!settings::g_advancedTabSettings.reflex_use_markers.GetValue()) {
-            settings::g_advancedTabSettings.reflex_use_markers.SetValue(true);
-        }
-    }
-
-    if (reflex_generate_markers == is_native_reflex_active
-        && settings::g_advancedTabSettings.reflex_generate_markers.GetValue() != !is_native_reflex_active) {
-        settings::g_advancedTabSettings.reflex_generate_markers.SetValue(!is_native_reflex_active);
-    }
-
-    if (reflex_enable_sleep == is_native_reflex_active
-        && settings::g_advancedTabSettings.reflex_enable_sleep.GetValue() != !is_native_reflex_active) {
-        settings::g_advancedTabSettings.reflex_enable_sleep.SetValue(!is_native_reflex_active);
-    }
 }
 
 bool IsAppInBackground() {
@@ -682,12 +640,6 @@ void ContinuousMonitoringThread() {
                         }
                     }
                 }
-            }
-
-            if (kMonitorReflexAutoConfigure && now_ns - start_time >= 10 * utils::SEC_TO_NS) {
-                CALL_GUARD_NO_TS();
-                g_continuous_monitoring_section.store("reflex_auto_configure", std::memory_order_release);
-                HandleReflexAutoConfigure();
             }
         }
         g_continuous_monitoring_section.store("end_of_loop", std::memory_order_release);

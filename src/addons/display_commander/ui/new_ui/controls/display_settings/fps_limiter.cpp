@@ -288,7 +288,6 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         settings::g_mainTabSettings.fps_limiter_mode.SetValue(current_item);
         s_fps_limiter_mode.store(static_cast<FpsLimiterMode>(current_item));
     }
-    int prev_item = current_item;
 
     bool fps_limit_enabled = settings::g_mainTabSettings.fps_limiter_enabled.GetValue();
  //..   bool fps_limit_enabled =
@@ -424,13 +423,8 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         FpsLimiterMode mode = s_fps_limiter_mode.load();
         if (mode == FpsLimiterMode::kReflex) {
             LogInfo("FPS Limiter: Reflex");
-            settings::g_advancedTabSettings.reflex_auto_configure.SetValue(true);
         } else if (mode == FpsLimiterMode::kOnPresentSync) {
             LogInfo("FPS Limiter: OnPresent Frame Synchronizer");
-        }
-
-        if (mode == FpsLimiterMode::kReflex && prev_item != static_cast<int>(FpsLimiterMode::kReflex)) {
-            settings::g_advancedTabSettings.reflex_auto_configure.SetValue(false);
         }
     }
     if (show_mode_combo && imgui.IsItemHovered()) {

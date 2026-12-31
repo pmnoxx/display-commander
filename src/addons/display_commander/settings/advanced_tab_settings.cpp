@@ -25,14 +25,7 @@ AdvancedTabSettings::AdvancedTabSettings()
       auto_colorspace("AutoColorspace", false, "DisplayCommander"),
 
       // Minimal NVIDIA Reflex controls
-      reflex_auto_configure("ReflexAutoConfigure", false, "DisplayCommander"),
-      reflex_enable("ReflexEnable", false, "DisplayCommander"),
       reflex_delay_first_500_frames("ReflexDelayFirst500Frames", true, "DisplayCommander"),
-      reflex_low_latency("ReflexLowLatency", true, "DisplayCommander"),
-      reflex_boost("ReflexBoost", false, "DisplayCommander"),
-      reflex_use_markers("ReflexUseMarkers", false, "DisplayCommander"),
-      reflex_generate_markers("ReflexGenerateMarkers", false, "DisplayCommander"),
-      reflex_enable_sleep("ReflexEnableSleep", false, "DisplayCommander"),
       reflex_logging("ReflexLogging", false, "DisplayCommander"),
       //  reflex_supress_native("ReflexSupressNative", false, "DisplayCommander"),
 
@@ -74,8 +67,7 @@ std::vector<ui::new_ui::SettingBase*> AdvancedTabSettings::GetAllSettings() {
     return {&continue_rendering, &prevent_always_on_top, &prevent_minimize, &flush_command_queue_before_sleep,
             &auto_colorspace,
 
-            &reflex_auto_configure, &reflex_enable, &reflex_delay_first_500_frames, &reflex_low_latency, &reflex_boost,
-            &reflex_use_markers, &reflex_generate_markers, &reflex_enable_sleep, &reflex_logging,
+            &reflex_delay_first_500_frames, &reflex_logging,
             //&reflex_supress_native,
 
             &enable_hotkeys, &enable_mute_unmute_shortcut, &enable_timeslowdown_shortcut, &enable_adhd_toggle_shortcut,

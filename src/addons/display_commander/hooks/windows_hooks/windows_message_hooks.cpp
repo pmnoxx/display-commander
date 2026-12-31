@@ -508,6 +508,11 @@ static bool IsMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
         exclusive_key_groups::MarkKeyDown(static_cast<int>(msg->wParam));
         return true;
     }
+    // A game that draws into a child window may ask for the messages of the parent.
+    if (filter_hwnd != nullptr
+        && GetAncestor(filter_hwnd, GA_ROOT) == GetAncestor(display_commanderhooks::GetGameWindow(), GA_ROOT)) {
+        filter_hwnd = nullptr;
+    }
     return ShouldSuppressMessage(filter_hwnd, msg->message) || IsBlockedBackgroundRawInput(msg)
            || GetDebugSuppressAllGetMessage();
 }

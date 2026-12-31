@@ -790,11 +790,11 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
 bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapchain_desc& desc, void* hwnd) {
     CALL_GUARD_NO_TS();
 
-    if (api == reshade::api::device_api::d3d9) {
-        g_dx9_swapchain_detected.store(true);
-    }
     if (desc.back_buffer.texture.width < 640) {
         return false;
+    }
+    if (api == reshade::api::device_api::d3d9) {
+        g_dx9_swapchain_detected.store(true);
     }
 
     auto res = OnCreateSwapchainCapture2(api, desc, hwnd);
@@ -813,6 +813,12 @@ void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize) {
     }
     utils::SRWLockExclusive lock(s_known_swapchains_lock);
     s_known_swapchains.erase(swapchain);
+    // The game may go on with Direct3D 11 or 12, for example after a launcher or a video.
+    if (std::ranges::none_of(s_known_swapchains, [](reshade::api::swapchain* known) {
+            return known->get_device()->get_api() == reshade::api::device_api::d3d9;
+        })) {
+        g_dx9_swapchain_detected.store(false);
+    }
 }
 
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {

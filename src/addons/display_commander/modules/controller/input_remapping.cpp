@@ -206,7 +206,7 @@ void InputRemapper::add_default_chord_type(DefaultChordType chord_type) {
     } else {
         // Check if existing remap is a default chord
         size_t idx = it->second;
-        if (idx < _remappings.size() && _remappings[idx].is_default_chord) {
+        if (idx < _remappings.size() && _remappings[idx].is_default_chord && !_remappings[idx].enabled) {
             // Re-enable if it was previously a default chord but disabled
             _remappings[idx].enabled = true;
             save_settings();
@@ -295,7 +295,7 @@ void InputRemapper::remove_default_chords() {
     remove_default_chord_type(DefaultChordType::DecreaseGameSpeed);
 }
 
-void InputRemapper::add_button_remap(const ButtonRemap& remap) {
+void InputRemapper::add_button_remap(const ButtonRemap& remap, bool save) {
     utils::SRWLockExclusive lock(_srwlock);
 
     // Check if remap already exists for this button
@@ -310,7 +310,7 @@ void InputRemapper::add_button_remap(const ButtonRemap& remap) {
     }
 
     // Auto-save settings when remappings change
-    save_settings();
+    if (save) save_settings();
 
     LogInfo("InputRemapper::add_button_remap() - Added remap for button 0x%04X to key %s", remap.gamepad_button,
             remap.keyboard_name.c_str());
@@ -474,7 +474,7 @@ void InputRemapper::load_settings() {
                     remap.keyboard_vk = keyboard_vk;
                     remap.keyboard_name = keyboard_name;
                     remap.input_method = static_cast<KeyboardInputMethod>(input_method);
-                    add_button_remap(remap);
+                    add_button_remap(remap, false);
                 }
             } else if (remap_type == RemapType::Gamepad) {
                 int gamepad_target_button;
@@ -482,7 +482,7 @@ void InputRemapper::load_settings() {
                                                                 (key_prefix + "GamepadTargetButton").c_str(),
                                                                 gamepad_target_button)) {
                     remap.gamepad_target_button = static_cast<WORD>(gamepad_target_button);
-                    add_button_remap(remap);
+                    add_button_remap(remap, false);
                 }
             } else if (remap_type == RemapType::Action) {
                 char action_name[256] = {0};
@@ -491,7 +491,7 @@ void InputRemapper::load_settings() {
                                                                 (key_prefix + "ActionName").c_str(), action_name,
                                                                 &action_name_size)) {
                     remap.action_name = action_name;
-                    add_button_remap(remap);
+                    add_button_remap(remap, false);
                 }
             }
         }
@@ -922,24 +922,9 @@ void InputRemapper::execute_action(const std::string& action_name) {
     };
 
     if (action_name == "screenshot") {
-        // Use ReShade 6.6.2+ runtime screenshot API
-        reshade::api::effect_runtime* runtime = GetSelectedReShadeRuntime();
-        if (runtime != nullptr) {
-            runtime->save_screenshot();
-            trigger_action_notification("Screenshot");
-            LogInfo("InputRemapper::execute_action() - Screenshot taken via ReShade runtime API");
-        } else {
-            LogWarn("InputRemapper::execute_action() - ReShade runtime not available for screenshot");
-            // Fallback to old mechanism if runtime is not available
-            auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();
-            if (shared_state) {
-                shared_state->trigger_screenshot.store(true);
-                trigger_action_notification("Screenshot");
-                LogInfo("InputRemapper::execute_action() - Screenshot triggered via fallback mechanism");
-            } else {
-                LogError("InputRemapper::execute_action() - No screenshot mechanism available");
-            }
-        }
+        // Not here: this is the thread in which the game reads the controller.
+        display_commander::widgets::xinput_widget::XInputWidget::GetSharedState()->trigger_screenshot.store(true);
+        trigger_action_notification("Screenshot");
     } else if (action_name == "osd toggle" || action_name == "performance overlay toggle") {
         // Toggle OSD (legacy action id: performance overlay toggle)
         bool current_state = settings::g_mainTabSettings.show_performance_overlay.GetValue();

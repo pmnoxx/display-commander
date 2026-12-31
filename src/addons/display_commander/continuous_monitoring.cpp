@@ -8,6 +8,7 @@
 #include "hooks/loadlibrary_hooks.hpp"
 #include "hooks/windows_hooks/window_proc_hooks.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "modules/controller/xinput_hooks.hpp"
 #include "nvapi/gpu_status.hpp"
 #include "nvapi/nvapi_init.hpp"
 #include "nvapi/nvapi_loader.hpp"
@@ -44,7 +45,6 @@ constexpr bool kMonitorScreensaver = true;
 constexpr bool kMonitorFpsAggregate = true;
 constexpr bool kMonitorVrrStatus = true;
 constexpr bool kMonitorExclusiveKeyGroups = true;
-constexpr bool kMonitorReflexAutoConfigure = true;
 constexpr int kMonitorDisplayCacheIntervalSec = 2;  // only while our settings are open
 }  // namespace
 
@@ -61,47 +61,6 @@ HWND GetCurrentForeGroundWindow() {
     GetWindowThreadProcessId(foreground_window, &window_pid);
 
     return window_pid == GetCurrentProcessId() ? foreground_window : nullptr;
-}
-
-void HandleReflexAutoConfigure() {
-    CALL_GUARD_NO_TS();
-    // Only run if auto-configure is enabled
-    if (!settings::g_advancedTabSettings.reflex_auto_configure.GetValue()) {
-        return;
-    }
-
-    // Check if native Reflex is active
-    uint64_t now_ns = utils::get_now_ns();
-    bool is_native_reflex_active = IsNativeReflexActive();
-
-    bool is_reflex_mode =
-        static_cast<FpsLimiterMode>(settings::g_mainTabSettings.fps_limiter_mode.GetValue()) == FpsLimiterMode::kReflex;
-
-    // Get current settings (Reflex enable/low-latency/boost are derived from Main tab FPS limiter mode)
-    bool reflex_generate_markers = settings::g_advancedTabSettings.reflex_generate_markers.GetValue();
-    bool reflex_enable_sleep = settings::g_advancedTabSettings.reflex_enable_sleep.GetValue();
-
-    // Auto-configure Reflex: when in Reflex FPS limiter mode, ensure reflex_limiter_reflex_mode is LowLatency so Reflex
-    // is enabled
-    if (is_reflex_mode) {
-        static_cast<void>(settings::g_mainTabSettings.reflex_limiter_reflex_mode.GetValue());
-    }
-
-    {
-        if (!settings::g_advancedTabSettings.reflex_use_markers.GetValue()) {
-            settings::g_advancedTabSettings.reflex_use_markers.SetValue(true);
-        }
-    }
-
-    if (reflex_generate_markers == is_native_reflex_active
-        && settings::g_advancedTabSettings.reflex_generate_markers.GetValue() != !is_native_reflex_active) {
-        settings::g_advancedTabSettings.reflex_generate_markers.SetValue(!is_native_reflex_active);
-    }
-
-    if (reflex_enable_sleep == is_native_reflex_active
-        && settings::g_advancedTabSettings.reflex_enable_sleep.GetValue() != !is_native_reflex_active) {
-        settings::g_advancedTabSettings.reflex_enable_sleep.SetValue(!is_native_reflex_active);
-    }
 }
 
 bool IsAppInBackground() {
@@ -136,8 +95,7 @@ void check_is_background() {
     CALL_GUARD_NO_TS();
     HWND hwnd = g_last_swapchain_hwnd.load();
 
-    // BACKGROUND DETECTION: Run at least once (no early return) so g_app_in_background and
-    // g_last_foreground_background_switch_ns are set; downstream (e.g. NVAPI VRR cache) relies on this.
+    // BACKGROUND DETECTION: Run at least once (no early return) so g_app_in_background is set.
     const bool prev_in_bg = g_app_in_background.load(std::memory_order_acquire);
     bool app_in_background = IsAppInBackground();
     static bool first_time = true;
@@ -146,8 +104,6 @@ void check_is_background() {
         first_time = false;
 
         g_app_in_background.store(app_in_background);
-        g_last_foreground_background_switch_ns.store(static_cast<LONGLONG>(utils::get_now_ns()),
-                                                     std::memory_order_release);
 
         if (hwnd != nullptr) {
             LogInfo("Continuous monitoring: App moved to %s", app_in_background ? "BACKGROUND" : "FOREGROUND");
@@ -303,29 +259,17 @@ static void Every1sVrrStatus() {
     g_continuous_monitoring_section.store("every1s_tasks:vrr_status", std::memory_order_release);
     bool show_vrr_status = settings::g_mainTabSettings.show_vrr_status.GetValue();
     bool show_vrr_debug_mode = settings::g_mainTabSettings.vrr_debug_mode.GetValue();
-    LONGLONG now_ns = utils::get_now_ns();
-    LONGLONG last_switch_ns = g_last_foreground_background_switch_ns.load(std::memory_order_acquire);
-    constexpr LONGLONG vrr_update_window_ns = 5 * utils::SEC_TO_NS;
-    bool within_5s_of_switch = (last_switch_ns != 0 && (now_ns - last_switch_ns <= vrr_update_window_ns));
-    if ((show_vrr_status || show_vrr_debug_mode) && within_5s_of_switch) {
-        static LONGLONG last_nvapi_update_ns = 0;
-        const LONGLONG nvapi_update_interval_ns = 1 * utils::SEC_TO_NS;
-
-        if (now_ns - last_nvapi_update_ns >= nvapi_update_interval_ns) {
-            last_nvapi_update_ns = now_ns;
-            // The window's screen, not the swapchain's output: a screen can be plugged into another graphics card.
-            MONITORINFOEXW monitor = {};
-            monitor.cbSize = sizeof(monitor);
-            nvapi::VrrStatus vrr{};
-            const bool ok =
-                GetMonitorInfoW(MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY),
-                                &monitor)
-                != FALSE
-                && nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(monitor.szDevice, vrr);
-            vrr_status::cached_nvapi_ok.store(ok);
-            vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
-        }
-    }
+    if (!show_vrr_status && !show_vrr_debug_mode) return;
+    // The window's screen, not the swapchain's output: a screen can be plugged into another graphics card.
+    MONITORINFOEXW monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    nvapi::VrrStatus vrr{};
+    const bool ok =
+        GetMonitorInfoW(MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor)
+        != FALSE
+        && nvapi::TryQueryVrrStatusFromDxgiOutputDeviceName(monitor.szDevice, vrr);
+    vrr_status::cached_nvapi_ok.store(ok);
+    vrr_status::cached_nvapi_vrr.store(std::make_shared<nvapi::VrrStatus>(vrr));
 }
 
 }  // namespace
@@ -667,6 +611,7 @@ void ContinuousMonitoringThread() {
             check_is_background();
             g_continuous_monitoring_section.store("every1s_tasks", std::memory_order_release);
             every1s_tasks();
+            display_commanderhooks::InstallXInputHooksForBlocking();
 
             if (kMonitorExclusiveKeyGroups) {
                 CALL_GUARD_NO_TS();
@@ -697,12 +642,6 @@ void ContinuousMonitoringThread() {
                         }
                     }
                 }
-            }
-
-            if (kMonitorReflexAutoConfigure && now_ns - start_time >= 10 * utils::SEC_TO_NS) {
-                CALL_GUARD_NO_TS();
-                g_continuous_monitoring_section.store("reflex_auto_configure", std::memory_order_release);
-                HandleReflexAutoConfigure();
             }
         }
         g_continuous_monitoring_section.store("end_of_loop", std::memory_order_release);

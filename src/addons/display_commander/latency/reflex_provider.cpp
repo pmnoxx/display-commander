@@ -199,7 +199,6 @@ bool ReflexProvider::Sleep() {
 
     g_reflex_sleep_count.fetch_add(1, std::memory_order_relaxed);
     const LONGLONG sleep_start_ns = utils::get_now_ns();
-    g_injected_reflex_last_sleep_time_ns.store(sleep_start_ns, std::memory_order_relaxed);
     const bool result = reflex_manager_.Sleep();
     const LONGLONG sleep_end_ns = utils::get_now_ns();
     const LONGLONG sleep_duration_ns = sleep_end_ns - sleep_start_ns;

@@ -366,23 +366,34 @@ NvAPI_Status NvAPI_D3D_SetSleepMode_Direct(IUnknown* pDev, NV_SET_SLEEP_MODE_PAR
     return NVAPI_NO_IMPLEMENTATION;
 }
 
+// Time of a sleep call, time since the one before and its rolling average
+static void RecordReflexSleep(std::atomic<LONGLONG>& last_ns, std::atomic<LONGLONG>& interval_ns,
+                              std::atomic<LONGLONG>& smooth_ns) {
+    const LONGLONG now_ns = utils::get_now_ns();
+    const LONGLONG interval = now_ns - last_ns.exchange(now_ns);
+    interval_ns.store(interval);
+    if (interval > 0 && interval < utils::SEC_TO_NS) {
+        const LONGLONG smooth = smooth_ns.load();
+        smooth_ns.store(smooth > 0 ? UpdateRollingAverage<LONGLONG>(interval, smooth) : interval);
+    }
+}
+
+void RecordNativeReflexSleep() {
+    RecordReflexSleep(g_nvapi_last_sleep_timestamp_ns, g_sleep_reflex_native_ns, g_sleep_reflex_native_ns_smooth);
+}
+
+bool IsReflexSleepSuppressed() {
+    return settings::g_mainTabSettings.suppress_reflex_sleep.GetValue()
+           && settings::g_mainTabSettings.fps_limiter_mode.GetValue() == static_cast<int>(FpsLimiterMode::kReflex);
+}
+
 // Direct call to NvAPI_D3D_Sleep without stats tracking
 // For internal use to avoid inflating statistics
 NvAPI_Status NvAPI_D3D_Sleep_Direct(IUnknown* pDev) {
     CALL_GUARD_NO_TS();
     // utils::SRWLockExclusive lock(g_nvapi_lock);
-    {
-        static LONGLONG last_call = 0;
-        auto now = utils::get_now_ns();
-        LONGLONG delta = now - last_call;
-        g_sleep_reflex_injected_ns.store(delta);
-        if (delta > 0 && delta < 1 * utils::SEC_TO_NS) {
-            LONGLONG old_smooth = g_sleep_reflex_injected_ns_smooth.load();
-            LONGLONG new_smooth = UpdateRollingAverage<LONGLONG>(delta, old_smooth);
-            g_sleep_reflex_injected_ns_smooth.store(new_smooth);
-        }
-        last_call = now;
-    }
+    RecordReflexSleep(g_injected_reflex_last_sleep_time_ns, g_sleep_reflex_injected_ns,
+                      g_sleep_reflex_injected_ns_smooth);
 
     if (NvAPI_D3D_Sleep_Original != nullptr) {
         return NvAPI_D3D_Sleep_Original(pDev);
@@ -440,10 +451,7 @@ NvAPI_Status __cdecl NvAPI_D3D_Sleep_Detour(IUnknown* pDev) {
     // utils::SRWLockExclusive lock(g_nvapi_lock);
     // Increment counter
     g_nvapi_event_counters[NVAPI_EVENT_D3D_SLEEP].fetch_add(1);
-    g_nvapi_d3d_last_sleep_global_frame_id.store(g_global_frame_id.load(std::memory_order_relaxed),
-                                                 std::memory_order_relaxed);
-    // Record timestamp of this sleep call
-    g_nvapi_last_sleep_timestamp_ns.store(utils::get_now_ns());
+    RecordNativeReflexSleep();
 
     // Log the call (first few times only)
     static int log_count = 0;
@@ -452,22 +460,7 @@ NvAPI_Status __cdecl NvAPI_D3D_Sleep_Detour(IUnknown* pDev) {
         log_count++;
     }
 
-    {
-        static LONGLONG last_call = 0;
-        auto now = utils::get_now_ns();
-        LONGLONG delta = now - last_call;
-        g_sleep_reflex_native_ns.store(delta);
-        // Update smoothed rolling average if delta is reasonable (<1s and >0)
-        if (delta > 0 && delta < 1 * utils::SEC_TO_NS) {
-            LONGLONG old_smooth = g_sleep_reflex_native_ns_smooth.load();
-            LONGLONG new_smooth = UpdateRollingAverage<LONGLONG>(delta, old_smooth);
-            g_sleep_reflex_native_ns_smooth.store(new_smooth);
-        }
-        last_call = now;
-    }
-    // Check if Reflex sleep suppression is enabled
-    if ((settings::g_mainTabSettings.suppress_reflex_sleep.GetValue()
-         && settings::g_mainTabSettings.fps_limiter_mode.GetValue() == static_cast<int>(FpsLimiterMode::kReflex))) {
+    if (IsReflexSleepSuppressed()) {
         return NVAPI_OK;
     }
 

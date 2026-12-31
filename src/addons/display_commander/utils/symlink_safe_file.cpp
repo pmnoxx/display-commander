@@ -6,6 +6,7 @@
 // Libraries <standard C++>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 namespace display_commander::utils {
@@ -32,6 +33,11 @@ std::ifstream OpenTextFile(const std::filesystem::path& path) {
 bool WriteTextFileReplace(const std::filesystem::path& path, std::string_view text, std::string_view log_tag) {
     const std::string path_utf8 = FilesystemPathToUtf8(path);
     const std::string tag(log_tag.empty() ? "File" : log_tag);
+
+    if (std::ifstream old(path, std::ios::binary);
+        old && std::string(std::istreambuf_iterator<char>(old), {}) == text) {
+        return true;  // other running games would read it again for nothing
+    }
 
     if (IsPathSymlink(path)) {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);

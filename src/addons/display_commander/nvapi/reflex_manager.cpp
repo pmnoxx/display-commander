@@ -195,8 +195,7 @@ bool ReflexManager::Sleep() {
         }
     }
 
-    // Check if Reflex sleep suppression is enabled
-    if (settings::g_mainTabSettings.suppress_reflex_sleep.GetValue()) {
+    if (IsReflexSleepSuppressed()) {
         return true;  // Return success without actually calling sleep
     }
 

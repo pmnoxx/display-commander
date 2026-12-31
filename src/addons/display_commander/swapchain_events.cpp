@@ -43,6 +43,7 @@ static bool GetReflexLowLatency();
 static bool GetReflexBoost();
 static bool GetReflexSleepEnabled();
 static bool GetReflexSendMarkers();
+static bool GetReflexUseMarkers();
 
 // Streamline games offer Reflex in their own settings; DC's injected Sleep does not pace through the Streamline proxy device.
 bool CanInjectReflex() {
@@ -302,10 +303,6 @@ void DoInitializationWithHwnd(HWND hwnd) {
 
     LogInfo("[DoInitializationWithHwnd]: Initialization completed");
 
-    // Retry XInput hooks for any XInput DL L already loaded (e.g. before first present)
-    //LogInfo("[DoInitializationWithHwnd] before Controller module XInput hook retry");
-   // modules::controller::RetryInstallXInputHooksIfEnabled();
-   // LogInfo("[DoInitializationWithHwnd] after Controller module XInput hook retry");
 
     // Initialize keyboard tracking system
     LogInfo("[DoInitializationWithHwnd] before keyboard_tracker::Initialize");
@@ -956,8 +953,7 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
     const bool delay_first_500_frames = settings::g_advancedTabSettings.reflex_delay_first_500_frames.GetValue();
     const uint64_t current_frame_id = current_frame_id_for_slot;
 
-    // Override game Reflex when effective reflex mode (from FPS limiter + main tab reflex combo) is not "Game Defaults"
-    bool override_game_reflex_settings = (GetEffectiveReflexMode() != OnPresentReflexMode::kGameDefaults);
+    bool override_game_reflex_settings = ShouldOverrideGameReflex();
     if (delay_first_500_frames && current_frame_id < 500) {
         override_game_reflex_settings = false;
     }
@@ -996,8 +992,7 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
             bool boost;
             low_latency = GetReflexLowLatency();
             boost = GetReflexBoost();
-            g_reflexProvider->ApplySleepMode(low_latency, boost,
-                                             settings::g_advancedTabSettings.reflex_use_markers.GetValue(), target_fps);
+            g_reflexProvider->ApplySleepMode(low_latency, boost, GetReflexUseMarkers(), target_fps);
             if (GetReflexSleepEnabled()) {
                 perf_timer.pause();
                 g_reflexProvider->Sleep();
@@ -1104,6 +1099,13 @@ bool ShouldReflexBeEnabled() {
     return (mode == OnPresentReflexMode::kLowLatency || mode == OnPresentReflexMode::kLowLatencyBoost);
 }
 
+// Display Commander sets the sleep mode instead of the game. Also with "Game Defaults" (then with the game's own low
+// latency and boost) when the limiter mode is Reflex: the FPS limit is a part of the sleep mode.
+bool ShouldOverrideGameReflex() {
+    return GetEffectiveReflexMode() != OnPresentReflexMode::kGameDefaults
+           || (ShouldUseReflexAsFpsLimiter() && GetTargetFps() > 0.0f);
+}
+
 bool GetReflexLowLatency() {
     const auto mode = GetEffectiveReflexMode();
     if (mode == OnPresentReflexMode::kGameDefaults) {
@@ -1136,8 +1138,13 @@ bool GetReflexSleepEnabled() {
     return false;
 }
 
+// May the driver use the markers to find the best moment? As the game has it; Display Commander's own markers always.
+bool GetReflexUseMarkers() {
+    const auto game = g_last_nvapi_sleep_mode_params.load();
+    return IsInjectedReflexEnabled() || game == nullptr || game->bUseMarkersToOptimize != 0;
+}
+
 bool GetReflexSendMarkers() {
-    //    if (settings::g_advancedTabSettings.reflex_generate_markers.GetValue()) return true;
     if (IsInjectedReflexEnabled() && g_global_frame_id.load() > 500) return true;
     return false;
 }
@@ -1274,10 +1281,6 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
         // Call FPS Limiter on EVERY frame (not throttled)
         switch (s_fps_limiter_mode.load()) {
             case FpsLimiterMode::kReflex: {
-                if (!settings::g_advancedTabSettings.reflex_auto_configure.GetValue()) {
-                    settings::g_advancedTabSettings.reflex_auto_configure.SetValue(true);
-                }
-                // Reflex mode - auto-configuration is handled when mode is selected
                 // Reflex manages frame rate limiting internally
                 break;
             }

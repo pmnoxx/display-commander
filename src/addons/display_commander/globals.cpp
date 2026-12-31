@@ -456,7 +456,9 @@ bool GetEffectiveDelayPresentStartAfterSimEnabled() {
             static_cast<FpsLimiterPreset>(settings::g_mainTabSettings.native_reflex_fps_preset.GetValue()), out);
         return out.delay_present_start_after_sim_enabled;
     }
-    return settings::g_mainTabSettings.delay_present_start_after_sim_enabled.GetValue();
+    // The page greys the delay out while "Max queued frames" is set.
+    return settings::g_mainTabSettings.delay_present_start_after_sim_enabled.GetValue()
+           && settings::g_mainTabSettings.reflex_fps_limiter_max_queued_frames.GetValue() == 0;
 }
 
 bool GetEffectiveSafeModeFpsLimiter() {
@@ -499,7 +501,6 @@ std::atomic<int> g_game_render_height{0};
 // Background/foreground state (updated by monitoring thread)
 std::atomic<bool> g_app_in_background{false};
 std::atomic<int> g_debug_focus_spoof{0};
-std::atomic<LONGLONG> g_last_foreground_background_switch_ns{0};
 
 // FPS limiter: enabled by checkbox; mode 0 = OnPresentSync, 1 = Reflex
 std::atomic<bool> s_fps_limiter_enabled{true};
@@ -573,14 +574,13 @@ std::atomic<uint32_t> g_reshade_create_swapchain_capture_count{0};
 std::array<std::atomic<uint32_t>, NUM_NVAPI_EVENTS> g_nvapi_event_counters = {};  // Array for NVAPI events
 
 // NVAPI sleep timestamp tracking
-std::atomic<uint64_t> g_nvapi_last_sleep_timestamp_ns{0};  // Last NVAPI_D3D_Sleep call timestamp in nanoseconds
+std::atomic<LONGLONG> g_nvapi_last_sleep_timestamp_ns{0};
 std::atomic<bool> g_native_reflex_detected{false};         // Native Reflex detected via SetLatencyMarker calls
 std::atomic<uint64_t> g_nvapi_d3d_last_global_frame_id_by_marker_type[kLatencyMarkerTypeCountFirstSix] = {};
 std::atomic<uint32_t> g_nvapi_d3d_setlatencymarker_last_thread_id[kNvapiSetLatencyMarkerThreadTrackCount] = {};
 std::atomic<int> g_nvapi_marker_simulation_start{static_cast<int>(NV_LATENCY_MARKER_TYPE::SIMULATION_START)};
 std::atomic<int> g_nvapi_marker_present_start{static_cast<int>(NV_LATENCY_MARKER_TYPE::PRESENT_START) - 1};
 std::atomic<int> g_nvapi_marker_present_end{static_cast<int>(NV_LATENCY_MARKER_TYPE::PRESENT_END) - 2};
-std::atomic<uint64_t> g_nvapi_d3d_last_sleep_global_frame_id{0};
 
 // Present pacing delay as percentage of frame time - 0% to 100%
 // This adds a delay after present to improve frame pacing and reduce CPU usage

@@ -46,14 +46,7 @@ class AdvancedTabSettings {
     BoolSetting enable_performance_overlay_shortcut;
 
     // Minimal NVIDIA Reflex controls
-    BoolSetting reflex_auto_configure;
-    BoolSetting reflex_enable;
     BoolSetting reflex_delay_first_500_frames;
-    BoolSetting reflex_low_latency;
-    BoolSetting reflex_boost;
-    BoolSetting reflex_use_markers;
-    BoolSetting reflex_generate_markers;
-    BoolSetting reflex_enable_sleep;
     BoolSetting reflex_logging;
     //   BoolSetting reflex_supress_native;
 

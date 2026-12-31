@@ -69,8 +69,8 @@ std::set<std::pair<std::string, std::string>> g_seen_riid_class_pairs;
 
 namespace display_commanderhooks {
 
-// Original function pointer
-RoGetActivationFactory_pfn RoGetActivationFactory_Original = nullptr;
+using RoGetActivationFactory_pfn = HRESULT(WINAPI*)(HSTRING activatableClassId, REFIID iid, void** factory);
+static RoGetActivationFactory_pfn RoGetActivationFactory_Original = nullptr;
 
 // Helper function to convert IID to GUID string format
 std::string IIDToGUIDString(const IID& iid) {
@@ -81,10 +81,9 @@ std::string IIDToGUIDString(const IID& iid) {
     return std::string(guid_str);
 }
 
-// Hook state
-WindowsGamingInputState g_wgi_state;
+static std::atomic<bool> g_hooks_installed{false};
 
-HRESULT WINAPI RoGetActivationFactory_Detour(HSTRING activatableClassId, REFIID iid, void** factory) {
+static HRESULT WINAPI RoGetActivationFactory_Detour(HSTRING activatableClassId, REFIID iid, void** factory) {
     // Log each new (iid, activatableClassId) pair once. HStringToNarrowSafe is crash-safe (invalid HSTRING → no AV).
     const std::string iid_str = IIDToGUIDString(iid);
     const std::string class_str = HStringToNarrowSafe(activatableClassId);
@@ -101,19 +100,17 @@ HRESULT WINAPI RoGetActivationFactory_Detour(HSTRING activatableClassId, REFIID 
     const bool suppress_for_non_unity = settings::g_advancedTabSettings.suppress_wgi_for_non_unity_games.GetValue();
     const bool per_game_ok = (is_unity_player && suppress_for_unity)
                              || (!is_unity_player && suppress_for_non_unity);
-    const bool should_suppress = master && per_game_ok;
+    const bool should_suppress = master && per_game_ok && class_str.starts_with("Windows.Gaming.Input");
 
     if (should_suppress) {
-        g_wgi_state.wgi_suppressed_ever.store(true);
-        LogInfo("Suppressing WGI factory request: %s", iid_str.c_str());
+        LogInfo("Suppressing WGI factory request: %s %s", class_str.c_str(), iid_str.c_str());
         return E_NOTIMPL;
     }
     return RoGetActivationFactory_Original(activatableClassId, iid, factory);
 }
 
-bool InstallWindowsGamingInputHooks(HMODULE module) {
-    if (g_wgi_state.hooks_installed.load()) {
-        LogInfo("Windows.Gaming.Input hooks already installed");
+bool InstallWindowsGamingInputHooks() {
+    if (g_hooks_installed.load()) {
         return true;
     }
 
@@ -126,11 +123,9 @@ bool InstallWindowsGamingInputHooks(HMODULE module) {
     // MinHook is already initialized by API hooks, so we don't need to initialize it again
 
     // Get the address of RoGetActivationFactory from combase.dll
-    // Note: The passed module is typically windows.gaming.input.dll, but we need combase.dll
     HMODULE combase_module = GetModuleHandleA("combase.dll");
     if (!combase_module) {
-        LogError("Failed to get combase.dll module handle");
-        return false;
+        return false;  // called again when it is loaded
     }
 
     FARPROC ro_get_activation_factory_proc = GetProcAddress(combase_module, "RoGetActivationFactory");
@@ -144,8 +139,7 @@ bool InstallWindowsGamingInputHooks(HMODULE module) {
     // Create and enable the hook
     if (CreateAndEnableHook(ro_get_activation_factory_proc, RoGetActivationFactory_Detour,
                             (LPVOID*)&RoGetActivationFactory_Original, "RoGetActivationFactory")) {
-        g_wgi_state.hooks_installed.store(true);
-        g_wgi_state.wgi_called.store(true);
+        g_hooks_installed.store(true);
         LogInfo("Successfully hooked RoGetActivationFactory");
 
         // Mark Windows Gaming Input hooks as installed
@@ -160,7 +154,7 @@ bool InstallWindowsGamingInputHooks(HMODULE module) {
 }
 
 void UninstallWindowsGamingInputHooks() {
-    if (!g_wgi_state.hooks_installed.load()) {
+    if (!g_hooks_installed.load()) {
         LogInfo("Windows.Gaming.Input hooks not installed");
         return;
     }
@@ -178,9 +172,7 @@ void UninstallWindowsGamingInputHooks() {
 
     // Clean up
     RoGetActivationFactory_Original = nullptr;
-    g_wgi_state.hooks_installed.store(false);
-    g_wgi_state.wgi_called.store(false);
-    g_wgi_state.wgi_suppressed_ever.store(false);
+    g_hooks_installed.store(false);
     LogInfo("Windows.Gaming.Input hooks uninstalled successfully");
 }
 

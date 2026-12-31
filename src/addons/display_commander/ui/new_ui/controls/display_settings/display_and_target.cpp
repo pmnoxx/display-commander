@@ -80,7 +80,8 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
                 imgui.Text("%llu / %llu MiB", static_cast<unsigned long long>(used_mib),
                            static_cast<unsigned long long>(total_mib));
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx("GPU video memory used / budget (DXGI adapter memory budget).");
+                    imgui.SetTooltipEx(
+                        "Video memory this game uses / how much Windows lets it use. Other programs are not counted.");
                 }
             } else {
                 imgui.TextColored(ui::colors::TEXT_LABEL, "VRAM:");
@@ -114,9 +115,7 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
                                static_cast<unsigned long long>(ram_total_mib));
                 }
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx(
-                        "System RAM in use (this app working set) / total (GlobalMemoryStatusEx, "
-                        "GetProcessMemoryInfo).");
+                    imgui.SetTooltipEx("Memory in use by all programs (by this game) / memory of the PC.");
                 }
             } else {
                 imgui.TextColored(ui::colors::TEXT_LABEL, "RAM:");

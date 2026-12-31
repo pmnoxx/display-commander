@@ -21,4 +21,11 @@ inline float scale_px(const IImGuiWrapper& imgui, float base_px) {
     return base_px * get_ui_scale(imgui);
 }
 
+/// Coloured text that goes on in the next line at the edge of the window, where TextColored is cut off.
+inline void text_colored_wrapped(IImGuiWrapper& imgui, const ImVec4& color, const char* text) {
+    imgui.PushStyleColor(ImGuiCol_Text, color);
+    imgui.TextWrapped("%s", text);
+    imgui.PopStyleColor();
+}
+
 }  // namespace display_commander::ui

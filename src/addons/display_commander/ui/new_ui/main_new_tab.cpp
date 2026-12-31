@@ -20,6 +20,7 @@
 #include "../../modules/module_registry.hpp"
 #include "../forkawesome.h"
 #include "../ui_colors.hpp"
+#include "../ui_scale.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
 #include "../../settings/experimental_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
@@ -204,8 +205,9 @@ void ShowMainTabTopWarnings(display_commander::ui::GraphicsApi api, display_comm
     auto config_save_failure_path = g_config_save_failure_path.load();
     if (config_save_failure_path != nullptr && !config_save_failure_path->empty()) {
         imgui.Spacing();
-        imgui.TextColored(ui::colors::TEXT_ERROR, ICON_FK_WARNING " Error: Failed to save config to %s",
-                          config_save_failure_path->c_str());
+        display_commander::ui::text_colored_wrapped(
+            imgui, ui::colors::TEXT_ERROR,
+            (ICON_FK_WARNING " Error: Failed to save config to " + *config_save_failure_path).c_str());
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx("The configuration file could not be saved. Check file permissions and disk space.");
         }
@@ -214,10 +216,11 @@ void ShowMainTabTopWarnings(display_commander::ui::GraphicsApi api, display_comm
     g_rendering_ui_section.store("ui:tab:main_new:warnings:vulkan1_not_loaded", std::memory_order_release);
     if (api == display_commander::ui::GraphicsApi::Vulkan
         && !g_vulkan1_loaded_during_process_attach_init.load(std::memory_order_acquire)) {
-        imgui.TextColored(ui::colors::TEXT_WARNING,
-                          ICON_FK_WARNING
-                          " Display Commander was loaded before Vulkan, "
-                          "consider loading Display Commander as vulkan-1.dll or as a ReShade add-on");
+        display_commander::ui::text_colored_wrapped(
+            imgui, ui::colors::TEXT_WARNING,
+            ICON_FK_WARNING
+            " Display Commander was loaded before Vulkan, "
+            "consider loading Display Commander as vulkan-1.dll or as a ReShade add-on");
     }
 }
 

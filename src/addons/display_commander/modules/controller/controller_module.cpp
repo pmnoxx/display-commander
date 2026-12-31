@@ -3,6 +3,7 @@
 #include "controller_tab.hpp"
 
 // Source Code <Display Commander>
+#include "../../settings/advanced_tab_settings.hpp"
 #include "../../utils/logging.hpp"
 #include "input_remapping.hpp"
 #include "remapping_widget.hpp"
@@ -19,6 +20,13 @@
 namespace modules::controller {
 
 namespace {
+// Before the game asks for the first time: that request loads windows.gaming.input.dll.
+void InstallWindowsGamingInputHooksIfWanted() {
+    if (settings::g_advancedTabSettings.suppress_wgi_enabled.GetValue()) {
+        display_commanderhooks::InstallWindowsGamingInputHooks();
+    }
+}
+
 void UninstallWindowsGamingInputHooksForController() {
     display_commanderhooks::UninstallWindowsGamingInputHooks();
     LogInfo("[ControllerModule] Windows.Gaming.Input hooks uninstalled");
@@ -34,39 +42,28 @@ void Initialize(ModuleConfigApi* config_api) {
 }
 
 void OnEnabled() {
-    if (display_commanderhooks::InstallXInputHooks(nullptr)) {
-        LogInfo("[ControllerModule] XInput hooks installed from OnEnabled");
-    }
+    display_commanderhooks::SetControllerModuleOn(true);
+    InstallWindowsGamingInputHooksIfWanted();
 }
 
-void OnDisabled() { UninstallWindowsGamingInputHooksForController(); }
+void OnDisabled() {
+    display_commanderhooks::SetControllerModuleOn(false);
+    UninstallWindowsGamingInputHooksForController();
+}
 
 void OnUninstallApiHooks() { UninstallWindowsGamingInputHooksForController(); }
 
-void RetryInstallXInputHooksIfEnabled() {
-    if (!modules::IsModuleEnabled("controller")) {
-        return;
-    }
-    if (display_commanderhooks::InstallXInputHooks(nullptr)) {
-        LogInfo("[ControllerModule] XInput hooks retry installed");
-    }
-}
-
-void OnReshadePresentBefore() { display_commander::widgets::xinput_widget::CheckAndHandleScreenshot(); }
+void OnReshadePresentBefore() { display_commander::widgets::xinput_widget::XInputWidget::OnPresent(); }
 
 void OnLibraryLoaded(HMODULE h_module, const wchar_t* module_path_lower) {
     if (!modules::IsModuleEnabled("controller") || h_module == nullptr || module_path_lower == nullptr) {
         return;
     }
     if (std::wcsstr(module_path_lower, L"xinput") != nullptr) {
-        if (display_commanderhooks::InstallXInputHooks(h_module)) {
-            LogInfo("[ControllerModule] XInput hooks installed for loaded module");
-        }
+        display_commanderhooks::InstallXInputHooks();
     }
-    if (std::wcsstr(module_path_lower, L"windows.gaming.input.dll") != nullptr) {
-        if (display_commanderhooks::InstallWindowsGamingInputHooks(h_module)) {
-            LogInfo("[ControllerModule] Windows.Gaming.Input hooks installed for loaded module");
-        }
+    if (std::wcsstr(module_path_lower, L"combase.dll") != nullptr) {
+        InstallWindowsGamingInputHooksIfWanted();
     }
 }
 

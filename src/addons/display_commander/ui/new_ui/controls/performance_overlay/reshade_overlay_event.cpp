@@ -3,6 +3,7 @@
 
 #include "globals.hpp"
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
+#include "modules/controller/xinput_widget.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "ui/imgui_wrapper_reshade.hpp"
 #include "ui/new_ui/hotkeys_tab.hpp"
@@ -97,8 +98,10 @@ void OnPerformanceOverlay_DisplayCommanderWindow(reshade::api::effect_runtime* r
     }
     // As wide as the content, and from its top edge down to the end of the screen: what lies below it cannot be reached.
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const float width = display_commander::ui::scale_px(overlay_wrapper, display_commander::ui::kUiMaxContentWidthPx)
-                        + 2.0f * ImGui::GetStyle().WindowPadding.x;
+    const float width =
+        display_commander::ui::scale_px(
+            overlay_wrapper, display_commander::ui::kUiMaxContentWidthPx + ImGui::GetStyle().ScrollbarSize)
+        + 2.0f * ImGui::GetStyle().WindowPadding.x;
     overlay_wrapper.SetNextWindowSize(ImVec2((std::min)(width, screen.x), (std::max)(screen.y - last_saved_y, 200.0f)),
                                       ImGuiCond_Always);
 
@@ -153,6 +156,7 @@ void OnPerformanceOverlay_TestWindow(reshade::api::effect_runtime* runtime, bool
 void OnPerformanceOverlay(reshade::api::effect_runtime* runtime) {
     CALL_GUARD_NO_TS();
     if (ImGui::GetIO().WantTextInput) ui::new_ui::NoteHotkeysTextInput();
+    display_commander::widgets::xinput_widget::XInputWidget::TakeRequestedScreenshot(runtime);
     const bool show_display_commander_ui = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
     const bool show_tooltips = show_display_commander_ui;
 

@@ -8,8 +8,10 @@
 #include "../../ui/new_ui/settings_wrapper.hpp"
 #include "../../utils.hpp"
 #include "../../utils/logging.hpp"
+#include "../../ui/ui_colors.hpp"
 
 // Libraries <ReShade> / <imgui>
+#include <algorithm>
 #include <reshade_imgui.hpp>
 
 namespace display_commander::widgets::remapping_widget {
@@ -358,7 +360,7 @@ void RemappingWidget::DrawAddRemapDialog(display_commander::ui::IImGuiWrapper& i
         } else if (dialog_state_.selected_remap_type == 2) {  // Action
             // Action Selection
             imgui.Text("Action:");
-            auto actions = input_remapping::get_available_actions();
+            auto actions = GetActions();
             std::vector<const char*> actions_cstr;
             for (const auto& action : actions) {
                 actions_cstr.push_back(action.c_str());
@@ -392,6 +394,7 @@ void RemappingWidget::DrawAddRemapDialog(display_commander::ui::IImGuiWrapper& i
         imgui.Separator();
 
         // Buttons
+        DrawReplaceWarning(imgui, 0);
         if (imgui.Button("Add")) {
             input_remapping::InputRemapper::get_instance().add_button_remap(GetRemapFromDialog());
             show_add_remap_dialog_ = false;
@@ -450,7 +453,7 @@ void RemappingWidget::DrawEditRemapDialog(display_commander::ui::IImGuiWrapper& 
         } else if (dialog_state_.selected_remap_type == 2) {  // Action
             // Action Selection
             imgui.Text("Action:");
-            auto actions = input_remapping::get_available_actions();
+            auto actions = GetActions();
             std::vector<const char*> actions_cstr;
             for (const auto& action : actions) {
                 actions_cstr.push_back(action.c_str());
@@ -481,6 +484,7 @@ void RemappingWidget::DrawEditRemapDialog(display_commander::ui::IImGuiWrapper& 
 
         imgui.Separator();
 
+        DrawReplaceWarning(imgui, editing_button_);
         if (imgui.Button("Save")) {
             input_remapping::InputRemapper::get_instance().replace_button_remap(editing_button_, GetRemapFromDialog());
             show_edit_remap_dialog_ = false;
@@ -646,9 +650,25 @@ void RemappingWidget::ResetDialogState() {
         static_cast<int>(input_remapping::InputRemapper::get_instance().get_default_input_method());
     dialog_state_.selected_gamepad_target_button = 0;
     dialog_state_.selected_action = 0;
+    dialog_state_.own_action.clear();
     dialog_state_.hold_mode = true;
     dialog_state_.chord_mode = false;
     dialog_state_.enabled = true;
+}
+
+std::vector<std::string> RemappingWidget::GetActions() const {
+    auto actions = input_remapping::get_available_actions();
+    // The action of a module that is switched off stays what it is.
+    const std::string& own = dialog_state_.own_action;
+    if (!own.empty() && std::ranges::find(actions, own) == actions.end()) actions.push_back(own);
+    return actions;
+}
+
+void RemappingWidget::DrawReplaceWarning(display_commander::ui::IImGuiWrapper& imgui, WORD own_button) const {
+    const WORD button = GetGamepadButtonFromIndex(dialog_state_.selected_gamepad_button);
+    if (button != own_button && input_remapping::InputRemapper::get_instance().get_button_remap(button) != nullptr) {
+        imgui.TextColored(::ui::colors::TEXT_WARNING, "This button is in the list already: its entry will be replaced.");
+    }
 }
 
 input_remapping::ButtonRemap RemappingWidget::GetRemapFromDialog() const {
@@ -659,7 +679,7 @@ input_remapping::ButtonRemap RemappingWidget::GetRemapFromDialog() const {
                 d.chord_mode};
     }
     if (d.selected_remap_type == 2) {  // Action
-        const auto actions = input_remapping::get_available_actions();
+        const auto actions = GetActions();
         const size_t action = static_cast<size_t>(d.selected_action);
         return {button, actions[action < actions.size() ? action : 0], d.enabled, d.hold_mode, d.chord_mode};
     }
@@ -701,8 +721,9 @@ void RemappingWidget::LoadRemapToDialog(const input_remapping::ButtonRemap& rema
             }
         }
     } else if (remap.remap_type == input_remapping::RemapType::Action) {
+        dialog_state_.own_action = remap.action_name;
         // Find the index for the action
-        auto actions = input_remapping::get_available_actions();
+        auto actions = GetActions();
         for (size_t i = 0; i < actions.size(); ++i) {
             if (actions[i] == remap.action_name) {
                 dialog_state_.selected_action = static_cast<int>(i);

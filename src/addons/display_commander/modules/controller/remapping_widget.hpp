@@ -55,6 +55,7 @@ class RemappingWidget {
         int selected_input_method = 0;
         int selected_gamepad_target_button = 0;
         int selected_action = 0;
+        std::string own_action;  // of the edited entry
         bool hold_mode = true;
         bool chord_mode = false;
         bool enabled = true;
@@ -78,6 +79,8 @@ class RemappingWidget {
     int GetKeyboardVkFromIndex(int index) const;
     void ResetDialogState();
     input_remapping::ButtonRemap GetRemapFromDialog() const;
+    std::vector<std::string> GetActions() const;
+    void DrawReplaceWarning(display_commander::ui::IImGuiWrapper& imgui, WORD own_button) const;
     void LoadRemapToDialog(const input_remapping::ButtonRemap& remap);
 
     // Settings management

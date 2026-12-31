@@ -287,9 +287,11 @@ void DisplayCommanderConfigManager::Initialize(std::optional<std::wstring_view> 
 }
 
 bool DisplayCommanderConfigManager::GetConfigValue(const char* section, const char* key, std::string& value) {
-    // Hotkeys are stored in hotkeys.toml (Display Commander folder) for sharing across games
-    if (section != nullptr && strcmp(section, "DisplayCommander") == 0 && key != nullptr && IsHotkeyConfigKey(key)) {
-        return GetHotkeyValue(key, value);
+    // Hotkeys are stored in hotkeys.toml (Display Commander folder) for sharing across games. One that is not there can
+    // still be in the game's own file: up to version 1.25 the window and display hotkeys were saved per game.
+    if (section != nullptr && strcmp(section, "DisplayCommander") == 0 && key != nullptr && IsHotkeyConfigKey(key)
+        && GetHotkeyValue(key, value)) {
+        return true;
     }
     // Global overrides: values in global_overrides.toml override game config even when it exists
     // (auto_reshade_config_backup is not overridden globally anymore; ignore stale key in global_overrides.toml)

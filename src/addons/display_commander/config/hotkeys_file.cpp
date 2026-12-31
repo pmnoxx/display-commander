@@ -33,6 +33,12 @@ const char* const HOTKEY_KEYS[] = {
     "HotkeyVolumeDown",
     "HotkeySystemVolumeUp",
     "HotkeySystemVolumeDown",
+    "HotkeyWinDown",
+    "HotkeyWinUp",
+    "HotkeyWinLeft",
+    "HotkeyWinRight",
+    "HotkeyMoveToPrimary",
+    "HotkeyMoveToSecondary",
 };
 constexpr size_t NUM_HOTKEY_KEYS = sizeof(HOTKEY_KEYS) / sizeof(HOTKEY_KEYS[0]);
 

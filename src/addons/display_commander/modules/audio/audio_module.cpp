@@ -505,89 +505,25 @@ void HotkeyMuteToggle() {
     }
 }
 
-void HotkeyVolumeUp() {
-    float current_volume = 0.0f;
-    if (!::GetVolumeForCurrentProcess(&current_volume)) {
-        current_volume = ::s_game_volume_percent.load();
-    }
-
-    float step = 0.0f;
-    if (current_volume <= 0.0f) {
-        step = 1.0f;
-    } else {
-        step = (std::max)(1.0f, current_volume * 0.20f);
-    }
-
-    if (::AdjustVolumeForCurrentProcess(step)) {
-        std::ostringstream oss;
-        oss << "Volume increased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to increase volume via module hotkey");
+void ChangeGameVolume(float direction) {
+    float volume = 0.0f;
+    if (!::GetVolumeForCurrentProcess(&volume)) volume = ::s_game_volume_percent.load();
+    if (!::AdjustVolumeForCurrentProcess(direction * ::VolumeStep(volume))) {
+        LogWarn("Failed to change the game's volume via module hotkey");
     }
 }
 
-void HotkeyVolumeDown() {
-    float current_volume = 0.0f;
-    if (!::GetVolumeForCurrentProcess(&current_volume)) {
-        current_volume = ::s_game_volume_percent.load();
-    }
-
-    if (current_volume <= 0.0f) {
-        return;
-    }
-
-    const float step = (std::max)(1.0f, current_volume * 0.20f);
-    if (::AdjustVolumeForCurrentProcess(-step)) {
-        std::ostringstream oss;
-        oss << "Volume decreased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to decrease volume via module hotkey");
+void ChangeSystemVolume(float direction) {
+    float volume = 0.0f;
+    if (!::GetSystemVolume(&volume) || !::AdjustSystemVolume(direction * ::VolumeStep(volume))) {
+        LogWarn("Failed to change the system volume via module hotkey");
     }
 }
 
-void HotkeySystemVolumeUp() {
-    float current_volume = 0.0f;
-    if (!::GetSystemVolume(&current_volume)) {
-        current_volume = ::s_system_volume_percent.load();
-    }
-
-    float step = 0.0f;
-    if (current_volume <= 0.0f) {
-        step = 1.0f;
-    } else {
-        step = (std::max)(1.0f, current_volume * 0.20f);
-    }
-
-    if (::AdjustSystemVolume(step)) {
-        std::ostringstream oss;
-        oss << "System volume increased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to increase system volume via module hotkey");
-    }
-}
-
-void HotkeySystemVolumeDown() {
-    float current_volume = 0.0f;
-    if (!::GetSystemVolume(&current_volume)) {
-        current_volume = ::s_system_volume_percent.load();
-    }
-
-    if (current_volume <= 0.0f) {
-        return;
-    }
-
-    const float step = (std::max)(1.0f, current_volume * 0.20f);
-    if (::AdjustSystemVolume(-step)) {
-        std::ostringstream oss;
-        oss << "System volume decreased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to decrease system volume via module hotkey");
-    }
-}
+void HotkeyVolumeUp() { ChangeGameVolume(1.0f); }
+void HotkeyVolumeDown() { ChangeGameVolume(-1.0f); }
+void HotkeySystemVolumeUp() { ChangeSystemVolume(1.0f); }
+void HotkeySystemVolumeDown() { ChangeSystemVolume(-1.0f); }
 
 }  // namespace
 
@@ -713,19 +649,19 @@ void FillHotkeys(std::vector<ModuleHotkeySpec>* hotkeys_out) {
     }
 
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "mute_unmute", "Mute/Unmute Audio", "ctrl shift m", "Toggle audio mute state", &HotkeyMuteToggle});
+        "mute_unmute", "Mute or unmute the game", "ctrl shift m", "Only this game, not the whole PC.",
+        &HotkeyMuteToggle});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "volume_up", "Volume Up", "ctrl shift up", "Increase audio volume (percentage-based, min 1%)",
+        "volume_up", "Game volume up", "ctrl shift up", "By a fifth. At 100% the system volume goes up instead.",
         &HotkeyVolumeUp});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "volume_down", "Volume Down", "ctrl shift down", "Decrease audio volume (percentage-based, min 1%)",
-        &HotkeyVolumeDown});
+        "volume_down", "Game volume down", "ctrl shift down", "By a fifth.", &HotkeyVolumeDown});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "system_volume_up", "System Volume Up", "ctrl alt up",
-        "Increase system master volume (percentage-based, min 1%)", &HotkeySystemVolumeUp});
+        "system_volume_up", "System volume up", "ctrl alt up", "By a fifth, for all programs.",
+        &HotkeySystemVolumeUp});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "system_volume_down", "System Volume Down", "ctrl alt down",
-        "Decrease system master volume (percentage-based, min 1%)", &HotkeySystemVolumeDown});
+        "system_volume_down", "System volume down", "ctrl alt down", "By a fifth, for all programs.",
+        &HotkeySystemVolumeDown});
 }
 
 void FillActions(std::vector<ModuleActionSpec>* actions_out) {

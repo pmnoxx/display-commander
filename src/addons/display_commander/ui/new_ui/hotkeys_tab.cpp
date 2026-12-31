@@ -22,166 +22,155 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
-#include <iomanip>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace ui::new_ui {
 
 namespace {
-// VK code (0-255) -> list of string names; first is the primary display form. 256 elements.
-std::array<std::vector<std::string>, 256> g_vk_to_strings;
 
-void InitVkToStringsTable() {
-    auto& t = g_vk_to_strings;
-    t[VK_BACK] = {"backspace"};
-    t[VK_TAB] = {"tab"};
-    t[VK_RETURN] = {"enter", "return"};
-    t[VK_ESCAPE] = {"escape", "esc"};
-    t[VK_SPACE] = {"space"};
-    t[0x2D] = {"insert", "ins"};     // VK_INSERT
-    t[0x2E] = {"delete", "del"};     // VK_DELETE
-    t[0x21] = {"pageup", "pgup"};    // VK_PRIOR
-    t[0x22] = {"pagedown", "pgdn"};  // VK_NEXT
-    t[0x23] = {"end"};
-    t[0x24] = {"home"};
-    t[0x25] = {"left"};
-    t[0x26] = {"up"};
-    t[0x27] = {"right"};
-    t[0x28] = {"down"};
-    for (int i = 0; i <= 9; ++i) {
-        t[0x30 + i] = {std::string(1, '0' + i)};  // VK_0..VK_9
-    }
-    for (int i = 0; i < 26; ++i) {
-        t[0x41 + i] = {std::string(1, 'a' + i)};  // VK_A..VK_Z
-    }
-    t[0x60] = {"numpad0", "num0"};  // VK_NUMPAD0
-    t[0x61] = {"numpad1", "num1"};
-    t[0x62] = {"numpad2", "num2"};
-    t[0x63] = {"numpad3", "num3"};
-    t[0x64] = {"numpad4", "num4"};
-    t[0x65] = {"numpad5", "num5"};
-    t[0x66] = {"numpad6", "num6"};
-    t[0x67] = {"numpad7", "num7"};
-    t[0x68] = {"numpad8", "num8"};
-    t[0x69] = {"numpad9", "num9"};
-    t[0x6A] = {"numpad*", "numpadmultiply", "nummultiply"};  // VK_MULTIPLY
-    t[0x6B] = {"numpad+", "numpadadd", "numadd"};            // VK_ADD
-    t[0x6C] = {"numpadsep"};                                 // VK_SEPARATOR
-    t[0x6D] = {"numpad-", "numpadsubtract", "numsubtract"};  // VK_SUBTRACT
-    t[0x6E] = {"numpad.", "numpaddecimal", "numdecimal"};    // VK_DECIMAL
-    t[0x6F] = {"numpad/", "numpaddivide", "numdivide"};      // VK_DIVIDE
-    for (int i = 1; i <= 24; ++i) {
-        t[0x70 - 1 + i] = {"f" + std::to_string(i)};  // VK_F1..VK_F24
-    }
-    t[0xC0] = {"`", "backtick", "grave"};  // VK_OEM_3
-    t[0xBF] = {"/", "slash"};              // VK_OEM_2
-    t[0xDC] = {"\\", "backslash"};         // VK_OEM_5
+namespace keyboard = display_commanderhooks::keyboard_tracker;
+
+struct ParsedHotkey {
+    int key_code = 0;  // Virtual key code (VK_*), 0 = no hotkey
+    bool ctrl = false;
+    bool shift = false;
+    bool alt = false;
+    bool win = false;
+
+    bool IsValid() const { return key_code != 0; }
+};
+
+struct HotkeyDefinition {
+    std::string id;                // Unique identifier
+    std::string name;              // Display name
+    std::string default_shortcut;  // Default shortcut string
+    std::string description;       // Tooltip description
+    std::function<void()> action;  // Action to execute when triggered
+
+    StringSetting* setting = nullptr;  // Where the shortcut is saved, null for a module's hotkey:
+    std::string config_key;            // that one is saved under this key
+    ParsedHotkey parsed;
+};
+
+// Names of all keys that have one; the first name of a key is shown and saved.
+const std::array<std::vector<std::string>, 256>& KeyNames() {
+    static const auto s_names = [] {
+        std::array<std::vector<std::string>, 256> t;
+        t[VK_BACK] = {"backspace"};
+        t[VK_TAB] = {"tab"};
+        t[VK_RETURN] = {"enter", "return"};
+        t[VK_ESCAPE] = {"escape", "esc"};
+        t[VK_SPACE] = {"space"};
+        t[VK_INSERT] = {"insert", "ins"};
+        t[VK_DELETE] = {"delete", "del"};
+        t[VK_PRIOR] = {"pageup", "pgup"};
+        t[VK_NEXT] = {"pagedown", "pgdn"};
+        t[VK_END] = {"end"};
+        t[VK_HOME] = {"home"};
+        t[VK_LEFT] = {"left"};
+        t[VK_UP] = {"up"};
+        t[VK_RIGHT] = {"right"};
+        t[VK_DOWN] = {"down"};
+        for (int i = 0; i <= 9; ++i) {
+            t['0' + i] = {std::to_string(i)};
+            t[VK_NUMPAD0 + i] = {"numpad" + std::to_string(i), "num" + std::to_string(i)};
+        }
+        for (int i = 0; i < 26; ++i) {
+            t['A' + i] = {std::string(1, static_cast<char>('a' + i))};
+        }
+        t[VK_MULTIPLY] = {"numpad*", "numpadmultiply", "nummultiply"};
+        t[VK_ADD] = {"numpad+", "numpadadd", "numadd"};
+        t[VK_SEPARATOR] = {"numpadsep"};
+        t[VK_SUBTRACT] = {"numpad-", "numpadsubtract", "numsubtract"};
+        t[VK_DECIMAL] = {"numpad.", "numpaddecimal", "numdecimal"};
+        t[VK_DIVIDE] = {"numpad/", "numpaddivide", "numdivide"};
+        for (int i = 1; i <= 24; ++i) {
+            t[VK_F1 - 1 + i] = {"f" + std::to_string(i)};
+        }
+        t[VK_OEM_3] = {"`", "backtick", "grave"};
+        t[VK_OEM_2] = {"/", "slash"};
+        t[VK_OEM_5] = {"\\", "backslash"};
+        return t;
+    }();
+    return s_names;
 }
 
-// Primary display name for a VK (for readable config format)
-static std::string VkToReadableName(int vk) {
-    if (vk >= 0 && vk < 256 && !g_vk_to_strings[vk].empty()) {
-        return g_vk_to_strings[vk][0];
+// Any other key is called "key" and its code. 0 = no such key.
+int KeyFromName(const std::string& name) {
+    const auto& names = KeyNames();
+    for (int vk = 1; vk < 256; ++vk) {
+        if (std::ranges::find(names[vk], name) != names[vk].end()) return vk;
     }
-    return "key" + std::to_string(vk);
+    const int code = name.starts_with("key") ? std::atoi(name.c_str() + 3) : 0;
+    return code > 0 && code < 256 ? code : 0;
 }
 
-// Parse readable space-separated format: "ctrl a", "alt numpad+", "numpad+"
-static ParsedHotkey ParseReadableHotkeyString(const std::string& value) {
-    ParsedHotkey p;
-    if (value.empty()) return p;
-    std::istringstream iss(value);
-    std::string token;
-    std::vector<std::string> tokens;
-    while (iss >> token) {
-        tokens.push_back(token);
+// As in the file: "ctrl shift m". Empty: no hotkey.
+std::string FormatHotkey(const ParsedHotkey& hotkey, char separator = ' ') {
+    if (!hotkey.IsValid()) return {};
+    std::string text;
+    if (hotkey.ctrl) (text += "ctrl") += separator;
+    if (hotkey.shift) (text += "shift") += separator;
+    if (hotkey.alt) (text += "alt") += separator;
+    if (hotkey.win) (text += "win") += separator;
+    const auto& names = KeyNames()[hotkey.key_code];
+    return text + (names.empty() ? "key" + std::to_string(hotkey.key_code) : names.front());
+}
+
+// For the user: "Ctrl+Shift+M".
+std::string ShortcutText(const ParsedHotkey& hotkey) {
+    std::string text = FormatHotkey(hotkey, '+');
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (i == 0 || text[i - 1] == '+') text[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[i])));
     }
-    if (tokens.empty()) return p;
-    for (const std::string& raw : tokens) {
-        std::string t = raw;
-        std::transform(t.begin(), t.end(), t.begin(), ::tolower);
-        if (t == "ctrl" || t == "control") {
-            p.ctrl = true;
-        } else if (t == "shift") {
-            p.shift = true;
-        } else if (t == "alt") {
-            p.alt = true;
-        } else if (t == "win" || t == "windows") {
-            p.win = true;
-        } else {
-            // Key: look up in VK table (case-insensitive)
-            for (int vk = 0; vk < 256; ++vk) {
-                for (const std::string& s : g_vk_to_strings[vk]) {
-                    std::string sl = s;
-                    std::transform(sl.begin(), sl.end(), sl.begin(), ::tolower);
-                    if (sl == t) {
-                        p.key_code = vk;
-                        break;
-                    }
-                }
-                if (p.key_code != 0) break;
-            }
-            if (p.key_code == 0 && t.size() >= 4 && t.substr(0, 3) == "key") {
-                try {
-                    int vk = std::stoi(t.substr(3));
-                    if (vk >= 1 && vk <= 255) p.key_code = vk;
-                } catch (...) {
-                }
-            }
+    return text;
+}
+
+// Reads both forms. Anything that is not one key with modifiers gives no hotkey.
+ParsedHotkey ParseHotkey(std::string text) {
+    constexpr std::string_view kNumpad = "numpad";
+    for (size_t i = 0; i < text.size(); ++i) {
+        text[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+        // A plus separates words, except in "numpad+".
+        if (text[i] == '+' && !std::string_view(text).substr(0, i).ends_with(kNumpad)) text[i] = ' ';
+    }
+    ParsedHotkey hotkey;
+    std::istringstream words(text);
+    for (std::string word; words >> word;) {
+        if (word == "ctrl" || word == "control") {
+            hotkey.ctrl = true;
+        } else if (word == "shift") {
+            hotkey.shift = true;
+        } else if (word == "alt") {
+            hotkey.alt = true;
+        } else if (word == "win" || word == "windows") {
+            hotkey.win = true;
+        } else if (hotkey.IsValid() || (hotkey.key_code = KeyFromName(word)) == 0) {
+            return {};
         }
     }
-    return p;
-}
-
-std::string SerializeHotkeyToConfigString(const ParsedHotkey& p) {
-    if (!p.IsValid()) return "";
-    std::ostringstream oss;
-    bool first = true;
-    if (p.ctrl) {
-        if (!first) oss << " ";
-        oss << "ctrl";
-        first = false;
-    }
-    if (p.shift) {
-        if (!first) oss << " ";
-        oss << "shift";
-        first = false;
-    }
-    if (p.alt) {
-        if (!first) oss << " ";
-        oss << "alt";
-        first = false;
-    }
-    if (p.win) {
-        if (!first) oss << " ";
-        oss << "win";
-        first = false;
-    }
-    if (!first) oss << " ";
-    oss << VkToReadableName(p.key_code);
-    return oss.str();
-}
-
-ParsedHotkey DeserializeHotkeyFromConfigString(const std::string& value) {
-    ParsedHotkey p;
-    if (value.empty()) return p;
-    // Readable format: "ctrl a", "alt numpad+", "numpad+"
-    p = ParseReadableHotkeyString(value);
-    if (p.IsValid()) return p;
-    // Plus-separated: "ctrl+shift+m"
-    return ParseHotkeyString(value);
+    return hotkey;
 }
 
 // Hotkey definitions array (data-driven approach)
 std::vector<HotkeyDefinition> g_hotkey_definitions;
-struct ModuleHotkeyBinding {
-    size_t definition_index = 0;
-    std::string config_key;
-    std::string module_id;
-};
-std::vector<ModuleHotkeyBinding> g_module_hotkey_bindings;
+std::string g_capturing_id;     // The hotkey that gets the next key; empty = none
+std::string g_editing_id;       // The hotkey whose shortcut is a text field now
+bool g_editing_starts = false;  // The text field still needs the keyboard focus
+LONGLONG g_tab_drawn_ns = 0;
+
+std::atomic<LONGLONG> g_text_input_ns{0};
+
+// Longest time between two frames that still counts as "the window is open".
+constexpr LONGLONG kNotDrawnNs = utils::SEC_TO_NS / 2;
 
 std::string NormalizeModuleHotkeyKeyPart(std::string_view text) {
     std::string out;
@@ -558,129 +547,107 @@ void InitializeHotkeyDefinitions() {
     }
 }
 
-// Parse a shortcut string like "ctrl+t" or "ctrl+shift+backspace"
-ParsedHotkey ParseHotkeyString(const std::string& shortcut) {
-    ParsedHotkey result;
-    result.original_string = shortcut;
-
-    if (shortcut.empty()) {
-        return result;
-    }
-
-    // Convert to lowercase for case-insensitive parsing
-    std::string lower = shortcut;
-    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-
-    // Split by '+' and process each token
-    std::istringstream iss(lower);
-    std::string token;
-    std::vector<std::string> tokens;
-
-    while (std::getline(iss, token, '+')) {
-        // Trim whitespace
-        token.erase(0, token.find_first_not_of(" \t"));
-        token.erase(token.find_last_not_of(" \t") + 1);
-        if (!token.empty()) {
-            tokens.push_back(token);
-        }
-    }
-
-    if (tokens.empty()) {
-        return result;
-    }
-
-    // Process modifiers
-    for (size_t i = 0; i < tokens.size() - 1; ++i) {
-        if (tokens[i] == "ctrl" || tokens[i] == "control") {
-            result.ctrl = true;
-        } else if (tokens[i] == "shift") {
-            result.shift = true;
-        } else if (tokens[i] == "alt") {
-            result.alt = true;
-        } else if (tokens[i] == "win" || tokens[i] == "windows") {
-            result.win = true;
-        }
-    }
-
-    // Last token is the key
-    std::string key_str = tokens.back();
-
-    // key<N> fallback for any VK code
-    if (key_str.size() >= 4 && key_str.substr(0, 3) == "key") {
-        try {
-            int vk = std::stoi(key_str.substr(3));
-            if (vk >= 1 && vk <= 255) {
-                result.key_code = vk;
-            }
-        } catch (...) {
-            // Invalid key number
-        }
-        return result;
-    }
-
-    // Look up in VK -> list of strings table (256 elements)
-    for (int vk = 0; vk < 256; ++vk) {
-        for (const std::string& s : g_vk_to_strings[vk]) {
-            if (s == key_str) {
-                result.key_code = vk;
-                return result;
-            }
-        }
-    }
-
-    return result;
-}
-
-// Format a parsed hotkey back to a string
-std::string FormatHotkeyString(const ParsedHotkey& hotkey) {
-    if (!hotkey.IsValid()) {
-        return "";
-    }
-
-    std::ostringstream oss;
-    bool first = true;
-
-    if (hotkey.ctrl) {
-        if (!first) oss << "+";
-        oss << "ctrl";
-        first = false;
-    }
-    if (hotkey.shift) {
-        if (!first) oss << "+";
-        oss << "shift";
-        first = false;
-    }
-    if (hotkey.alt) {
-        if (!first) oss << "+";
-        oss << "alt";
-        first = false;
-    }
-    if (hotkey.win) {
-        if (!first) oss << "+";
-        oss << "win";
-        first = false;
-    }
-
-    if (!first) oss << "+";
-
-    // Format key name from VK -> strings table (first string is display form)
-    if (hotkey.key_code >= 0 && hotkey.key_code < 256 && !g_vk_to_strings[hotkey.key_code].empty()) {
-        oss << g_vk_to_strings[hotkey.key_code][0];
+void SaveHotkey(HotkeyDefinition& def, const ParsedHotkey& hotkey) {
+    def.parsed = hotkey;
+    const std::string value = FormatHotkey(hotkey);
+    if (def.setting != nullptr) {
+        def.setting->SetValue(value);
     } else {
-        oss << "key" << hotkey.key_code;
+        display_commander::config::set_config_value("DisplayCommander", def.config_key.c_str(), value);
     }
-
-    return oss.str();
 }
 
-void InitHotkeysTab() {
-    static bool settings_loaded = false;
-    if (!settings_loaded) {
-        InitVkToStringsTable();
-        settings::g_hotkeysTabSettings.LoadAll();
-        InitializeHotkeyDefinitions();
-        settings_loaded = true;
+// The shortcut is a button that waits for the new keys. "Edit" is for users who would rather type them.
+void DrawHotkeyEntry(display_commander::ui::IImGuiWrapper& imgui, HotkeyDefinition& def) {
+    imgui.TableNextRow();
+    const bool capturing = g_capturing_id == def.id;
+    const std::string shortcut = ShortcutText(def.parsed);
+
+    imgui.TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    imgui.Text("%s", def.name.c_str());
+    if (imgui.IsItemHovered() && !def.description.empty()) {
+        imgui.SetTooltipEx("%s", def.description.c_str());
     }
+
+    imgui.TableNextColumn();
+    if (g_editing_id == def.id) {
+        char text[64];
+        strncpy_s(text, shortcut.c_str(), _TRUNCATE);
+        if (g_editing_starts) imgui.SetKeyboardFocusHere();
+        g_editing_starts = false;
+        imgui.SetNextItemWidth(-1);
+        imgui.InputText(("##Text" + def.id).c_str(), text, sizeof(text));
+        // Not before the field is left: "e" on the way to "end" is no hotkey. Text that is none changes nothing.
+        if (imgui.IsItemDeactivatedAfterEdit()) {
+            const ParsedHotkey typed = ParseHotkey(text);
+            if (typed.IsValid() || text[strspn(text, " ")] == '\0') SaveHotkey(def, typed);
+        }
+        if (ImGui::IsItemDeactivated()) g_editing_id.clear();
+    } else {
+        const std::string label = capturing ? "Press the new keys..." : shortcut.empty() ? "Not set" : shortcut;
+        imgui.PushStyleColor(ImGuiCol_Text, capturing          ? ui::colors::TEXT_WARNING
+                                            : shortcut.empty() ? ui::colors::TEXT_DIMMED
+                                                               : ui::colors::TEXT_DEFAULT);
+        if (imgui.Button((label + "###Shortcut" + def.id).c_str(), ImVec2(-1.0f, 0.0f))) {
+            g_capturing_id = capturing ? std::string() : def.id;
+        }
+        imgui.PopStyleColor();
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx(capturing ? "Esc or another click: keep the old shortcut."
+                                         : "Click, then press the new keys, with or without Ctrl, Shift, Alt and Win.");
+        }
+    }
+
+    imgui.TableNextColumn();
+    if (imgui.Button(("Edit##" + def.id).c_str())) {
+        g_capturing_id.clear();
+        g_editing_id = def.id;
+        g_editing_starts = true;
+    }
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("Type the shortcut, for example Ctrl+Shift+M, Alt+Numpad+ or F9.");
+    }
+    imgui.SameLine();
+    if (imgui.Button(("Clear##" + def.id).c_str())) {
+        SaveHotkey(def, {});
+    }
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("No shortcut.");
+    }
+    imgui.SameLine();
+    const ParsedHotkey default_hotkey = ParseHotkey(def.default_shortcut);
+    if (imgui.Button(("Reset##" + def.id).c_str())) {
+        SaveHotkey(def, default_hotkey);
+    }
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("Back to the default: %s.",
+                           default_hotkey.IsValid() ? ShortcutText(default_hotkey).c_str() : "no shortcut");
+    }
+}
+
+// The next key is for the row whose shortcut the user has clicked.
+void CaptureHotkey(ParsedHotkey held, bool process_in_front, LONGLONG now_ns) {
+    if (now_ns - g_tab_drawn_ns > kNotDrawnNs) {
+        g_capturing_id.clear();  // The window was closed
+        return;
+    }
+    int key = 0;
+    for (int vk = 1; vk < 256; ++vk) {
+        const bool pressed = keyboard::IsKeyPressed(vk);  // Asked for all: only these keys are followed from now on
+        const bool part_of_shortcut = vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU || vk == VK_LWIN
+                                      || vk == VK_RWIN || (vk >= VK_LSHIFT && vk <= VK_RMENU);
+        const bool mouse = vk == VK_LBUTTON || vk == VK_RBUTTON;  // For the buttons of this window
+        if (pressed && !part_of_shortcut && !mouse && key == 0) key = vk;
+    }
+    if (key == 0 || !process_in_front) return;
+    if (key != VK_ESCAPE) {
+        held.key_code = key;
+        for (HotkeyDefinition& def : g_hotkey_definitions) {
+            if (def.id == g_capturing_id) SaveHotkey(def, held);
+        }
+    }
+    g_capturing_id.clear();
 }
 
 void SyncHotkeySettingsFromParsed() {
@@ -775,28 +742,7 @@ void DrawHotkeysTab(display_commander::ui::IImGuiWrapper& imgui) {
                         return;
                     }
 
-                    for (const ModuleHotkeyBinding& binding : g_module_hotkey_bindings) {
-                        if (binding.definition_index == i) {
-                            display_commander::config::set_config_value("DisplayCommander", binding.config_key.c_str(),
-                                                                        value);
-                            return;
-                        }
-                    }
-                };
-
-                DrawHotkeyEntry(imgui, def, save_value, static_cast<int>(i));
-            }
-
-            imgui.EndTable();
-        }
-
-        imgui.Spacing();
-        imgui.TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Format: ctrl+shift+key");
-        imgui.TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Empty string = disabled");
-        imgui.TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Example: \"ctrl a\", \"alt numpad+\"");
-    }
-
-    // Debug Information Section
+    imgui.TextColored(ui::colors::TEXT_DIMMED, "Click a shortcut, then press the new keys. Esc cancels.");
     imgui.Spacing();
     imgui.Separator();
     imgui.Spacing();

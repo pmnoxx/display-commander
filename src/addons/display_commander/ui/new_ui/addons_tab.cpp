@@ -1423,7 +1423,9 @@ void DrawPerGameFoldersHeader(display_commander::ui::IImGuiWrapper& imgui) {
             marker_path = std::filesystem::path(L"%localappdata%") / L"Programs" / L"Display_Commander"
                           / L".DC_CONFIG_GLOBAL";
         }
-        imgui.SetTooltipEx("Enabled only when marker exists: %s", GetPathRelativeToDocuments(marker_path).c_str());
+        imgui.SetTooltipEx("The settings of every game lie in a folder of their own there, not next to the game. For all games,\n"
+                           "from their next start on. Marker file: %s",
+                           GetPathRelativeToDocuments(marker_path).c_str());
     }
 
     imgui.Spacing();

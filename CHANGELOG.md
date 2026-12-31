@@ -46,6 +46,7 @@
 - [bugfix] [ui] **Controller settings** - They are saved at once, also when the game crashes later, and so are the boxes under "Modules". "Default Input Method" is used for new entries. Default shortcuts that you have changed survive switching them off and on. The Home button also opens Display Commander without "Hold Mode".
 - [bugfix] [ui] **Sound bars on the OSD** - The box "Overlay" beside "Enable Audio" shows the volume bars on the OSD. It did nothing before. Of two audio devices with the same name, both can be chosen.
 - [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
+- [bugfix] [settings] **"Per game folders"** - When you switch it on, every game keeps the settings it had. Games that are installed in a folder with the name "Game" no longer share their settings.
 - [bugfix] [settings] **Comments in settings files** - A comment behind a value in hotkeys.toml, chords.toml or global_overrides.toml does no harm any more.
 - [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
 - [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander fill its log or search its lists each time. It no longer does. The open section "Reshade DLL" no longer lowers the FPS.

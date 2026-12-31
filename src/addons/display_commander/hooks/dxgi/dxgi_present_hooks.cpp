@@ -327,6 +327,8 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_GetFullscreenState_Detour(IDXGISwapChai
 
     if (ShouldPreventExclusiveFullscreen() && g_last_set_fullscreen_state.load() != -1 && pFullscreen != nullptr) {
         *pFullscreen = g_last_set_fullscreen_state.load();
+        // Fullscreen always comes with a display: games use it without a check.
+        if (*pFullscreen == TRUE && ppTarget != nullptr && *ppTarget == nullptr) This->GetContainingOutput(ppTarget);
     }
 
     return hr;

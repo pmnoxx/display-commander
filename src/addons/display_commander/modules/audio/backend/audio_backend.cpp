@@ -650,13 +650,17 @@ void RunBackgroundAudioMonitor() {
         if (want_mute != g_muted_applied.load() || may_be_left_over) {
             if (SetMuteForCurrentProcess(want_mute, false)) {  // Don't trigger notification for background auto-mute
                 g_muted_applied.store(want_mute);
-                mute_state_initialized = true;
+                may_be_left_over = false;
+                no_session_logged = false;
+                LogInfo("BackgroundAudio: game %s (background=%d)", want_mute ? "muted" : "unmuted",
+                        g_app_in_background.load() ? 1 : 0);
+            } else if (!no_session_logged) {
+                no_session_logged = true;
+                LogInfo("BackgroundAudio: the game has no audio session yet");
             }
         } else if (want_mute) {
             MuteNewSessions();
         }
-
-        // Background FPS limit handling moved to fps_limiter module
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
     }
 }

@@ -9,6 +9,7 @@
 - [bugfix] [ui] **VSync choice was missing in many OpenGL games** - "VSync" from version 1.25.0 did not appear in OpenGL games that open their window in the older way: the section said "unavailable due to ReShade bug!" instead. The reduced steps (every 2nd to 4th refresh) are only rough in OpenGL, that is up to the graphics driver: use the FPS limit for an exact frame rate.
 - [bugfix] [ui] **One switch for each tab** - "Show Controller Tab" and "Show ReShade Tab" in the "Modules" section of the Main tab did nothing: these tabs follow the "Tab" checkbox beside the module. They are gone now, and so is "Show All Tabs", which only brought the Hotkeys tab back.
 - [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
+- [bugfix] [ui] **FPS limiter section** - The lines about Reflex show what is really running, and there is no red "FAIL" when Reflex is only switched off in the game. The help texts are written for users now, and the preset that is really the default is marked as such.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

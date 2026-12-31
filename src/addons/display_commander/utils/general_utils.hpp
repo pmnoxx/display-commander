@@ -193,7 +193,7 @@ inline void ModifyWindowStyle(int nIndex, T& dwNewLong, bool prevent_always_on_t
         dwNewLong &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
 
         if (prevent_always_on_top) {
-            dwNewLong &= ~(WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+            dwNewLong &= ~WS_EX_TOOLWINDOW;  // WS_EX_TOPMOST: only SetWindowPos can change it
         }
         if (old_dwNewLong != dwNewLong) {
             LogInfoThrottled(1, "[WindowsApiHooks] ModifyWindowStyle: GWL_EXSTYLE: %08X -> %08X", old_dwNewLong,

@@ -203,6 +203,17 @@ static void Every1sScreensaver() {
     }
 }
 
+// A window that was created always on top, or made so before our hooks.
+static void Every1sAlwaysOnTop() {
+    const HWND hwnd = display_commanderhooks::GetGameWindow();
+    if (settings::g_advancedTabSettings.prevent_always_on_top.GetValue() && IsWindow(hwnd) != FALSE
+        && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) {
+        LogInfoThrottled(3, "The game window is always on top, taking it back");
+        display_commanderhooks::SetWindowPos_Direct(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
+
 static void Every1sFpsAggregate() {
     g_continuous_monitoring_section.store("every1s_tasks:fps_aggregate", std::memory_order_release);
 
@@ -324,6 +335,7 @@ void every1s_tasks() {
     if (kMonitorScreensaver) {
         Every1sScreensaver();
     }
+    Every1sAlwaysOnTop();
     if (kMonitorFpsAggregate) {
         Every1sFpsAggregate();
     }

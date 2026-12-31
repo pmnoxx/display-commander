@@ -418,10 +418,8 @@ static bool IsWindowAtDisplayCommanderTarget(HWND hWnd) {
 // Hooked SetWindowPos function
 BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags) {
     CALL_GUARD(utils::get_now_ns());
-    // Only process if prevent_always_on_top is enabled
-    if (settings::g_mainTabSettings.window_mode.GetValue() != static_cast<int>(WindowMode::kNoChanges)
-        && hWnd == g_last_swapchain_hwnd.load() && settings::g_advancedTabSettings.prevent_always_on_top.GetValue()
-        && hWndInsertAfter != HWND_NOTOPMOST) {
+    if (hWndInsertAfter == HWND_TOPMOST && hWnd == g_last_swapchain_hwnd.load()
+        && settings::g_advancedTabSettings.prevent_always_on_top.GetValue()) {
         hWndInsertAfter = HWND_NOTOPMOST;
     }
 

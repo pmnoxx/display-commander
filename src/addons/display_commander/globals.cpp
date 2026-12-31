@@ -456,7 +456,9 @@ bool GetEffectiveDelayPresentStartAfterSimEnabled() {
             static_cast<FpsLimiterPreset>(settings::g_mainTabSettings.native_reflex_fps_preset.GetValue()), out);
         return out.delay_present_start_after_sim_enabled;
     }
-    return settings::g_mainTabSettings.delay_present_start_after_sim_enabled.GetValue();
+    // The page greys the delay out while "Max queued frames" is set.
+    return settings::g_mainTabSettings.delay_present_start_after_sim_enabled.GetValue()
+           && settings::g_mainTabSettings.reflex_fps_limiter_max_queued_frames.GetValue() == 0;
 }
 
 bool GetEffectiveSafeModeFpsLimiter() {

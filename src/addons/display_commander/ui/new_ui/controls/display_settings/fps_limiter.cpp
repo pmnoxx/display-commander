@@ -461,13 +461,14 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
             {
 
                 bool fg2_on = settings::g_mainTabSettings.fps_limiter_fg2_enabled.GetValue();
-                if (imgui.Checkbox("Experimental setting", &fg2_on)) {
+                if (imgui.Checkbox("Pace generated frames too", &fg2_on)) {
                     settings::g_mainTabSettings.fps_limiter_fg2_enabled.SetValue(fg2_on);
                    // LogInfo("2nd FPS limiter (FG): %s", fg2_on ? "on" : "off");
                 }
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx(
-                        "DebugTabs-only: secondary pre-only pacer for generated frames on top of main limiter.");
+                        "Also spaces the frames that DLSS Frame Generation adds. Without Frame Generation it does "
+                        "nothing.");
                 }
             }
             if (current_preset == FpsLimiterPreset::kCustom || current_preset == FpsLimiterPreset::kLowLatencyNativePacingV2)
@@ -478,7 +479,8 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
                 }
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx(
-                        "Secondary limiter target = main FPS limit x (1 + this%%). 0%% = same cap as main; up to 10%%.");
+                        "Limit for all frames, generated ones included = FPS Limit x (1 + this %%). 0%% = same as the FPS "
+                        "Limit.");
                 }
             }
         }
@@ -775,7 +777,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                                        imgui)) {
                 }
                 if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx("Frames to delay PRESENT_START after SIMULATION_START (0–2). 0 = no delay.");
+                    imgui.SetTooltipEx("Frames to delay PRESENT_START after SIMULATION_START (0–3). 0 = no delay.");
                 }
                 if (settings::g_mainTabSettings.reflex_fps_limiter_max_queued_frames.GetValue() > 0) imgui.EndDisabled();
                 imgui.Unindent();

@@ -76,9 +76,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                 imgui.TextColored(ui::colors::TEXT_DIMMED, "(hooks not installed)");
             }
             if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "NvLowLatencyVk status. Hooks install when the NvLowLatencyVk option is enabled in your saved "
-                    "Display Commander configuration.");
+                imgui.SetTooltipEx("NVIDIA Reflex of Vulkan games. The FPS limiter works together with it.");
             }
         } else {
             imgui.TextColored(ui::colors::TEXT_DIMMED, "NvLowLatencyVk.dll not loaded");
@@ -93,9 +91,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
                 imgui.TextColored(ui::colors::TEXT_DIMMED, "(hooks not installed)");
             }
             if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx(
-                    "Vulkan loader status. Hooks install when the vulkan-1 loader hook option is enabled in your "
-                    "saved Display Commander configuration.");
+                imgui.SetTooltipEx("Vulkan itself. Display Commander watches the game's calls to it.");
             }
         } else {
             imgui.TextColored(ui::colors::TEXT_DIMMED, "vulkan-1.dll not loaded");

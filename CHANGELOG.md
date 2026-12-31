@@ -11,6 +11,7 @@
 - [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
 - [bugfix] **NVIDIA Reflex** - In games that switch Reflex on only once, at the start, it stayed off. The FPS limiter mode "Reflex" did nothing together with "Game Defaults". In Vulkan games the setting "Off" and this limiter mode work now.
 - [bugfix] [ui] **FPS limiter section** - The lines about Reflex show what is really running, and there is no red "FAIL" when Reflex is only switched off in the game. The help texts are written for users now, and the preset that is really the default is marked as such.
+- [bugfix] [ui] **The window of Display Commander fits the screen** - It was taller than a 1920x1080 screen, so its end could not be reached. Long warnings and a button at the edge are no longer cut off, and drop-down lists have their reset button again.
 - [bugfix] [ui] **Buttons on the Main tab** - "Log" opens the right file, and "Minimize Window" works in games that run in a window. "Apply Changes" and the OSD row "Sim Start to Present Latency" are gone: the button did nothing, and the row showed something else.
 
 ## v1.25.0

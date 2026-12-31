@@ -97,8 +97,10 @@ void OnPerformanceOverlay_DisplayCommanderWindow(reshade::api::effect_runtime* r
     }
     // As wide as the content, and from its top edge down to the end of the screen: what lies below it cannot be reached.
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const float width = display_commander::ui::scale_px(overlay_wrapper, display_commander::ui::kUiMaxContentWidthPx)
-                        + 2.0f * ImGui::GetStyle().WindowPadding.x;
+    const float width =
+        display_commander::ui::scale_px(
+            overlay_wrapper, display_commander::ui::kUiMaxContentWidthPx + ImGui::GetStyle().ScrollbarSize)
+        + 2.0f * ImGui::GetStyle().WindowPadding.x;
     overlay_wrapper.SetNextWindowSize(ImVec2((std::min)(width, screen.x), (std::max)(screen.y - last_saved_y, 200.0f)),
                                       ImGuiCond_Always);
 

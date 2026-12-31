@@ -51,7 +51,9 @@ struct FontScaledUiLayoutScope {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(st.WindowPadding.x * s, st.WindowPadding.y * s));
         ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, st.TabRounding * s);
 
-        const float cap_w = display_commander::ui::scale_px(g, display_commander::ui::kUiMaxContentWidthPx);
+        // The scroll bar gets its own room next to the content.
+        const float cap_w = display_commander::ui::scale_px(g, display_commander::ui::kUiMaxContentWidthPx)
+                            + ImGui::GetStyle().ScrollbarSize;
         const float avail_x = g.GetContentRegionAvail().x;
         float child_w = cap_w;
         if (avail_x > 0.0f) {

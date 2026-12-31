@@ -292,13 +292,12 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
     bool fps_limit_enabled = settings::g_mainTabSettings.fps_limiter_enabled.GetValue();
  //..   bool fps_limit_enabled =
   //      (enabled && s_fps_limiter_mode.load() != FpsLimiterMode::kLatentSync) || ShouldReflexBeEnabled();
-    const auto get_fps_limiter_control_width = [&imgui]() -> float {
-        // Keep controls stable for fixed-width clients while avoiding overflow on narrower layouts.
-        const float avail = imgui.GetContentRegionAvail().x;
-        return (std::min)(kFpsLimiterItemWidth, (std::max)(260.0f, avail));
-    };
-
     const float fps_limiter_checkbox_column_gutter = GetMainTabCheckboxColumnGutter(imgui);
+    // Keep controls stable for fixed-width clients while avoiding overflow on narrower layouts.
+    const float list_width =
+        (std::min)(kFpsLimiterItemWidth, (std::max)(260.0f, imgui.GetContentRegionAvail().x));
+    // Behind a checkbox: ends where the lists end, or the longest label does not fit into the window.
+    const float slider_width = list_width - fps_limiter_checkbox_column_gutter;
     // (enable checkbox) fps limit slider
     if (imgui.Checkbox("##FPS limiter", &fps_limit_enabled)) {
         settings::g_mainTabSettings.fps_limiter_enabled.SetValue(fps_limit_enabled);
@@ -314,7 +313,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
     }
     float current_value = settings::g_mainTabSettings.fps_limit.GetValue();
     const char* fmt = (current_value > 0.0f) ? "%.3f FPS" : "No Limit";
-    imgui.SetNextItemWidth(get_fps_limiter_control_width());
+    imgui.SetNextItemWidth(slider_width);
     if (SliderFloatSetting(settings::g_mainTabSettings.fps_limit, "FPS Limit", fmt, imgui)) {
     }
     float cur_limit = settings::g_mainTabSettings.fps_limit.GetValue();
@@ -352,7 +351,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         }
         const float current_pre_fg = settings::g_mainTabSettings.fps_limit_pre_fg.GetValue();
         const char* fmt_pre_fg = (current_pre_fg > 0.0f) ? "%.0f FPS" : "No Limit";
-        imgui.SetNextItemWidth(get_fps_limiter_control_width());
+        imgui.SetNextItemWidth(slider_width);
         SliderFloatSetting(settings::g_mainTabSettings.fps_limit_pre_fg, "Pre-FG FPS Limit", fmt_pre_fg, imgui);
         if (settings::g_mainTabSettings.fps_limit_pre_fg.GetValue() > 0.0f
             && settings::g_mainTabSettings.fps_limit_pre_fg.GetValue() < 10.0f) {
@@ -394,7 +393,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         }
         float current_bg = settings::g_mainTabSettings.fps_limit_background.GetValue();
         const char* fmt_bg = (current_bg > 0.0f) ? "%.0f FPS" : "No Limit";
-        imgui.SetNextItemWidth(get_fps_limiter_control_width());
+        imgui.SetNextItemWidth(slider_width);
         if (SliderFloatSetting(settings::g_mainTabSettings.fps_limit_background, "Background FPS Limit", fmt_bg,
                                imgui)) {
         }
@@ -416,7 +415,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
     if (!fps_limit_enabled) {
         imgui.BeginDisabled();
     }
-    if (show_mode_combo) imgui.SetNextItemWidth(get_fps_limiter_control_width());
+    if (show_mode_combo) imgui.SetNextItemWidth(list_width);
     if (show_mode_combo && imgui.Combo("FPS Limiter Mode", &current_item, mode_items, 2)) {
         settings::g_mainTabSettings.fps_limiter_mode.SetValue(current_item);
         s_fps_limiter_mode.store(static_cast<FpsLimiterMode>(current_item));

@@ -297,6 +297,7 @@ void InputRemapper::set_remapping_enabled(bool enabled) {
 
     // Save the setting to config immediately
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "Enabled", enabled);
+    display_commander::config::save_config("Input remapping");
 }
 
 void InputRemapper::set_block_input_on_home_button(bool enabled) {
@@ -304,6 +305,7 @@ void InputRemapper::set_block_input_on_home_button(bool enabled) {
 
     // Save the setting to config immediately
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "BlockInputOnHomeButton", enabled);
+    display_commander::config::save_config("Input remapping");
 
     LogInfo("InputRemapper::set_block_input_on_home_button() - Block input on home button %s",
             enabled ? "enabled" : "disabled");
@@ -484,6 +486,7 @@ void InputRemapper::save_settings() {
         }
     }
 
+    display_commander::config::save_config("Input remapping");
     LogInfo("InputRemapper::save_settings() - Saved %zu remappings", _remappings.size());
 }
 

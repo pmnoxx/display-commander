@@ -38,6 +38,7 @@
 - [bugfix] **Windows that are not the game** - Start pictures, settings windows and error messages of a game keep their size and title bar in the borderless modes, and other windows of the game can be maximized again.
 - [bugfix] [compatibility] **"High DPI scaling" of Windows** - Display Commander no longer replaces what you had set there for a game.
 - [bugfix] **No more wrong question about 4 GB** - Some 32-bit games that were closed normally got the question whether to let them use more memory, as if they had crashed.
+- [bugfix] [ui] **Controller settings** - They are saved at once, also when the game crashes later, and so are the boxes under "Modules". "Default Input Method" is used for new entries. Default shortcuts that you have changed survive switching them off and on. The Home button also opens Display Commander without "Hold Mode".
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

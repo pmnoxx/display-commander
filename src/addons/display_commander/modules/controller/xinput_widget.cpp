@@ -1289,6 +1289,7 @@ void XInputWidget::SaveSettings() {
 
     display_commander::config::set_config_value("DisplayCommander.XInputWidget", "RightStickCircular",
                                                 g_shared_state->right_stick_circular.load());
+    display_commander::config::save_config("Controller setting");
 }
 
 std::shared_ptr<XInputSharedState> XInputWidget::GetSharedState() { return g_shared_state; }

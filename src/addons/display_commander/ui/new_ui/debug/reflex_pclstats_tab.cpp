@@ -258,18 +258,6 @@ void DrawReflexPclstatsTab(display_commander::ui::IImGuiWrapper& imgui) {
 
     imgui.TextColored(ImVec4{0.85f, 0.85f, 0.85f, 1.0f}, "PCLStats provider");
     imgui.Indent();
-    imgui.Text("PCLStats ETW hooks (advapi32): %s", ArePCLStatsEtwHooksInstalled() ? "installed" : "not installed");
-    const char* owned_dc_session = GetPCLStatsOwnedEtwSessionName();
-    if (owned_dc_session != nullptr && owned_dc_session[0] != '\0') {
-        imgui.Text("Owned DC_ ETW session name: %s", owned_dc_session);
-    } else {
-        imgui.TextColored(::ui::colors::TEXT_DIMMED, "Owned DC_ ETW session name: (not initialized)");
-    }
-    const ULONG cleanup_status = GetPCLStatsDcEtwCleanupStatus();
-    imgui.Text("Startup DC_ cleanup: removed %u stale session(s)", GetPCLStatsDcEtwCleanupRemovedCount());
-    if (cleanup_status != ERROR_SUCCESS) {
-        imgui.TextColored(::ui::colors::TEXT_DIMMED, "Startup DC_ cleanup query status: %lu", cleanup_status);
-    }
     imgui.Text("Foreign PCLStats init observed: %s (skips DC PCLSTATS_INIT)",
                PclStatsForeignInitObserved() ? "yes" : "no");
     const bool pcl_user = settings::g_mainTabSettings.pcl_stats_enabled.GetValue();

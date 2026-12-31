@@ -1744,7 +1744,7 @@ void OnModuleLoaded(const std::wstring& moduleName, HMODULE hModule) {
                 "ready)");
         }
     }
-    // advapi32.dll – PCLStats ETW (foreign EventRegister / PCLStatsInit detection; skips duplicate PCLSTATS_INIT)
+    // advapi32.dll – PCLStats (another module that registers the provider; skips duplicate PCLSTATS_INIT)
     else if (lowerModuleName.find(L"advapi32.dll") != std::wstring::npos) {
         if (InstallPCLStatsEtwHooks(hModule)) {
             LogInfo("[OnModuleLoaded] PCLStats ETW hooks installed (advapi32.dll)");

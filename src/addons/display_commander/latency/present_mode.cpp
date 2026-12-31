@@ -48,6 +48,7 @@ struct Shown {
 
 Shown g_reported{};  // until it is known when it was ready
 Shown g_last{};
+LONGLONG g_last_start_ns = 0;
 LONGLONG g_last_shown_ns = 0;  // 0 = none yet
 bool g_last_waited = false;
 LONGLONG g_refresh_time_ns = 0;
@@ -72,7 +73,7 @@ bool Request(const std::atomic<LONGLONG>& updated_ns) {
 }
 
 // With g_lock held.
-void OnFrameShown(const Shown& frame, LONGLONG ready_ns) {
+void OnFrameShown(const Shown& frame, LONGLONG start_ns, LONGLONG ready_ns) {
     const UINT frames = frame.count - g_last.count;
     if (frames == 0) return;
     const LONGLONG refresh_time_ns = frame.refresh_ns - g_last.refresh_ns;
@@ -85,8 +86,7 @@ void OnFrameShown(const Shown& frame, LONGLONG ready_ns) {
     const bool waited = ready_ns <= frame.refresh_ns || g_even_refreshes >= 16;
     const LONGLONG shown_ns = waited ? frame.refresh_ns : ready_ns;
     if (g_last_shown_ns != 0 && waited == g_last_waited && frames < g_start_ns.size() / 2) {
-        const LONGLONG game_ns =
-            g_start_ns[frame.count % g_start_ns.size()] - g_start_ns[g_last.count % g_start_ns.size()];
+        const LONGLONG game_ns = start_ns - g_last_start_ns;
         const float error_ms =
             static_cast<float>(std::abs(shown_ns - g_last_shown_ns - game_ns)) / static_cast<float>(utils::NS_TO_MS);
         const float average_ms = g_error_ms.load();
@@ -96,6 +96,7 @@ void OnFrameShown(const Shown& frame, LONGLONG ready_ns) {
         }
     }
     g_last = frame;
+    g_last_start_ns = start_ns;
     g_last_shown_ns = shown_ns;
     g_last_waited = waited;
 }
@@ -107,8 +108,8 @@ void OnPresented(IDXGISwapChain* swapchain, UINT present_flags) {
     const LONGLONG now_ns = utils::get_now_ns();
     utils::SRWLockExclusive lock(g_lock);
     const bool idle = now_ns - g_last_present_ns > utils::SEC_TO_NS;
-    if (swapchain != g_swapchain && !idle) return;  // another window of the game
-    const LONGLONG start_ns = g_last_present_ns;
+    if (g_swapchain != nullptr && swapchain != g_swapchain && !idle) return;  // another window of the game
+    LONGLONG start_ns = g_last_present_ns;
     g_last_present_ns = now_ns;
     if (now_ns > g_wanted_until_ns.load()) {
         g_swapchain = nullptr;
@@ -120,6 +121,7 @@ void OnPresented(IDXGISwapChain* swapchain, UINT present_flags) {
         g_swapchain = swapchain;
         g_last_shown_ns = 0;
         g_start_ns.fill(0);
+        start_ns = 0;  // not known: that was long ago or another window
         g_error_ms.store(-1.0f);
     }
     if (!g_flip_model) return;
@@ -130,7 +132,11 @@ void OnPresented(IDXGISwapChain* swapchain, UINT present_flags) {
     // One Present later: a frame can be on the screen before frame_ready's thread has noted that it was ready.
     const LONGLONG reported_start_ns = g_start_ns[g_reported.count % g_start_ns.size()];
     const LONGLONG ready_ns = g_ready_ns[g_reported.count % g_ready_ns.size()].load();
-    if (reported_start_ns != 0 && ready_ns > reported_start_ns) OnFrameShown(g_reported, ready_ns);
+    // Windows can report a frame so late that its place in the arrays belongs to a newer one.
+    const bool known = count - g_reported.count < g_start_ns.size();
+    if (known && reported_start_ns != 0 && ready_ns > reported_start_ns) {
+        OnFrameShown(g_reported, reported_start_ns, ready_ns);
+    }
     g_reported = {.count = shown.stats.PresentCount,
                   .refresh = shown.stats.PresentRefreshCount,
                   .refresh_ns = utils::qpc_to_ns(shown.stats.SyncQPCTime.QuadPart)};

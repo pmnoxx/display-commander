@@ -24,6 +24,8 @@
 
 // Function declarations
 void ApplyWindowChange(HWND hwnd, const char* reason = "unknown", bool force_apply = false);
+// Undoes ApplyWindowChange. Does nothing when there is nothing to undo.
+void RestoreGameWindow(HWND hwnd);
 
 // CONTINUOUS RENDERING FUNCTIONS REMOVED - Focus spoofing is now handled by Win32 hooks
 

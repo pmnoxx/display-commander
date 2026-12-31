@@ -176,12 +176,14 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
     DrawDLSSInfo(imgui, dlss_summary);
 
     {
+        constexpr float kDlssNoRatio = 0.3f;  // OptimalSettings_Callback of ngx_hooks.cpp uses only more than this
         static float s_dlss_scale_ui = -1.f;
         if (s_dlss_scale_ui < 0.f) {
             s_dlss_scale_ui = settings::g_swapchainTabSettings.dlss_internal_resolution_scale.GetValue();
         }
         imgui.SetNextItemWidth(120.0f);
-        imgui.SliderFloat("Internal/Output ratio override (WIP Experimental)", &s_dlss_scale_ui, 0.0f, 1.0f, "%.2f");
+        imgui.SliderFloat("Internal/Output ratio override (WIP Experimental)", &s_dlss_scale_ui,
+                          kDlssNoRatio, 1.0f, s_dlss_scale_ui > kDlssNoRatio ? "%.2f" : "Off");
         if (!imgui.IsItemActive() && !imgui.IsItemDeactivatedAfterEdit()) {
             s_dlss_scale_ui = settings::g_swapchainTabSettings.dlss_internal_resolution_scale.GetValue();
         }
@@ -190,9 +192,10 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Override DLSS internal-to-output resolution ratio. 0 = no override. e.g. 0.5 = half "
+                "Override DLSS internal-to-output resolution ratio. Far left = Off. e.g. 0.5 = half "
                 "internal width/height vs output "
-                "(OutWidth = Width * 0.5, OutHeight = Height * 0.5).");
+                "(OutWidth = Width * 0.5, OutHeight = Height * 0.5).\n"
+                "Does nothing while the game uses DLAA.");
         }
     }
 

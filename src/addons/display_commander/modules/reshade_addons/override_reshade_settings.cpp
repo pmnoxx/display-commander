@@ -104,12 +104,6 @@ int FindWindowEntryIndex(const WindowEntries& entries, const std::string& window
     return -1;
 }
 
-bool EntryHasDockId(const WindowEntry& entry) {
-    return std::any_of(entry.begin(), entry.end(), [](const std::string& token) {
-        return token.rfind("DockId=", 0) == 0;
-    });
-}
-
 std::string BuildWindowEntryForLog(const WindowEntry& entry) {
     std::string joined;
     for (size_t i = 0; i < entry.size(); ++i) {
@@ -171,14 +165,6 @@ void OverrideReShadeSettings_WindowConfig(reshade::api::effect_runtime* runtime)
         dc_entry_index = static_cast<int>(entries.size()) - 1;
         changed_window_config = true;
         LogInfo("[ReShadeOverride] OVERLAY.Window: appended default [Window][DC] entry");
-    } else if (!EntryHasDockId(entries[dc_entry_index])) {
-        entries[dc_entry_index].push_back("DockId=0x00000001");
-        entries[dc_entry_index].push_back("");
-        entries[dc_entry_index].push_back("999999");
-        changed_window_config = true;
-        LogInfo("[ReShadeOverride] OVERLAY.Window: injected DockId into existing [Window][DC] entry");
-    } else {
-        LogDebug("[ReShadeOverride] OVERLAY.Window: unchanged ([Window][DC] with DockId already present)");
     }
 
     if (dc_entry_index >= 0) {

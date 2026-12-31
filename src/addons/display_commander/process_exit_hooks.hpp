@@ -11,12 +11,9 @@ void Initialize();
 // Removes the exception handlers.
 void Shutdown();
 
-// Section context (monitoring / UI + frame id) plus recent detour calls and undestroyed guards — one snapshot
-// for crash report, ReShade unload, process exit, and stuck watchdog.
-void LogSectionContextAndDetourDiagnostics();
-
-// Our custom unhandled exception handler function
-LONG WINAPI UnhandledExceptionHandler(EXCEPTION_POINTERS* exception_info);
+// Makes our filter for unhandled exceptions the first one; the one before it is called after ours. Once more when the game
+// has started: the start code of every program sets its own filter after our DllMain.
+void InstallUnhandledExceptionFilter();
 
 // What Display Commander is doing right now, for a crash, a stuck thread and the end of the process.
 void LogSectionContextAndDetourDiagnostics();

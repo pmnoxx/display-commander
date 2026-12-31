@@ -154,7 +154,14 @@ PVOID g_vectored_exception_handler_handle = nullptr;
 
 namespace process_exit_hooks {
 
-    return EXCEPTION_EXECUTE_HANDLER;
+void LogSectionContextAndDetourDiagnostics() {
+    const char* monitoring_section = g_continuous_monitoring_section.load(std::memory_order_acquire);
+    const char* rendering_section = g_rendering_ui_section.load(std::memory_order_acquire);
+    LogInfo("Frame %llu, monitoring section: %s, UI section: %s",
+            static_cast<unsigned long long>(g_global_frame_id.load(std::memory_order_acquire)),
+            monitoring_section != nullptr ? monitoring_section : "(null)",
+            rendering_section != nullptr ? rendering_section : "(null)");
+    LogInfo("Display Commander functions that are running: %s", detour_call_tracker::ActiveCallSites().c_str());
 }
 
 void InstallUnhandledExceptionFilter() {

@@ -6,13 +6,12 @@
 
 namespace utils {
 
-// --- Definitions (all 14 global/static SRWLOCKs in this registry) ---
+// --- Definitions of all global/static SRWLOCKs in this registry ---
 SRWLOCK g_reshade_runtimes_lock = SRWLOCK_INIT;
 SRWLOCK g_dlss_override_handles_srwlock = SRWLOCK_INIT;
 SRWLOCK g_dlss_tracked_srwlock = SRWLOCK_INIT;
 SRWLOCK g_module_srwlock = SRWLOCK_INIT;
 SRWLOCK g_host_loaded_apis_srwlock = SRWLOCK_INIT;
-SRWLOCK g_context_lock = SRWLOCK_INIT;
 SRWLOCK g_seen_exception_addresses_lock = SRWLOCK_INIT;
 SRWLOCK g_nvapi_lock = SRWLOCK_INIT;
 SRWLOCK g_ngx_handle_mutex = SRWLOCK_INIT;
@@ -40,7 +39,6 @@ void LogAllSrwlockStatus() {
     LogOne("host_loaded_apis", TryIsSRWLockHeld(g_host_loaded_apis_srwlock));
     LogOne("dlss_override_handles", TryIsSRWLockHeld(g_dlss_override_handles_srwlock));
     LogOne("dlss_tracked", TryIsSRWLockHeld(g_dlss_tracked_srwlock));
-    LogOne("detour context_lock", TryIsSRWLockHeld(g_context_lock));
     LogOne("seen_exception_addresses", TryIsSRWLockHeld(g_seen_exception_addresses_lock));
     LogOne("nvapi", TryIsSRWLockHeld(g_nvapi_lock));
     LogOne("ngx_handle", TryIsSRWLockHeld(g_ngx_handle_mutex));

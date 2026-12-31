@@ -832,12 +832,8 @@ BOOL WINAPI FreeLibrary_Detour(HMODULE hLibModule) {
 
 // Hooked FreeLibraryAndExitThread function
 VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode) {
-    // Record detour call but don't create guard (this function never returns, so guard would be incorrectly flagged as
-    // crash)
+    // No CALL_GUARD: this function never returns.
     auto caller_module = GetCallingDLL();
-
-    static const uint32_t s_fle_detour_idx = detour_call_tracker::AllocateEntryIndex(DETOUR_CALL_SITE_KEY);
-    detour_call_tracker::RecordCallNoGuard(s_fle_detour_idx, utils::get_now_ns());
 
     if (IsReshadeTryingToFreeDisplayCommander(hLibModule, caller_module)) {
         LogInfo(

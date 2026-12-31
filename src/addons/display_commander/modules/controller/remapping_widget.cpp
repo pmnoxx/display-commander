@@ -162,19 +162,17 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
             if (imgui.IsKeyDown(static_cast<int>(ImGuiKey_LeftCtrl)) || imgui.IsKeyDown(static_cast<int>(ImGuiKey_RightCtrl))) {
                 remapper.clear_all_remaps();
                 LogInfo("RemappingWidget::DrawRemappingSettings() - Cleared all remappings");
-            } else {
-                imgui.TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Hold Ctrl and click to confirm");
             }
         }
+        if (imgui.IsItemHovered()) imgui.SetTooltipEx("Hold Ctrl and click");
         imgui.SameLine();
         if (imgui.Button("Reset Counters##Remapping")) {
             if (imgui.IsKeyDown(static_cast<int>(ImGuiKey_LeftCtrl)) || imgui.IsKeyDown(static_cast<int>(ImGuiKey_RightCtrl))) {
                 ResetTriggerCounters();
                 LogInfo("RemappingWidget::DrawRemappingSettings() - Reset all trigger counters");
-            } else {
-                imgui.TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Hold Ctrl and click to confirm");
             }
         }
+        if (imgui.IsItemHovered()) imgui.SetTooltipEx("Hold Ctrl and click");
         imgui.Unindent();
     }
 }

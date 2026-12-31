@@ -100,7 +100,7 @@ class DisplayCommanderConfigManager {
     std::string config_path_;
     mutable SRWLOCK config_mutex_ = SRWLOCK_INIT;
     bool initialized_ = false;
-    std::atomic<bool> auto_flush_logs_ = false;
+    bool file_unreadable_ = false;  // The user's settings are still in it: never save over them
 
     // Snapshot queue (under config_mutex_). config_worker.cpp owns the thread, freeze, and disk write.
     bool freeze_requested_ = false;

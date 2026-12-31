@@ -58,7 +58,7 @@ void DisplayCommanderConfigManager::CompleteFlushLocked(uint64_t generation) {
 bool DisplayCommanderConfigManager::WriteTextAndReport(const std::string& text, const char* reason) {
     EnsureConfigFileExists();
     const std::filesystem::path path = display_commander::utils::Utf8ToFilesystemPath(config_path_);
-    const bool ok = display_commander::utils::WriteTextFileReplace(path, text, "Config");
+    const bool ok = !file_unreadable_ && display_commander::utils::WriteTextFileReplace(path, text, "Config");
     if (ok) {
         g_config_save_failure_path.store(nullptr);
         if (reason != nullptr && reason[0] != '\0') {

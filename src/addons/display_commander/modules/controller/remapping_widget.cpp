@@ -167,7 +167,7 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
             }
         }
         imgui.SameLine();
-        if (imgui.Button("Reset Counters")) {
+        if (imgui.Button("Reset Counters##Remapping")) {
             if (imgui.IsKeyDown(static_cast<int>(ImGuiKey_LeftCtrl)) || imgui.IsKeyDown(static_cast<int>(ImGuiKey_RightCtrl))) {
                 ResetTriggerCounters();
                 LogInfo("RemappingWidget::DrawRemappingSettings() - Reset all trigger counters");

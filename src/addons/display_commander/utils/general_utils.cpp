@@ -179,6 +179,8 @@ float RecenterStickAxis(float value, float center) {
 
 // Process stick input with radial mapping (one mapping applied to magnitude)
 void ProcessStickInputRadial(float& x, float& y, float min_input, float max_input, float min_output, float max_output) {
+    // Nothing to map: also keeps diagonals that go further than the circle.
+    if (min_input <= 0.0f && max_input == 1.0f && min_output <= 0.0f && max_output == 1.0f) return;
     float magnitude = std::sqrt(x * x + y * y);
     if (magnitude < 0.0001f) {
         x = 0.0f;

@@ -530,8 +530,7 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
                 "Controls display sleep and screensaver while the game is running:\n\n"
                 "- Default: Preserves original game behavior\n"
                 "- In foreground: Prevents display sleep & screensaver while the game window is focused\n"
-                "- Always: Prevents display sleep & screensaver for the whole session\n\n"
-                "Note: Enable \"Prevent display sleep & screensaver\" in the Advanced tab for this to take effect.",
+                "- Always: Prevents display sleep & screensaver for the whole session",
                 imgui, RadioSettingLayout::Horizontal)) {
             LogInfo("Prevent display sleep & screensaver mode changed to %d",
                     settings::g_mainTabSettings.screensaver_mode.GetValue());

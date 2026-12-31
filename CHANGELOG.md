@@ -1,14 +1,6 @@
 # Changelog
 
-## v1.26.0
-- [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.
-- [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit, and it showed 0% when the graphics card was late. It now counts the frames that came more than 10% later than the limit asks for, from the same frame times as the graph.
-- [new feature] [ui] **AMD graphics cards on the OSD** - "GPU" on the OSD (temperature, clock and usage) works with AMD graphics cards too.
-- [ui] **Only what can work** - Options that cannot do anything in the current game are hidden: Reflex, "DLSS Control", "Show latency" and the DLSS rows of the OSD settings when the game does not run on an NVIDIA graphics card, unless the game really uses them. The DLSS options and "Animation error" are also hidden in Direct3D 9 and OpenGL games, and "Inject Reflex" in Vulkan and Direct3D 10 games, where it never had an effect.
-- [bugfix] **Games in the background followed your mouse** - With "Continue Rendering in Background" on, some games kept turning the camera with your mouse while you used another program, although "Block mouse" was set to "When game is not focused". They no longer do.
-- [bugfix] [ui] **VSync choice was missing in many OpenGL games** - "VSync" from version 1.25.0 did not appear in OpenGL games that open their window in the older way: the section said "unavailable due to ReShade bug!" instead. The reduced steps (every 2nd to 4th refresh) are only rough in OpenGL, that is up to the graphics driver: use the FPS limit for an exact frame rate.
-- [bugfix] [ui] **One switch for each tab** - "Show Controller Tab" and "Show ReShade Tab" in the "Modules" section of the Main tab did nothing: these tabs follow the "Tab" checkbox beside the module. They are gone now, and so is "Show All Tabs", which only brought the Hotkeys tab back.
-- [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
+## v1.27.0
 - [bugfix] [critical] **Crashes at the start and at the end** - Some DirectX 11 games with DLSS crashed at the start. With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
 - [bugfix] [critical] **Settings got lost** - This happened after the settings file had been changed with some text editors, and when another program was using it while the game started. And after you had answered a game's "Really quit?" with no, nothing was saved any more and the game could freeze.
 - [bugfix] **Short stutters** - Errors that a game or a mod handles by itself were treated like a crash, each time with a short stutter.
@@ -42,6 +34,16 @@
 - [bugfix] **Controller** - "Block gamepad" also stops the vibration, and works with the Controller module switched off. "Swap A/B Buttons" had no effect in games that read the controller in an older way. "Suppress Windows Gaming Input" hides only controllers from the game, no longer other parts of Windows. The vibration test always ends after 10 seconds, "Test Both Motors" really tests both, and unticking "Enable XInput Hooks" works at once.
 - [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
 - [bugfix] [ui] **"Animation error" on the OSD** - It started with up to 1000 ms after it was switched on and took a long time to come down. It is right from the start now.
+
+## v1.26.0
+- [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.
+- [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit, and it showed 0% when the graphics card was late. It now counts the frames that came more than 10% later than the limit asks for, from the same frame times as the graph.
+- [new feature] [ui] **AMD graphics cards on the OSD** - "GPU" on the OSD (temperature, clock and usage) works with AMD graphics cards too.
+- [ui] **Only what can work** - Options that cannot do anything in the current game are hidden: Reflex, "DLSS Control", "Show latency" and the DLSS rows of the OSD settings when the game does not run on an NVIDIA graphics card, unless the game really uses them. The DLSS options and "Animation error" are also hidden in Direct3D 9 and OpenGL games, and "Inject Reflex" in Vulkan and Direct3D 10 games, where it never had an effect.
+- [bugfix] **Games in the background followed your mouse** - With "Continue Rendering in Background" on, some games kept turning the camera with your mouse while you used another program, although "Block mouse" was set to "When game is not focused". They no longer do.
+- [bugfix] [ui] **VSync choice was missing in many OpenGL games** - "VSync" from version 1.25.0 did not appear in OpenGL games that open their window in the older way: the section said "unavailable due to ReShade bug!" instead. The reduced steps (every 2nd to 4th refresh) are only rough in OpenGL, that is up to the graphics driver: use the FPS limit for an exact frame rate.
+- [bugfix] [ui] **One switch for each tab** - "Show Controller Tab" and "Show ReShade Tab" in the "Modules" section of the Main tab did nothing: these tabs follow the "Tab" checkbox beside the module. They are gone now, and so is "Show All Tabs", which only brought the Hotkeys tab back.
+- [bugfix] [ui] **PCs with two graphics cards** - "GPU" and "VRAM" on the OSD show the graphics card that the game uses, for example in laptops.
 
 ## v1.25.0
 - [new feature] [ui] **Graphics card on the OSD** - The OSD can show the temperature, clock and usage of your graphics card: tick "GPU" under "GPU & memory" in the OSD settings on the Main tab. Only for NVIDIA graphics cards.

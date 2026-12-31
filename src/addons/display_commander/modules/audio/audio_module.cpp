@@ -5,6 +5,7 @@
 #include "backend/audio_backend.hpp"
 #include "../../globals.hpp"
 #include "ui/ui_colors.hpp"
+#include "ui/ui_scale.hpp"
 #include "../../settings/experimental_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
 #include "../../ui/new_ui/main_new_tab.hpp"
@@ -353,9 +354,10 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
                 imgui.TreePop();
             }
         } else if (device_info_ptr != nullptr && device_info_ptr->channel_count >= 6) {
-            imgui.TextColored(ui::colors::TEXT_DIMMED,
-                              "Per-channel volume is not available for this output (e.g. Dolby Atmos PCM 7.1). "
-                              "Switch Windows sound output to PCM 5.1 or Stereo for per-channel control.");
+            display_commander::ui::text_colored_wrapped(
+                imgui, ui::colors::TEXT_DIMMED,
+                "Per-channel volume is not available for this output (e.g. Dolby Atmos PCM 7.1). "
+                "Switch Windows sound output to PCM 5.1 or Stereo for per-channel control.");
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
                     "IChannelAudioVolume is not exposed by the game audio session on some outputs (e.g. Dolby Atmos).");

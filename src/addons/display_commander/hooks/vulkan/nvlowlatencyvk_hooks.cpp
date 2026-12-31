@@ -9,6 +9,7 @@
 #include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/timing.hpp"
 #include "../dxgi/dxgi_present_hooks.hpp"
+#include "../nvidia/nvapi_hooks.hpp"
 
 #include <MinHook.h>
 #include <array>
@@ -234,6 +235,7 @@ static NvLL_VK_Status NvLL_VK_SetSleepMode_Detour(void* device, NVLL_VK_SET_SLEE
 static NvLL_VK_Status NvLL_VK_Sleep_Detour(void* device, uint64_t signalValue) {
     CALL_GUARD_NO_TS();
     g_nvll_hook_call_counts[static_cast<std::size_t>(NvllVkHook::Sleep)].fetch_add(1);
+    RecordNativeReflexSleep();
     if (NvLL_VK_Sleep_Original == nullptr) {
         return 1;
     }

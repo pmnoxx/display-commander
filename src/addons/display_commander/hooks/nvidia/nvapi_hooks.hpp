@@ -37,6 +37,11 @@ NvAPI_Status NvAPI_D3D_SetLatencyMarker_Direct(IUnknown* pDev, NV_LATENCY_MARKER
 NvAPI_Status NvAPI_D3D_GetLatency_Direct(IUnknown* pDev, NV_LATENCY_RESULT_PARAMS* pGetLatencyParams);
 NvAPI_Status NvAPI_D3D_GetSleepStatus_Direct(IUnknown* pDev, NV_GET_SLEEP_STATUS_PARAMS* pGetSleepStatusParams);
 
+// The game has called its Reflex sleep (Direct3D or Vulkan).
+void RecordNativeReflexSleep();
+// "Suppress Reflex Sleep": the option belongs to the FPS limiter mode "Reflex" and is only shown there.
+bool IsReflexSleepSuppressed();
+
 // Hook management
 bool InstallNVAPIHooks(HMODULE nvapi_module = nullptr);
 void UninstallNVAPIHooks();

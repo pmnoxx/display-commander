@@ -867,7 +867,7 @@ extern std::atomic<uint32_t> g_reshade_create_swapchain_capture_count;
 extern std::array<std::atomic<uint32_t>, NUM_NVAPI_EVENTS> g_nvapi_event_counters;  // Array for NVAPI events
 
 // NVAPI sleep timestamp tracking
-extern std::atomic<uint64_t> g_nvapi_last_sleep_timestamp_ns;  // Last NVAPI_D3D_Sleep call timestamp in nanoseconds
+extern std::atomic<LONGLONG> g_nvapi_last_sleep_timestamp_ns;  // Last Reflex sleep call of the game
 extern std::atomic<bool> g_native_reflex_detected;             // Native Reflex detected via SetLatencyMarker calls
 /** First six NVAPI latency marker types (SIMULATION_START..PRESENT_END); array sizes for per-marker tracking. */
 constexpr size_t kLatencyMarkerTypeCountFirstSix = 6;
@@ -881,8 +881,6 @@ extern std::atomic<uint32_t> g_nvapi_d3d_setlatencymarker_last_thread_id[kNvapiS
 extern std::atomic<int> g_nvapi_marker_simulation_start;
 extern std::atomic<int> g_nvapi_marker_present_start;
 extern std::atomic<int> g_nvapi_marker_present_end;
-/** Last g_global_frame_id when NvAPI_D3D_Sleep was called (0 = not yet). For DXGI native Reflex status OK/FAIL. */
-extern std::atomic<uint64_t> g_nvapi_d3d_last_sleep_global_frame_id;
 
 // Unsorted TODO: Add in correct order above
 extern std::atomic<LONGLONG> g_present_start_time_ns;
@@ -1318,10 +1316,8 @@ extern std::atomic<LONGLONG> g_sleep_reflex_native_ns_smooth;
 // Smoothed (rolling average) time between injected Reflex sleep calls
 extern std::atomic<LONGLONG> g_sleep_reflex_injected_ns_smooth;
 
-// g_nvapi_last_sleep_timestamp_ns
 
-// Helper function to check if native Reflex is active
-// Now detects native Reflex only via SetLatencyMarker calls
+// The game has Reflex of its own: it has sent latency markers at least once. It may be switched off by now.
 inline bool IsNativeReflexActive() {
     return g_native_reflex_detected.load();
     // && !settings::g_advancedTabSettings.reflex_supress_native.GetValue();

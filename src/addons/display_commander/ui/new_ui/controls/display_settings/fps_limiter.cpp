@@ -15,13 +15,44 @@ static bool HasReflexPath() {
 // Width for FPS limit sliders and FPS Limiter Mode combo in Main tab
 static constexpr float kFpsLimiterItemWidth = 600.0f;
 
-// Helper function to check if injected Reflex is active
-bool DidNativeReflexSleepRecently(uint64_t now_ns) {
-    auto last_injected_call = g_nvapi_last_sleep_timestamp_ns.load();
-    return last_injected_call > 0 && (now_ns - last_injected_call) < utils::SEC_TO_NS;  // 1s in nanoseconds
+// Has Reflex (the game's or DC's own) slept within the last second?
+bool SleptRecently(const std::atomic<LONGLONG>& last_sleep_ns) {
+    const LONGLONG last_ns = last_sleep_ns.load();
+    return last_ns > 0 && utils::get_now_ns() - last_ns < utils::SEC_TO_NS;
 }
 
-// Draw native Reflex (NvLL VK) status on the same line: Status OK/FAIL + tooltip (from NvLL_VK_Sleep_Detour /
+void DrawReflexActive(display_commander::ui::IImGuiWrapper& imgui, const char* which, LONGLONG interval_ns,
+                      LONGLONG smooth_ns) {
+    const ImVec4 green(0.0f, 1.0f, 0.0f, 1.0f);
+    imgui.TextColored(green, ICON_FK_OK " %s Reflex: ACTIVE", which);
+    if (smooth_ns <= 0) return;
+    imgui.TextColored(green, "%s Reflex: %.2f times/sec (%.1f ms interval)", which, 1e9 / smooth_ns, smooth_ns / 1e6);
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("Smoothed interval using rolling average. Raw: %.1f ms", interval_ns / 1e6);
+    }
+}
+
+constexpr const char* kNativeReflexStatusHelp =
+    "OK - Game implements native Reflex correctly.\n"
+    "FAIL - Game didn't implement native Reflex correctly, needs fixes.\n"
+    "Off in the game - The game has Reflex, but is not using it now.\n";
+
+// The state of the game's own Reflex, next to the previous widget. False: the game has none, nothing was drawn.
+bool DrawNativeReflexStatus(display_commander::ui::IImGuiWrapper& imgui, bool has_all_markers) {
+    const bool sleeps = SleptRecently(g_nvapi_last_sleep_timestamp_ns);
+    if (!sleeps && !IsNativeReflexActive()) return false;
+    imgui.SameLine();
+    if (!sleeps) {
+        imgui.TextColored(ui::colors::TEXT_DIMMED, "Off in the game");
+    } else if (has_all_markers) {
+        imgui.TextColored(ui::colors::ICON_SUCCESS, "Status: OK");
+    } else {
+        imgui.TextColored(ui::colors::ICON_ERROR, "Status: FAIL");
+    }
+    return true;
+}
+
+// Draw native Reflex (NvLL VK) status on the same line: status + tooltip (from NvLL_VK_Sleep_Detour /
 // NvLL_VK_SetLatencyMarker_Detour). Only draws when AreNvLowLatencyVkHooksInstalled(). Call after Reflex combo;
 // uses SameLine so it appears next to the previous widget. Layout matches DrawDxgiNativeReflexStatusOnSameLine.
 void DrawNvllNativeReflexStatusOnSameLine(display_commander::ui::IImGuiWrapper& imgui) {
@@ -39,18 +70,10 @@ void DrawNvllNativeReflexStatusOnSameLine(display_commander::ui::IImGuiWrapper& 
     uint64_t marker_by_type[kNvllVkMarkerTypeCount] = {};
     GetNvLowLatencyVkMarkerCountsByType(marker_by_type, kNvllVkMarkerTypeCount);
 
-    const bool status_ok = (sleep_count > 0 && marker_count > 0);
-
-    imgui.SameLine();
-    if (status_ok) {
-        imgui.TextColored(ui::colors::ICON_SUCCESS, "Status: OK");
-    } else {
-        imgui.TextColored(ui::colors::ICON_ERROR, "Status: FAIL");
-    }
+    if (!DrawNativeReflexStatus(imgui, marker_count > 0)) return;
     if (imgui.IsItemHovered()) {
         std::ostringstream tt;
-        tt << "OK - Game implements native Reflex correctly.\n"
-           << "FAIL - Game didn't implement native Reflex correctly, needs fixes.\n"
+        tt << kNativeReflexStatusHelp
            << "Sleep: " << sleep_count << "\n"
            << "Markers total: " << marker_count << "\n\n"
            << "Count (by marker type):\n";
@@ -73,7 +96,7 @@ constexpr uint64_t kDxgiNativeReflexStatusFrameWindow = 50;
 // Draw native Reflex (DXGI/D3D) status on the same line: Sleep count + marker count (from NvAPI_D3D_Sleep_Detour /
 // NvAPI_D3D_SetLatencyMarker_Detour). Only draws when device is D3D11/D3D12 and Reflex is available. Call after Reflex
 // combo; uses SameLine so it appears next to the previous widget. Shown when NvLL (Vulkan) status is not shown.
-// Status OK when all 6 markers and Sleep were seen within the last kDxgiNativeReflexStatusFrameWindow frames.
+// Status OK when all 6 markers were seen within the last kDxgiNativeReflexStatusFrameWindow frames.
 void DrawDxgiNativeReflexStatusOnSameLine(display_commander::ui::IImGuiWrapper& imgui) {
     if (IsInjectedReflexEnabled()) {
         return;
@@ -93,35 +116,18 @@ void DrawDxgiNativeReflexStatusOnSameLine(display_commander::ui::IImGuiWrapper& 
                                       : 0;
 
     uint64_t last_frame_by_type[static_cast<size_t>(kLatencyMarkerTypeCountFirstSix)] = {};
-    int latest_type = -1;
-    uint64_t latest_frame = 0;
     bool all_markers_within_window = true;
     for (size_t i = 0; i < static_cast<size_t>(kLatencyMarkerTypeCountFirstSix); ++i) {
         last_frame_by_type[i] = g_nvapi_d3d_last_global_frame_id_by_marker_type[i].load();
-        if (last_frame_by_type[i] != 0 && last_frame_by_type[i] >= latest_frame) {
-            latest_frame = last_frame_by_type[i];
-            latest_type = static_cast<int>(i);
-        }
         if (last_frame_by_type[i] == 0 || last_frame_by_type[i] < cutoff_frame) {
             all_markers_within_window = false;
         }
     }
-    (void)latest_type;
-    (void)latest_frame;
-    const uint64_t last_sleep_frame = g_nvapi_d3d_last_sleep_global_frame_id.load();
-    const bool sleep_within_window = (last_sleep_frame != 0 && last_sleep_frame >= cutoff_frame);
-    const bool status_ok = all_markers_within_window && sleep_within_window;
 
-    imgui.SameLine();
-    if (status_ok) {
-        imgui.TextColored(ui::colors::ICON_SUCCESS, "Status: OK");
-    } else {
-        imgui.TextColored(ui::colors::ICON_ERROR, "Status: FAIL");
-    }
+    if (!DrawNativeReflexStatus(imgui, all_markers_within_window)) return;
     if (imgui.IsItemHovered()) {
         std::ostringstream tt;
-        tt << "OK - Game implements native Reflex correctly.\n"
-           << "FAIL - Game didn't implement native Reflex correctly, needs fixes.\n"
+        tt << kNativeReflexStatusHelp
            << "Sleep: " << sleep_count << "\n"
            << "Markers total: " << marker_count << "\n\n"
            << "Last frame (by marker type):\n";
@@ -868,49 +874,35 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
         }
         return;
     } else {
-        uint64_t now_ns = utils::get_now_ns();
-
-        if (IsNativeReflexActive()) {
-            imgui.TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), ICON_FK_OK " Native Reflex: ACTIVE");
-            if (imgui.IsItemHovered()) {
-                imgui.SetTooltipEx("The game has native Reflex support and is actively using it. ");
-            }
-            double native_ns = static_cast<double>(g_sleep_reflex_native_ns_smooth.load());
-            double calls_per_second = native_ns <= 0 ? -1 : 1000000000.0 / native_ns;
-            imgui.TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "Native Reflex: %.2f times/sec (%.1f ms interval)",
-                              calls_per_second, native_ns / 1000000.0);
-            if (imgui.IsItemHovered()) {
-                double raw_ns = static_cast<double>(g_sleep_reflex_native_ns.load());
-                imgui.SetTooltipEx("Smoothed interval using rolling average. Raw: %.1f ms", raw_ns / 1000000.0);
+        if (SleptRecently(g_nvapi_last_sleep_timestamp_ns)) {
+            DrawReflexActive(imgui, "Native", g_sleep_reflex_native_ns.load(), g_sleep_reflex_native_ns_smooth.load());
+            if (IsInjectedReflexEnabled()) {
+                imgui.TextColored(ui::colors::TEXT_WARNING,
+                                  ICON_FK_WARNING " The game uses its own Reflex: turn off Inject Reflex");
+                drawPclStatsCheckbox();
             }
         } else if (g_streamline_loaded.load()) {
-            imgui.TextColored(ui::colors::TEXT_WARNING,
-                              ICON_FK_WARNING " This game uses Streamline and is not using Reflex: turn on Reflex in the "
-                                              "game's settings or switch FPS Limiter Mode to DC's fps limiter");
-        } else if (!IsInjectedReflexEnabled()) {
-            imgui.TextColored(ui::colors::TEXT_WARNING,
-                              ICON_FK_WARNING " This game is not using Reflex, so the FPS limit has no effect: %sswitch FPS "
-                                              "Limiter Mode to DC's fps limiter",
-                              CanInjectReflex() ? "turn on Inject Reflex or " : "");
+            display_commander::ui::text_colored_wrapped(
+                imgui, ui::colors::TEXT_WARNING,
+                ICON_FK_WARNING " This game uses Streamline and is not using Reflex: turn on Reflex in the game's settings "
+                                "or switch FPS Limiter Mode to DC's fps limiter");
+        } else if (SleptRecently(g_injected_reflex_last_sleep_time_ns)) {
+            // Also without "Inject Reflex", when the game has Reflex but it is off there.
+            DrawReflexActive(imgui, "Injected", g_sleep_reflex_injected_ns.load(),
+                             g_sleep_reflex_injected_ns_smooth.load());
+            if (IsInjectedReflexEnabled() || !IsNativeReflexActive()) drawPclStatsCheckbox();
+        } else if (IsInjectedReflexEnabled()) {
+            imgui.TextColored(ui::colors::TEXT_WARNING, ICON_FK_WARNING " Injected Reflex is not running");
             drawPclStatsCheckbox();
         } else {
-            imgui.TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), ICON_FK_OK " Injected Reflex: ACTIVE");
-            double injected_ns = static_cast<double>(g_sleep_reflex_injected_ns_smooth.load());
-            double calls_per_second = injected_ns <= 0 ? -1 : 1000000000.0 / injected_ns;
-            imgui.TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "Injected Reflex: %.2f times/sec (%.1f ms interval)",
-                              calls_per_second, injected_ns / 1000000.0);
-            if (imgui.IsItemHovered()) {
-                double raw_ns = static_cast<double>(g_sleep_reflex_injected_ns.load());
-                imgui.SetTooltipEx("Smoothed interval using rolling average. Raw: %.1f ms", raw_ns / 1000000.0);
-            }
-
-            // Warn if both native and injected reflex are running simultaneously
-            if (DidNativeReflexSleepRecently(now_ns)) {
-                imgui.TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f),
-                                  ICON_FK_WARNING
-                                  " Warning: Both native and injected Reflex are active - this may cause conflicts!");
-            }
-
+            const char* const first = IsNativeReflexActive() ? "turn on Reflex in the game's settings or "
+                                      : CanInjectReflex()    ? "turn on Inject Reflex or "
+                                                             : "";
+            display_commander::ui::text_colored_wrapped(
+                imgui, ui::colors::TEXT_WARNING,
+                (std::string(ICON_FK_WARNING " This game is not using Reflex, so the FPS limit has no effect: ") + first
+                 + "switch FPS Limiter Mode to DC's fps limiter")
+                    .c_str());
             drawPclStatsCheckbox();
         }
     }

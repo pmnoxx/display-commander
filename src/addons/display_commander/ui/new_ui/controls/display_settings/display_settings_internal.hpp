@@ -20,6 +20,7 @@
 #include "ui/forkawesome.h"
 #include "ui/new_ui/settings_wrapper.hpp"
 #include "ui/ui_colors.hpp"
+#include "ui/ui_scale.hpp"
 #include "utils.hpp"
 #include "utils/detour_call_tracker.hpp"
 #include "utils/general_utils.hpp"

@@ -288,6 +288,9 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_CheckColorSpaceSupport_Detour(IDXGISwap
 
 std::atomic<int> g_last_set_fullscreen_state{-1};  // -1 for not set, 0 for false, 1 for true
 std::atomic<IDXGIOutput*> g_last_set_fullscreen_target{nullptr};
+
+bool IsExclusiveFullscreen() { return g_last_set_fullscreen_state.load() == TRUE && !ShouldPreventExclusiveFullscreen(); }
+
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChain* This, BOOL Fullscreen,
                                                                    IDXGIOutput* pTarget) {
     CALL_GUARD_NO_TS();

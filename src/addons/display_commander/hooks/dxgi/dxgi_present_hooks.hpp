@@ -30,6 +30,9 @@ namespace display_commanderhooks::dxgi {
 /** Present / Present1 nesting depth shared with Streamline proxy swapchain detours (`features/streamline`). */
 extern std::atomic<int> g_dxgi_present_nested_depth;
 
+/** The game asked DXGI for exclusive fullscreen and got it: the display may show a mode of the game. */
+bool IsExclusiveFullscreen();
+
 using IDXGISwapChain_Present_pfn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain* This, UINT SyncInterval, UINT Flags);
 
 using IDXGISwapChain_Present1_pfn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain1* This, UINT SyncInterval,

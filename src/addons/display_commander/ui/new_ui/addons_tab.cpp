@@ -201,8 +201,7 @@ std::filesystem::path GetCurrentGameFolderGlobal() {
 }
 
 std::filesystem::path GetCurrentGameFolderLocal() {
-    std::error_code ec;
-    return std::filesystem::current_path(ec);
+    return GetGameFolderFromProcess();  // not the current folder, that is another one in some games
 }
 
 void OpenOrCreateFolder(const std::filesystem::path& folder, const char* log_name) {
@@ -1444,7 +1443,7 @@ void DrawPerGameFoldersHeader(display_commander::ui::IImGuiWrapper& imgui) {
     }
     ui::colors::PopIconColor(&imgui);
     if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Open current working directory for this game process.");
+        imgui.SetTooltipEx("Open the folder with the game's exe file.");
     }
 }
 

@@ -208,7 +208,6 @@ void InitializeNewUI() {
 
     // Ensure settings for main and advanced tabs are loaded at UI init time
     ui::new_ui::InitMainNewTab();
-    ui::new_ui::InitHotkeysTab();
 
     modules::InitializeModuleRegistry();
 

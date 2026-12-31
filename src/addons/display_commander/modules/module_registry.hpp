@@ -63,7 +63,6 @@ struct ModuleHotkeySpec {
 
 struct RegisteredModuleHotkey {
     std::string module_id;
-    std::string module_display_name;
     ModuleHotkeySpec spec;
 };
 

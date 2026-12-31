@@ -519,7 +519,6 @@ std::vector<RegisteredModuleHotkey> GetEnabledModuleHotkeys() {
 
             RegisteredModuleHotkey hotkey{};
             hotkey.module_id = entry.descriptor.id;
-            hotkey.module_display_name = entry.descriptor.display_name;
             hotkey.spec = spec;
             hotkeys.push_back(std::move(hotkey));
         }

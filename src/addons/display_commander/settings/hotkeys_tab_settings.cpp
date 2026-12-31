@@ -1,6 +1,5 @@
 #include "hotkeys_tab_settings.hpp"
 #include "../globals.hpp"
-#include "../ui/new_ui/hotkeys_tab.hpp"
 
 namespace settings {
 
@@ -32,13 +31,6 @@ void HotkeysTabSettings::LoadAll() {
 
     // Update atomic variable when enable_hotkeys is loaded
     s_enable_hotkeys.store(enable_hotkeys.GetValue());
-}
-
-void HotkeysTabSettings::SaveAll() {
-    ui::new_ui::SyncHotkeySettingsFromParsed();
-    for (SettingBase* s : GetAllSettings()) {
-        s->Save();
-    }
 }
 
 std::vector<ui::new_ui::SettingBase*> HotkeysTabSettings::GetAllSettings() {

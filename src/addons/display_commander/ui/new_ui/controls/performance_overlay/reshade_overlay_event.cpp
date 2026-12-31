@@ -5,6 +5,7 @@
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "ui/imgui_wrapper_reshade.hpp"
+#include "ui/new_ui/hotkeys_tab.hpp"
 #include "ui/new_ui/main_new_tab.hpp"
 #include "ui/new_ui/new_ui_main.hpp"
 #include "utils/detour_call_tracker.hpp"
@@ -148,6 +149,7 @@ void OnPerformanceOverlay_TestWindow(reshade::api::effect_runtime* runtime, bool
 
 void OnPerformanceOverlay(reshade::api::effect_runtime* runtime) {
     CALL_GUARD_NO_TS();
+    if (ImGui::GetIO().WantTextInput) ui::new_ui::NoteHotkeysTextInput();
     const bool show_display_commander_ui = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
     const bool show_tooltips = show_display_commander_ui;
 

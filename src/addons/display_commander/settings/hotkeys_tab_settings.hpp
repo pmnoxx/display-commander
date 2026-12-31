@@ -21,9 +21,6 @@ class HotkeysTabSettings {
     // Load all settings from hotkeys.toml (Display Commander folder in Local App Data; shared across games)
     void LoadAll();
 
-    // Save all settings to hotkeys.toml
-    void SaveAll();
-
     // Master toggle
     BoolSetting enable_hotkeys;
 

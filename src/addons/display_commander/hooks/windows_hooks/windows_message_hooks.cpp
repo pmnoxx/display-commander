@@ -835,7 +835,7 @@ BOOL ClipCursor_Direct(const RECT* lpRect) {
 
 // Function to call GetAsyncKeyState directly without going through the hook
 SHORT GetAsyncKeyState_Direct(int vKey) {
-    if (g_reshade_module.load() == nullptr) {
+    if (g_reshade_module.load() == nullptr && !g_no_reshade_mode.load()) {  // ReShade has just been unloaded
         return 0;
     }
     CALL_GUARD_NO_TS();

@@ -338,9 +338,6 @@ NvAPI_Status __cdecl NvAPI_D3D_SetSleepMode_Detour(IUnknown* pDev, NV_SET_SLEEP_
         }
         log_count++;
     }
-    if (!IsNativeReflexActive()) {
-        return NVAPI_OK;
-    }
 
     // Call original function
     if (NvAPI_D3D_SetSleepMode_Original != nullptr) {

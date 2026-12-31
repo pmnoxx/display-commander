@@ -493,42 +493,24 @@ const char* GetWindowMessageName(UINT message_id) {
     }
 }
 
-// Install WNDPROC hook on target_hwnd. Sets game window (atomic).
+// Hooks a window the game presents to (once per window) and makes it the game window.
 bool InstallWindowProcHooks(HWND target_hwnd) {
-    static bool installed_hooks = false;
-    if (installed_hooks) {
-        return true;
-    }
-    if (target_hwnd == nullptr || !IsWindow(target_hwnd)) {
+    if (target_hwnd == nullptr || !IsWindow(target_hwnd) || !IsWindowFromCurrentProcess(target_hwnd)) {
         return false;
     }
-    if (!IsWindowFromCurrentProcess(target_hwnd)) {
-        return false;
-    }
-
     g_wndproc_lock_initialized.store(true);
-
-    WNDPROC current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(target_hwnd, GWLP_WNDPROC));
-    if (current == WindowProc_Detour) {
-        SetGameWindow(target_hwnd);  // game_window (atomic) = this HWND
-        g_sent_activate.store(false);
-        return true;  // Already hooked this window
-    }
-
-    // Store original *before* swapping to detour (per memory: avoid early-message race)
     {
+        // Stored before the swap: messages can arrive at once.
         utils::SRWLockExclusive guard(utils::g_wndproc_map_lock);
-        g_original_wndproc[target_hwnd] = current;
+        const auto original = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(target_hwnd, GWLP_WNDPROC));
+        if (g_original_wndproc.try_emplace(target_hwnd, original).second) {
+            SetWindowLongPtrW(target_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WindowProc_Detour));
+            LogInfo("Window procedure hook installed for HWND: 0x%p", target_hwnd);
+        }
     }
-    SetWindowLongPtrW(target_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WindowProc_Detour));
-
-    SetGameWindow(target_hwnd);  // game_window (atomic), like SK game_window.hWnd
+    SetGameWindow(target_hwnd);
     g_sent_activate.store(false);
-    LogInfo("Window procedure hook installed for HWND: 0x%p", target_hwnd);
-    installed_hooks = true;
     return true;
-    // Window proc hooks are now handled via message retrieval hooks
-    // Just reset the activation flag
 }
 
 void UninstallWindowProcHooks() {

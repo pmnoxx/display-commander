@@ -910,7 +910,8 @@ static void DrawDisplaySettings_FpsLimiterReflex(display_commander::ui::IImGuiWr
             drawPclStatsCheckbox();
         }
     }
-    // Advanced reflex options
+    // Advanced reflex options; Vulkan games wait for the driver's sleep themselves, it cannot be left out there
+    if (!CanInjectReflex()) return;
     imgui.Spacing();
     if (imgui.TreeNodeEx("Advanced", ImGuiTreeNodeFlags_None)) {
         if (CheckboxSetting(settings::g_mainTabSettings.suppress_reflex_sleep, "Suppress Reflex Sleep", imgui)) {

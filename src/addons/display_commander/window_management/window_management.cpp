@@ -210,6 +210,11 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
         LogWarnThrottled(10, "ApplyWindowChange: Invalid window handle 0x%p", hwnd);
         return;
     }
+    // A part of the game's window: its place counts from there, and the game decides about it.
+    if ((GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) != 0) {
+        LogInfoThrottled(1, "ApplyWindowChange: 0x%p is a part of another window, left alone", hwnd);
+        return;
+    }
     ScopedPhysicalDpi physical;
 
     // Do not apply position/size when window is minimized (use direct API so Continue Rendering spoof doesn't hide it).

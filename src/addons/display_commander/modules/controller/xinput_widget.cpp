@@ -237,7 +237,8 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
         [this, &imgui](const char* stick_name, bool* same_axes, std::atomic<bool>& same_axes_atomic,
                        std::atomic<float>& min_in_x, std::atomic<float>& max_in_x, std::atomic<float>& min_out_x,
                        std::atomic<float>& max_out_x, std::atomic<float>& min_in_y, std::atomic<float>& max_in_y,
-                       std::atomic<float>& min_out_y, std::atomic<float>& max_out_y) {
+                       std::atomic<float>& min_out_y, std::atomic<float>& max_out_y, bool circular) {
+            imgui.PushID(stick_name);
             if (imgui.Checkbox((std::string("Same for both axes (") + stick_name + ")").c_str(), same_axes)) {
                 same_axes_atomic.store(*same_axes);
                 if (*same_axes) {
@@ -285,6 +286,12 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
                 Slider4("X Max Input %", &maxx, 0.0f, 100.0f, "%.0f%%", max_in_x);
                 Slider4("X Min Output %", &mox, 0.0f, 100.0f, "%.0f%%", min_out_x);
                 Slider4("X Max Output %", &mxx, 0.0f, 100.0f, "%.0f%%", max_out_x);
+                if (circular) {
+                    imgui.TextColored(::ui::colors::TEXT_DIMMED,
+                                      "Y axis: same as X while \"Circular Processing\" is on");
+                    imgui.PopID();
+                    return;
+                }
                 imgui.Text("Y axis:");
                 float miy = min_in_y.load() * 100.0f, may = max_in_y.load() * 100.0f, moy = min_out_y.load() * 100.0f,
                       mxy = max_out_y.load() * 100.0f;
@@ -293,6 +300,7 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
                 Slider4("Y Min Output %", &moy, 0.0f, 100.0f, "%.0f%%", min_out_y);
                 Slider4("Y Max Output %", &mxy, 0.0f, 100.0f, "%.0f%%", max_out_y);
             }
+            imgui.PopID();
         };
 
     imgui.Text("Left Stick");
@@ -301,7 +309,8 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
                             g_shared_state->left_stick_x_min_input, g_shared_state->left_stick_x_max_input,
                             g_shared_state->left_stick_x_min_output, g_shared_state->left_stick_x_max_output,
                             g_shared_state->left_stick_y_min_input, g_shared_state->left_stick_y_max_input,
-                            g_shared_state->left_stick_y_min_output, g_shared_state->left_stick_y_max_output);
+                            g_shared_state->left_stick_y_min_output, g_shared_state->left_stick_y_max_output,
+                            g_shared_state->left_stick_circular.load());
 
     imgui.Spacing();
     imgui.Text("Right Stick");
@@ -310,7 +319,8 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
                             g_shared_state->right_stick_x_min_input, g_shared_state->right_stick_x_max_input,
                             g_shared_state->right_stick_x_min_output, g_shared_state->right_stick_x_max_output,
                             g_shared_state->right_stick_y_min_input, g_shared_state->right_stick_y_max_input,
-                            g_shared_state->right_stick_y_min_output, g_shared_state->right_stick_y_max_output);
+                            g_shared_state->right_stick_y_min_output, g_shared_state->right_stick_y_max_output,
+                            g_shared_state->right_stick_circular.load());
 
     imgui.Separator();
     imgui.Text("Stick Processing Mode");
@@ -433,14 +443,8 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
 
 void XInputWidget::DrawEventCounters(display_commander::ui::IImGuiWrapper& imgui) {
     uint64_t total_events = g_shared_state->total_events.load();
-    uint64_t button_events = g_shared_state->button_events.load();
-    uint64_t stick_events = g_shared_state->stick_events.load();
-    uint64_t trigger_events = g_shared_state->trigger_events.load();
 
     imgui.Text("Total Events: %llu", total_events);
-    imgui.Text("Button Events: %llu", button_events);
-    imgui.Text("Stick Events: %llu", stick_events);
-    imgui.Text("Trigger Events: %llu", trigger_events);
 
     imgui.Spacing();
     imgui.Separator();
@@ -771,8 +775,8 @@ void XInputWidget::DrawStickStates(display_commander::ui::IImGuiWrapper& imgui, 
 
     float left_center_x = g_shared_state->left_stick_center_x.load();
     float left_center_y = g_shared_state->left_stick_center_y.load();
-    float lx_recentered = lx - left_center_x;
-    float ly_recentered = ly - left_center_y;
+    float lx_recentered = RecenterStickAxis(lx, left_center_x);
+    float ly_recentered = RecenterStickAxis(ly, left_center_y);
 
     float lx_final = lx_recentered;
     float ly_final = ly_recentered;
@@ -819,8 +823,8 @@ void XInputWidget::DrawStickStates(display_commander::ui::IImGuiWrapper& imgui, 
     // Apply center calibration (recenter the stick)
     float right_center_x = g_shared_state->right_stick_center_x.load();
     float right_center_y = g_shared_state->right_stick_center_y.load();
-    float rx_recentered = rx - right_center_x;
-    float ry_recentered = ry - right_center_y;
+    float rx_recentered = RecenterStickAxis(rx, right_center_x);
+    float ry_recentered = RecenterStickAxis(ry, right_center_y);
 
     float rx_final = rx_recentered;
     float ry_final = ry_recentered;
@@ -1289,6 +1293,7 @@ void XInputWidget::SaveSettings() {
 
     display_commander::config::set_config_value("DisplayCommander.XInputWidget", "RightStickCircular",
                                                 g_shared_state->right_stick_circular.load());
+    display_commander::config::save_config("Controller setting");
 }
 
 std::shared_ptr<XInputSharedState> XInputWidget::GetSharedState() { return g_shared_state; }

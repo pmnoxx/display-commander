@@ -270,9 +270,10 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
         display_commanderhooks::ApplyCursorLock(false);
     }
     // ReShade invokes this after the overlay for this runtime; block_input_next_frame() targets the next frame.
-    const bool should_block_mouse_or_keyboard = display_commanderhooks::ShouldBlockMouseInput()
-                                                || display_commanderhooks::ShouldBlockKeyboardInput();
-    if (should_block_mouse_or_keyboard) {
+    // ReShade always blocks both. Only one of them is left to our own hooks.
+    const bool should_block_mouse_and_keyboard = display_commanderhooks::ShouldBlockMouseInput()
+                                                 && display_commanderhooks::ShouldBlockKeyboardInput();
+    if (should_block_mouse_and_keyboard) {
         display_commanderhooks::NoteReShadeInputBlockRequested();
         s_release_frames_after_block = 2;
         runtime->block_input_next_frame();

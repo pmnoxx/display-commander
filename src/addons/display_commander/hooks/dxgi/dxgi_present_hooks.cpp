@@ -125,6 +125,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
+    }
     if (g_dxgi_present_nested_depth.load() > 0) {
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
     }
@@ -207,6 +211,13 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
+    }
+    if (ShouldActivateFg2Limiter()) {
+        HandleFpsLimiterFg2Pre();
+    }
     CALL_GUARD_NO_TS();
     ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
 
@@ -277,6 +288,9 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_CheckColorSpaceSupport_Detour(IDXGISwap
 
 std::atomic<int> g_last_set_fullscreen_state{-1};  // -1 for not set, 0 for false, 1 for true
 std::atomic<IDXGIOutput*> g_last_set_fullscreen_target{nullptr};
+
+bool IsExclusiveFullscreen() { return g_last_set_fullscreen_state.load() == TRUE && !ShouldPreventExclusiveFullscreen(); }
+
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChain* This, BOOL Fullscreen,
                                                                    IDXGIOutput* pTarget) {
     CALL_GUARD_NO_TS();
@@ -293,7 +307,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChai
 
     HRESULT hr;
     if (ShouldPreventExclusiveFullscreen()) {
-        hr = IDXGISwapChain_SetFullscreenState_Original(This, false, pTarget);
+        hr = IDXGISwapChain_SetFullscreenState_Original(This, FALSE, nullptr);  // no target allowed here
     } else {
         hr = IDXGISwapChain_SetFullscreenState_Original(This, Fullscreen, pTarget);
     }

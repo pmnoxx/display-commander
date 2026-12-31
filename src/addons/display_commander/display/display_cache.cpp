@@ -226,21 +226,6 @@ bool DisplayCache::Refresh() {
     is_initialized.store(true, std::memory_order_release);
 
     auto displays_ptr = displays.load(std::memory_order_acquire);
-    // Nothing chosen yet: the display the game's window is on, once there is one. A chosen display stays, also while it is
-    // switched off. Up to version 1.25 texts like "No Window" were saved too.
-    auto& selected = settings::g_mainTabSettings.selected_extended_display_device_id;
-    auto& target = settings::g_mainTabSettings.target_extended_display_device_id;
-    if (!selected.GetValue().starts_with(R"(\\)")) {
-        std::string id = target.GetValue();
-        if (!id.starts_with(R"(\\)")) {
-            id = settings::GetExtendedDisplayDeviceIdFromWindow(display_commanderhooks::GetGameWindow());
-        }
-        if (!id.empty()) {
-            selected.SetValue(id);
-            target.SetValue(id);
-            LogInfo("Target display of the game: \"%s\"", id.c_str());
-        }
-    }
 
     // Update FPS limit maximums based on monitor refresh rates
     settings::UpdateFpsLimitMaximums();

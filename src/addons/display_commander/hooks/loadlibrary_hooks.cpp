@@ -300,6 +300,11 @@ FILETIME GetModuleFileTime(HMODULE hModule) {
 
 // Fills ModuleInfo from HMODULE using system calls. Call without holding g_module_srwlock.
 static void FillModuleInfoFromHandle(HMODULE hMod, const std::wstring& moduleName, ModuleInfo& out) {
+    {
+        // Known already: TryAddModuleUnderLock will not use it, and reading the file takes time.
+        utils::SRWLockShared lock(utils::g_module_srwlock);
+        if (g_module_handles.contains(hMod)) return;
+    }
     out.hModule = hMod;
     out.moduleName = moduleName;
     out.loadedBeforeHooks = false;
@@ -768,8 +773,9 @@ BOOL WINAPI GetModuleHandleExW_Detour(DWORD dwFlags, LPCWSTR lpModuleName, HMODU
     if ((dwFlags & k_from_address) == 0 && lpModuleName && *lpModuleName) {
         HMODULE override_handle = GetDlssOverrideHandle(lpModuleName);
         if (override_handle != nullptr) {
-            *phModule = override_handle;
-            return TRUE;
+            // By address, so that the reference is counted: the caller gives it back with FreeLibrary.
+            dwFlags |= k_from_address;
+            lpModuleName = reinterpret_cast<LPCWSTR>(override_handle);
         }
     }
     return GetModuleHandleExW_Original ? GetModuleHandleExW_Original(dwFlags, lpModuleName, phModule)
@@ -788,8 +794,9 @@ BOOL WINAPI GetModuleHandleExA_Detour(DWORD dwFlags, LPCSTR lpModuleName, HMODUL
         std::wstring wkey = ToLowerModuleName(lpModuleName);
         HMODULE override_handle = GetDlssOverrideHandle(wkey);
         if (override_handle != nullptr) {
-            *phModule = override_handle;
-            return TRUE;
+            // By address, so that the reference is counted: the caller gives it back with FreeLibrary.
+            dwFlags |= k_from_address;
+            lpModuleName = reinterpret_cast<LPCSTR>(override_handle);
         }
     }
     return GetModuleHandleExA_Original ? GetModuleHandleExA_Original(dwFlags, lpModuleName, phModule)

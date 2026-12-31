@@ -197,12 +197,6 @@ void EnsureXInputSetStateForTest() {
     }
 }
 
-float recenter(float value, float center) {
-    auto new_value = value - center;
-
-    return new_value / (1 + abs(center));
-}
-
 // Helper function to apply stick mapping and center calibration (reads params from shared_state)
 void ApplyThumbstickProcessing(
     XINPUT_STATE* pState,
@@ -250,8 +244,8 @@ void ApplyThumbstickProcessing(
 
     float lx = ShortToFloat(pState->Gamepad.sThumbLX);
     float ly = ShortToFloat(pState->Gamepad.sThumbLY);
-    lx = recenter(lx, left_center_x);
-    ly = recenter(ly, left_center_y);
+    lx = RecenterStickAxis(lx, left_center_x);
+    ly = RecenterStickAxis(ly, left_center_y);
     if (left_circular) {
         ProcessStickInputRadial(lx, ly, lmin_in_x, lmax_in_x, lmin_out_x, lmax_out_x);
     } else {
@@ -263,8 +257,8 @@ void ApplyThumbstickProcessing(
 
     float rx = ShortToFloat(pState->Gamepad.sThumbRX);
     float ry = ShortToFloat(pState->Gamepad.sThumbRY);
-    rx = recenter(rx, right_center_x);
-    ry = recenter(ry, right_center_y);
+    rx = RecenterStickAxis(rx, right_center_x);
+    ry = RecenterStickAxis(ry, right_center_y);
     if (right_circular) {
         ProcessStickInputRadial(rx, ry, rmin_in_x, rmax_in_x, rmin_out_x, rmax_out_x);
     } else {

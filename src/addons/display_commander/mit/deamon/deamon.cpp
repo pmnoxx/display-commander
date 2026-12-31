@@ -507,10 +507,11 @@ void RestoreAfterGameExit(const void* view) {
     DaemonLog("done");
 }
 
-// Exit codes >= 0xC0000000 (NTSTATUS errors, unhandled C++ / .NET exceptions): a 32-bit game without the large address
-// aware flag gets 2 GB and may have run out of it (ReShade texture uploads at 4K): offer to set the flag.
+// Exit codes 0xC..., 0xE... (NTSTATUS errors, unhandled C++ / .NET exceptions; 0xF... is exit(-1),
+// 0xCFFFFFFF a frozen game closed by Windows): a 32-bit game without the large address aware flag gets 2 GB and may have run out of it (ReShade texture uploads at 4K): offer to set the flag.
 void OfferLargeAddressAwarePatch(const std::wstring& image, DWORD exit_code) {
-    if (exit_code < 0xC0000000 || image.empty() || !IsLargeAddressAwareCandidate(image)) return;
+    if (exit_code < 0xC0000000 || exit_code >= 0xF0000000 || exit_code == 0xCFFFFFFF
+        || image.empty() || !IsLargeAddressAwareCandidate(image)) return;
     const wchar_t* slash = wcsrchr(image.c_str(), L'\\');
     const std::wstring exe = slash != nullptr ? slash + 1 : image;
     wchar_t code[16];

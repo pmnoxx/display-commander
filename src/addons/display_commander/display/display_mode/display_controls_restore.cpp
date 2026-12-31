@@ -5,6 +5,7 @@
 #include "display_controls_hdr.hpp"
 #include "display_controls_query_worker.hpp"
 #include "dm_host.hpp"
+#include "hooks/dxgi/dxgi_present_hooks.hpp"
 #include "utils/logging.hpp"
 #include "utils/srwlock_wrapper.hpp"
 
@@ -147,6 +148,12 @@ bool BeginModeRestore(const displays::Display& display) {
     DEVMODEW mode{};
     if (!ReadCurrentDevMode(display, mode)) {
         return false;
+    }
+    // In exclusive fullscreen the current mode is the one of the game, not of the desktop.
+    if (display_commanderhooks::dxgi::IsExclusiveFullscreen()) {
+        DEVMODEW desktop{};
+        desktop.dmSize = sizeof(desktop);
+        if (EnumDisplaySettingsExW(display.gdi_name.c_str(), ENUM_REGISTRY_SETTINGS, &desktop, 0) != FALSE) mode = desktop;
     }
     if (const PeerQuery peer = FindPeers(display.gdi_name.c_str()); peer.mode_pid != 0) {
         LogInfo("[display_controls] pid %u already changed %ls: exit restores its original %lux%lu @ %lu Hz",

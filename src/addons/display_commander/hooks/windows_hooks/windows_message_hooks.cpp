@@ -508,6 +508,11 @@ static bool IsMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
         exclusive_key_groups::MarkKeyDown(static_cast<int>(msg->wParam));
         return true;
     }
+    // A game that draws into a child window may ask for the messages of the parent.
+    if (filter_hwnd != nullptr
+        && GetAncestor(filter_hwnd, GA_ROOT) == GetAncestor(display_commanderhooks::GetGameWindow(), GA_ROOT)) {
+        filter_hwnd = nullptr;
+    }
     return ShouldSuppressMessage(filter_hwnd, msg->message) || IsBlockedBackgroundRawInput(msg)
            || GetDebugSuppressAllGetMessage();
 }
@@ -835,7 +840,7 @@ BOOL ClipCursor_Direct(const RECT* lpRect) {
 
 // Function to call GetAsyncKeyState directly without going through the hook
 SHORT GetAsyncKeyState_Direct(int vKey) {
-    if (g_reshade_module.load() == nullptr) {
+    if (g_reshade_module.load() == nullptr && !g_no_reshade_mode.load()) {  // ReShade has just been unloaded
         return 0;
     }
     CALL_GUARD_NO_TS();
@@ -905,7 +910,6 @@ void ApplyCursorLock(bool app_in_background) {
             SetCursor_Direct(LoadCursor(nullptr, IDC_ARROW));
         } else {
             ClipCursorToGameWindow();
-            RestoreClipCursor();
         }
     } else if (settings::g_mainTabSettings.unclip_cursor_enabled.GetValue()) {
         ReleaseOwnedClipCursor();
@@ -968,6 +972,10 @@ void ClipCursorToGameWindow() {
         if (GetWindowInfo(hwnd, &info)) {
             RECT window_rect = info.rcClient;
             AcquireSRWLockExclusive(&s_clip_lock);
+            // A smaller area of the game counts, a larger one does not let the cursor out.
+            if (RECT both{}; NonEmptyRect(s_last_clip_cursor) && IntersectRect(&both, &window_rect, &s_last_clip_cursor)) {
+                window_rect = both;
+            }
             RecordAppliedClipLocked(ClipCursor_Direct(&window_rect), &window_rect);
             ReleaseSRWLockExclusive(&s_clip_lock);
             LogInfo("ClipCursorToGameWindow: Clipped cursor to game client rect (%ld,%ld) to (%ld,%ld)",

@@ -172,8 +172,15 @@ float MapStickAxisValue(float value, float min_input, float max_input, float min
     return sign_val * (min_output + t * (max_output - min_output));
 }
 
+// The stick rests at `center`: full tilt stays full tilt in every direction.
+float RecenterStickAxis(float value, float center) {
+    return std::clamp((value - center) / (std::max)(1.0f - std::abs(center), 0.1f), -1.0f, 1.0f);
+}
+
 // Process stick input with radial mapping (one mapping applied to magnitude)
 void ProcessStickInputRadial(float& x, float& y, float min_input, float max_input, float min_output, float max_output) {
+    // Nothing to map: also keeps diagonals that go further than the circle.
+    if (min_input <= 0.0f && max_input == 1.0f && min_output <= 0.0f && max_output == 1.0f) return;
     float magnitude = std::sqrt(x * x + y * y);
     if (magnitude < 0.0001f) {
         x = 0.0f;
@@ -763,7 +770,7 @@ bool CreateDlssOverrideSubfolder(const std::string& subfolder_name, std::string*
         if (out_error) *out_error = "Could not determine DLSS override folder (LocalAppData unavailable).";
         return false;
     }
-    std::filesystem::path full = base / sanitized;
+    std::filesystem::path full = base / display_commander::utils::Utf8ToFilesystemPath(sanitized);
     std::error_code ec;
     if (std::filesystem::exists(full, ec)) {
         if (std::filesystem::is_directory(full, ec)) {

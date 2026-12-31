@@ -342,6 +342,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr_Detour(VkInstance
         result = reinterpret_cast<PFN_vkVoidFunction>(&vkGetDeviceProcAddr_Detour);
     }
     if (pName != nullptr && std::strcmp(pName, "vkAcquireFullScreenExclusiveModeEXT") == 0 && result != nullptr) {
+        // vulkan-1.dll does not export it: this is the only way to the real one.
+        g_real_vkAcquireFullScreenExclusiveModeEXT =
+            reinterpret_cast<PFN_vkAcquireFullScreenExclusiveModeEXT_t>(result);
         result = reinterpret_cast<PFN_vkVoidFunction>(&vkAcquireFullScreenExclusiveModeEXT_Detour);
     }
     return result;
@@ -355,6 +358,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr_Detour(VkDevice dev
     }
     PFN_vkVoidFunction result = vkGetDeviceProcAddr_Original(device, pName);
     if (pName != nullptr && std::strcmp(pName, "vkAcquireFullScreenExclusiveModeEXT") == 0 && result != nullptr) {
+        // vulkan-1.dll does not export it: this is the only way to the real one.
+        g_real_vkAcquireFullScreenExclusiveModeEXT =
+            reinterpret_cast<PFN_vkAcquireFullScreenExclusiveModeEXT_t>(result);
         result = reinterpret_cast<PFN_vkVoidFunction>(&vkAcquireFullScreenExclusiveModeEXT_Detour);
     }
     return result;

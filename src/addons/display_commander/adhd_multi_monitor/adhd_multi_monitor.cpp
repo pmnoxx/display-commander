@@ -185,7 +185,7 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
                 }
                 display_commanderhooks::SetWindowPos_Direct(hwnd, owner, rect.left, rect.top, width,
                                                              height, SWP_NOACTIVATE);
-                ShowWindow_Direct(hwnd, SW_SHOW);
+                ShowWindow_Direct(hwnd, SW_SHOWNA);  // SW_SHOW would take the focus from the game
             }
         }
 

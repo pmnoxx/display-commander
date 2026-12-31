@@ -162,19 +162,17 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
             if (imgui.IsKeyDown(static_cast<int>(ImGuiKey_LeftCtrl)) || imgui.IsKeyDown(static_cast<int>(ImGuiKey_RightCtrl))) {
                 remapper.clear_all_remaps();
                 LogInfo("RemappingWidget::DrawRemappingSettings() - Cleared all remappings");
-            } else {
-                imgui.TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Hold Ctrl and click to confirm");
             }
         }
+        if (imgui.IsItemHovered()) imgui.SetTooltipEx("Hold Ctrl and click");
         imgui.SameLine();
-        if (imgui.Button("Reset Counters")) {
+        if (imgui.Button("Reset Counters##Remapping")) {
             if (imgui.IsKeyDown(static_cast<int>(ImGuiKey_LeftCtrl)) || imgui.IsKeyDown(static_cast<int>(ImGuiKey_RightCtrl))) {
                 ResetTriggerCounters();
                 LogInfo("RemappingWidget::DrawRemappingSettings() - Reset all trigger counters");
-            } else {
-                imgui.TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Hold Ctrl and click to confirm");
             }
         }
+        if (imgui.IsItemHovered()) imgui.SetTooltipEx("Hold Ctrl and click");
         imgui.Unindent();
     }
 }
@@ -644,7 +642,8 @@ void RemappingWidget::ResetDialogState() {
     dialog_state_.selected_remap_type = 0;
     dialog_state_.selected_gamepad_button = 0;
     dialog_state_.selected_keyboard_key = 0;
-    dialog_state_.selected_input_method = 0;
+    dialog_state_.selected_input_method =
+        static_cast<int>(input_remapping::InputRemapper::get_instance().get_default_input_method());
     dialog_state_.selected_gamepad_target_button = 0;
     dialog_state_.selected_action = 0;
     dialog_state_.hold_mode = true;

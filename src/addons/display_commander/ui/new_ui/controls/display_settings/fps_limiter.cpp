@@ -158,12 +158,10 @@ void DrawQuickFpsLimitChanger(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
     const float selected_epsilon = 0.002f;
-    auto window_state = ::g_window_state.load();
-    double refresh_hz = window_state ? window_state->current_monitor_refresh_rate.ToHz() : 0.0;
-    if (refresh_hz <= 0.0) {
-        // The window state is only filled when a swapchain is created.
-        const HMONITOR monitor = MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY);
-        const auto displays = display_cache::g_displayCache.GetDisplays();  // keeps the entries alive
+    double refresh_hz = 0.0;
+    // Not from the window state: that one is not updated when the window moves to another monitor.
+    const HMONITOR monitor = MonitorFromWindow(display_commanderhooks::GetGameWindow(), MONITOR_DEFAULTTOPRIMARY);
+    if (const auto displays = display_cache::g_displayCache.GetDisplays()) {  // keeps the entries alive
         for (const auto& display : *displays) {
             if (display->monitor_handle == monitor) refresh_hz = display->current_refresh_rate.ToHz();
         }

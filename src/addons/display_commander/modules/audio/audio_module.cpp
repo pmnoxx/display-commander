@@ -455,7 +455,10 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
 
         for (int i = 0; i < static_cast<int>(s_audio_device_names.size()); ++i) {
             bool selected = (s_selected_audio_device_index == i + 1);
-            if (imgui.Selectable(s_audio_device_names[i].c_str(), selected)) {
+            imgui.PushID(i);  // two devices can have the same name
+            const bool clicked = imgui.Selectable(s_audio_device_names[i].c_str(), selected);
+            imgui.PopID();
+            if (clicked) {
                 if (i >= 0 && static_cast<size_t>(i) < s_audio_device_ids.size()) {
                     if (SetAudioOutputDeviceForCurrentProcess(s_audio_device_ids[i])) {
                         s_selected_audio_device_index = i + 1;
@@ -626,9 +629,7 @@ void DrawOverlayVUBars(display_commander::ui::IImGuiWrapper& imgui, bool show_to
 }
 
 void DrawOverlay(display_commander::ui::IImGuiWrapper& imgui) {
-    if (settings::g_mainTabSettings.show_overlay_vu_bars.GetValue()) {
-        DrawOverlayVUBars(imgui, false);
-    }
+    DrawOverlayVUBars(imgui, false);
 }
 
 void DrawMainTabInline(display_commander::ui::IImGuiWrapper& imgui, reshade::api::effect_runtime* runtime) {

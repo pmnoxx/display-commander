@@ -216,9 +216,27 @@ void InputRemapper::add_default_chords() {
 }
 
 void InputRemapper::remove_default_chords() {
+    const auto take_defaults = [this] {
+        utils::SRWLockExclusive lock(_srwlock);
+        std::vector<std::shared_ptr<ButtonRemap>> taken;
+        std::ranges::copy_if(_remappings, std::back_inserter(taken), &ButtonRemap::is_default_chord);
+        std::erase_if(_remappings, [](const auto& remap) { return remap->is_default_chord; });
+        _removed_buttons = 0;  // switched on again, all of them come back
+        return taken;
+    };
+    // Those that the user has changed stay: compared with new ones.
+    const auto old = take_defaults();
+    add_default_chords();
+    const auto factory = take_defaults();
     utils::SRWLockExclusive lock(_srwlock);
-    std::erase_if(_remappings, [](const auto& remap) { return remap->is_default_chord; });
-    _removed_buttons = 0;  // switched on again, all of them come back
+    for (const auto& remap : old) {
+        const bool unchanged = std::ranges::any_of(factory, [&remap](const auto& other) {
+            return other->gamepad_button == remap->gamepad_button && other->remap_type == remap->remap_type
+                   && other->action_name == remap->action_name && other->enabled == remap->enabled
+                   && other->hold_mode == remap->hold_mode && other->chord_mode == remap->chord_mode;
+        });
+        if (!unchanged) store_remap(*remap);
+    }
     save_settings();
 }
 
@@ -297,6 +315,7 @@ void InputRemapper::set_remapping_enabled(bool enabled) {
 
     // Save the setting to config immediately
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "Enabled", enabled);
+    display_commander::config::save_config("Input remapping");
 }
 
 void InputRemapper::set_block_input_on_home_button(bool enabled) {
@@ -304,13 +323,16 @@ void InputRemapper::set_block_input_on_home_button(bool enabled) {
 
     // Save the setting to config immediately
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "BlockInputOnHomeButton", enabled);
+    display_commander::config::save_config("Input remapping");
 
     LogInfo("InputRemapper::set_block_input_on_home_button() - Block input on home button %s",
             enabled ? "enabled" : "disabled");
 }
 
 void InputRemapper::set_default_input_method(KeyboardInputMethod method) {
+    utils::SRWLockExclusive lock(_srwlock);
     _default_input_method = method;
+    save_settings();
     LogInfo("InputRemapper::set_default_input_method() - Set to %s", get_keyboard_input_method_name(method).c_str());
 }
 
@@ -340,7 +362,7 @@ void InputRemapper::load_settings() {
     // Load default input method
     int default_method = static_cast<int>(_default_input_method);  // Get current default value
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "DefaultMethod", default_method);
-    _default_input_method = static_cast<KeyboardInputMethod>(default_method);
+    _default_input_method = static_cast<KeyboardInputMethod>(std::clamp(default_method, 0, 3));
 
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "RemovedButtons", _removed_buttons);
 
@@ -484,6 +506,7 @@ void InputRemapper::save_settings() {
         }
     }
 
+    display_commander::config::save_config("Input remapping");
     LogInfo("InputRemapper::save_settings() - Saved %zu remappings", _remappings.size());
 }
 
@@ -674,7 +697,7 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
 void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index) {
     // Also when it was switched off meanwhile: what went down must come up.
     const auto remap = get_button_remap(gamepad_button);
-    if (remap == nullptr || !remap->hold_mode) return;
+    if (remap == nullptr) return;
 
     // Home mapped to the Display Commander UI toggle: the action runs on Home RELEASE, optionally only if no other button
     // was pressed while Home was held.
@@ -690,6 +713,8 @@ void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index)
         }
         return;
     }
+
+    if (!remap->hold_mode) return;
 
     // A key that went down must come up, also when Home of a chord was let go first.
     if (remap->is_pressed.exchange(false) && remap->remap_type == RemapType::Keyboard

@@ -78,6 +78,12 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
     LogInfoThrottled(1, "NvAPI_D3D_SetLatencyMarker_Detour: First call for frame %llu",
                      g_global_frame_id.load(std::memory_order_acquire));
 
+    // NVIDIA allows each marker once per frame number: the driver does not get it again. 0 is a game without numbers.
+    if (marker_type >= 0 && marker_type < static_cast<int>(kLatencyMarkerTypeCountFirstSix) && frame_id != 0) {
+        static std::atomic<uint64_t> s_last_frame[kFrameDataBufferSize][kLatencyMarkerTypeCountFirstSix];
+        if (s_last_frame[frame_id % kFrameDataBufferSize][marker_type].exchange(frame_id) == frame_id) return 0;
+    }
+
     // Mark native Reflex as active when we see SetLatencyMarker from game or Streamline (sl.chi/sl.reflex).
     // Without this, g_native_reflex_detected stays false and IsNativeReflexActive() is false, so
     // SetSleepMode_Detour and Sleep_Detour return early and never forward to the driver, preventing
@@ -105,14 +111,7 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
         g_latency_marker_buffer_per_type[marker_type].store(frame_id, std::memory_order_relaxed);
         g_latency_marker_buffer[slot].frame_id.store(frame_id, std::memory_order_relaxed);
         g_latency_marker_buffer[slot].marker_time_ns[marker_type].store(now_ns, std::memory_order_relaxed);
-        if (g_latency_marker_buffer[slot].frame_id_by_marker_type[marker_type].load(std::memory_order_relaxed)
-            != frame_id) {
-            g_latency_marker_buffer[slot].frame_id_by_marker_type[marker_type].store(
-                frame_id,std::memory_order_relaxed);
-        } else {
-            // skip FIXME
-           return 0;
-        }
+        g_latency_marker_buffer[slot].frame_id_by_marker_type[marker_type].store(frame_id, std::memory_order_relaxed);
     }
 
     int result = 0;

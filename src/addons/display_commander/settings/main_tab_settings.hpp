@@ -169,7 +169,8 @@ class MainTabSettings {
     ui::new_ui::IntSetting gpu_measurement_enabled;
 
     // Display Information
-    /** Extended device ID of the target display (for window move, Win+Left/Right, etc.). */
+    /** Extended device ID of the display the user picked (for window move, Win+Left/Right, etc.), empty: the one the game
+     * is on. Up to 1.26 the first display was saved without being asked, in keys that are not read any more. */
     ui::new_ui::StringSetting target_extended_display_device_id;
     ui::new_ui::StringSetting selected_extended_display_device_id;
 

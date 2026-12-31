@@ -407,7 +407,7 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
                     display_commander::widgets::xinput_widget::ControllerState::Unconnected;
             }
         }
-        if (dwUserIndex == 0) {
+        if (dwUserIndex == 0 && result != ERROR_DEVICE_NOT_CONNECTED) {
             LogErrorThrottled(10, "XXX XInput Controller %lu: %s failed with error %lu (Perhaps disable steam input?)",
                               dwUserIndex, error_function_name, result);
         }

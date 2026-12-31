@@ -105,7 +105,7 @@ static std::atomic<bool> g_nvll_vk_has_applied_params{false};
 static NvLL_VK_Status ApplySleepMode(void* device, const NVLL_VK_SET_SLEEP_MODE_PARAMS& game) {
     NVLL_VK_SET_SLEEP_MODE_PARAMS params = game;
     if (ShouldOverrideGameReflex()) {
-        const float fps_limit = GetTargetFps();
+        const float fps_limit = GetReflexFpsLimit();
         params.bLowLatencyMode = ShouldReflexLowLatencyBeEnabled();
         params.bLowLatencyBoost = ShouldReflexBoostBeEnabled();
         params.minimumIntervalUs =

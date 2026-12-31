@@ -515,7 +515,7 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
 
         OverlayScalarTableBegin(imgui);
         if (show_fg_mode) {
-            if (any_dlss_active && fg_mode >= 2) {
+            if ((any_dlss_active || GetMeasuredFgMode() >= 2) && fg_mode >= 2) {
                 OverlayTableRow_Text(imgui, label_mode, "FG", "Frame gen", show_tooltips, nullptr, "%dx", fg_mode);
             } else {
                 OverlayTableRow_TextColored(imgui, label_mode, "FG", "Frame gen", ui::colors::TEXT_DIMMED, show_tooltips,

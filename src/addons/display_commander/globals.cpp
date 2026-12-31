@@ -46,6 +46,7 @@
 
 // Libraries <NGX>
 #include "../../../external/nvidia-dlss/include/nvsdk_ngx_defs.h"
+#include "swapchain_events.hpp"
 
 // Global variables
 // UI mode removed - now using new tab system
@@ -1254,7 +1255,7 @@ DLSSGSummaryLite GetDLSSGSummaryLite() {
             summary.fg_mode = kDlssGFgModeActiveUnknown;
         }
     } else {
-        summary.fg_mode = kDlssGFgModeOff;
+        summary.fg_mode = GetMeasuredFgMode();
     }
     return summary;
 }

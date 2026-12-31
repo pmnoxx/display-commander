@@ -800,8 +800,9 @@ static bool GetDLSSGMultiFrameCount(unsigned int& out) {
 DLSSGSummary GetDLSSGSummary() {
     DLSSGSummary summary;
     auto preset_value_to_label = [](int preset_value) -> std::string {
+        preset_value &= 0x7FFFFFFF;  // The driver sets the top bit when the NVIDIA app overrides the preset
         if (preset_value == 0) return "DLSS Default (0)";
-        if (preset_value > 0) {
+        if (preset_value <= 26) {
             char buffer[32];
             snprintf(buffer, sizeof(buffer), "Preset %c (%d)", 'A' + preset_value - 1, preset_value);
             return std::string(buffer);

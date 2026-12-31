@@ -16,6 +16,7 @@
 #include <vector>
 #include "../../globals.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
+#include "../../settings/main_tab_settings.hpp"
 #include "../../utils/logging.hpp"
 #include "../../utils/srwlock_registry.hpp"
 #include "../../utils/srwlock_wrapper.hpp"
@@ -274,6 +275,12 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     LogInfo("WM_SYSCOMMAND: Suppressing minimize command - HWND: 0x%p", hwnd);
                     return true;  // Suppress the message
                 }
+            }
+            // SetThreadExecutionState keeps the display on, but not the screen saver away.
+            if ((wParam & 0xFFF0) == SC_SCREENSAVE
+                && static_cast<ScreensaverMode>(settings::g_mainTabSettings.screensaver_mode.GetValue())
+                       != ScreensaverMode::kDefault) {
+                return true;
             }
             break;
         }

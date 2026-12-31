@@ -40,6 +40,7 @@ int GetAspectWidthValue(int display_width);
 // Map one signed axis: input [min_input, max_input] -> output [min_output, max_output] (0-1 ranges)
 float MapStickAxisValue(float value, float min_input, float max_input, float min_output, float max_output);
 // Radial: one mapping applied to magnitude
+float RecenterStickAxis(float value, float center);
 void ProcessStickInputRadial(float& x, float& y, float min_input, float max_input, float min_output, float max_output);
 // Square: separate mapping per axis
 void ProcessStickInputSquare(float& x, float& y, float min_in_x, float max_in_x, float min_out_x, float max_out_x,

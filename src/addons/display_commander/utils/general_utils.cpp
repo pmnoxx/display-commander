@@ -172,6 +172,11 @@ float MapStickAxisValue(float value, float min_input, float max_input, float min
     return sign_val * (min_output + t * (max_output - min_output));
 }
 
+// The stick rests at `center`: full tilt stays full tilt in every direction.
+float RecenterStickAxis(float value, float center) {
+    return std::clamp((value - center) / (std::max)(1.0f - std::abs(center), 0.1f), -1.0f, 1.0f);
+}
+
 // Process stick input with radial mapping (one mapping applied to magnitude)
 void ProcessStickInputRadial(float& x, float& y, float min_input, float max_input, float min_output, float max_output) {
     float magnitude = std::sqrt(x * x + y * y);

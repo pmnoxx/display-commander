@@ -781,8 +781,8 @@ void XInputWidget::DrawStickStates(display_commander::ui::IImGuiWrapper& imgui, 
 
     float left_center_x = g_shared_state->left_stick_center_x.load();
     float left_center_y = g_shared_state->left_stick_center_y.load();
-    float lx_recentered = lx - left_center_x;
-    float ly_recentered = ly - left_center_y;
+    float lx_recentered = RecenterStickAxis(lx, left_center_x);
+    float ly_recentered = RecenterStickAxis(ly, left_center_y);
 
     float lx_final = lx_recentered;
     float ly_final = ly_recentered;
@@ -829,8 +829,8 @@ void XInputWidget::DrawStickStates(display_commander::ui::IImGuiWrapper& imgui, 
     // Apply center calibration (recenter the stick)
     float right_center_x = g_shared_state->right_stick_center_x.load();
     float right_center_y = g_shared_state->right_stick_center_y.load();
-    float rx_recentered = rx - right_center_x;
-    float ry_recentered = ry - right_center_y;
+    float rx_recentered = RecenterStickAxis(rx, right_center_x);
+    float ry_recentered = RecenterStickAxis(ry, right_center_y);
 
     float rx_final = rx_recentered;
     float ry_final = ry_recentered;

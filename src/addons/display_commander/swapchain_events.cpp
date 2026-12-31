@@ -402,7 +402,38 @@ void HandleOnPresentEnd() {
     }
 }
 
+// Frame generation that tells us nothing (FSR, XeSS): shown frames per frame of the game, counted.
+static std::atomic<uint32_t> g_shown_frames{0};
+static std::atomic<int> g_measured_fg_mode{kDlssGFgModeOff};
+static std::atomic<LONGLONG> g_measured_fg_mode_ns{0};
+
+int GetMeasuredFgMode() {
+    // Without new frames of the game (no Reflex markers in menus, for example) the last result says nothing.
+    return utils::get_now_ns() - g_measured_fg_mode_ns.load() < utils::SEC_TO_NS ? g_measured_fg_mode.load()
+                                                                                 : kDlssGFgModeOff;
+}
+
+static void MeasureFgMode(LONGLONG now_ns) {
+    constexpr uint32_t kFrames = 30;
+    static uint32_t frames = 0;
+    static uint32_t shown_before = 0;
+    if (++frames < kFrames) {
+        return;
+    }
+    frames = 0;
+    const uint32_t shown = g_shown_frames.load();
+    const float ratio = static_cast<float>(shown - shown_before) / kFrames;
+    shown_before = shown;
+    const int multiplier = static_cast<int>(ratio + 0.5f);
+    // Anything in between: it was switched on or off meanwhile, the next frames will tell.
+    if (std::abs(ratio - static_cast<float>(multiplier)) < 0.15f) {
+        g_measured_fg_mode = multiplier >= 2 && multiplier <= 6 ? multiplier : kDlssGFgModeOff;
+    }
+    g_measured_fg_mode_ns = now_ns;
+}
+
 void RecordFrameTime() {
+    g_shown_frames.fetch_add(1);
     static LONGLONG previous_ns = utils::get_now_ns();
     LONGLONG now_ns = utils::get_now_ns();
     const double elapsed = static_cast<double>(now_ns - previous_ns) / static_cast<double>(utils::SEC_TO_NS);
@@ -424,6 +455,7 @@ void RecordNativeFrameTime() {
         PerfSample sample{.dt = static_cast<float>(dt)};
         g_native_frame_time_ring.Record(sample);
         previous_ns = now_ns;
+        MeasureFgMode(now_ns);
     }
 }
 
@@ -984,7 +1016,7 @@ void OnPresentUpdateAfter2(bool frame_generation_aware) {
             s_reflex_enable_current_frame.store(true);
             // Apply sleep mode opportunistically each frame to reflect current
             // toggles
-            float target_fps = GetTargetFps();
+            float target_fps = GetReflexFpsLimit();
             if (s_fps_limiter_mode.load() != FpsLimiterMode::kReflex) {
                 target_fps = 0.0f;
             }
@@ -1066,7 +1098,7 @@ float GetTargetFps() {
     }
     // Pre-FG limit caps real frames; the limiter works in output FPS, so scale it by the FG multiplier. With FG off
     // (menus before a save loads) it is a plain limit.
-    // shortcut: DLSS-G only (fg_mode from NGX); FSR / XeSS frame generation do not report a multiplier.
+    // shortcut: FSR / XeSS frame generation is only noticed in games with Reflex markers (GetMeasuredFgMode).
     const float pre_fg_fps = settings::g_mainTabSettings.fps_limit_pre_fg.GetValue();
     if (settings::g_mainTabSettings.fps_limit_pre_fg_enabled.GetValue() && pre_fg_fps >= 10.0f) {
         const int fg_mode = GetDLSSGSummaryLite().fg_mode;
@@ -1074,6 +1106,13 @@ float GetTargetFps() {
         target_fps = target_fps > 0.0f ? (std::min)(target_fps, pre_fg_output_fps) : pre_fg_output_fps;
     }
     return target_fps;
+}
+
+float GetReflexFpsLimit() {
+    const float fps = GetTargetFps();
+    const int fg_mode = GetMeasuredFgMode();
+    const bool dlss_generates = utils::get_now_ns() - g_dlssg_last_generate_ns.load() < utils::SEC_TO_NS;
+    return fg_mode >= 2 && !dlss_generates ? fps / static_cast<float>(fg_mode) : fps;
 }
 
 static OnPresentReflexMode GetEffectiveReflexMode() {

@@ -99,6 +99,11 @@ void RecordFrameTime();
 // Similar to RecordFrameTime but specifically for native Present frames
 void RecordNativeFrameTime();
 
+// Multiplier as in DLSSGSummaryLite::fg_mode, from counting; for frame generation that is not DLSS.
+int GetMeasuredFgMode();
+// The limit for the Reflex limiter of the driver. It counts shown frames, but only knows of those that DLSS generates.
+float GetReflexFpsLimit();
+
 // ============================================================================
 // TIMING VARIABLES
 // ============================================================================

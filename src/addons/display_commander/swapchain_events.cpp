@@ -150,14 +150,12 @@ bool OnCreateResourceViewFlipUpgrade(reshade::api::device* /*device*/, reshade::
     return false;
 }
 
+static std::atomic<int> g_device_count{0};
+
 void OnInitDevice(reshade::api::device* device) {
     CALL_GUARD_NO_TS();
     LogInfo("OnInitDevice: device: %p", device);
-    // Device initialization tracking
-    if (device == nullptr) {
-        return;
-    }
-    // Add any initialization logic here if needed
+    g_device_count.fetch_add(1);
 }
 
 void OnDestroyDevice(reshade::api::device* device) {
@@ -175,21 +173,10 @@ void OnDestroyDevice(reshade::api::device* device) {
     IUnknown* expected = static_cast<IUnknown*>(native);
     g_last_nvapi_sleep_mode_dev_ptr.compare_exchange_strong(expected, nullptr);
 
-    // Clean up NGX handle tracking
-    CleanupNGXHooks();
+    // Games also create and destroy helper devices; those have nothing to do with the DLSS features.
+    if (g_device_count.fetch_sub(1) <= 1) CleanupNGXHooks();
 
     display_commander::frame_ready::OnDestroyDevice(device);
-
-    // Clean up device-specific resources
-    // Note: Most cleanup is handled in DLL_PROCESS_DETACH, but this provides
-    // device-specific cleanup when a device is destroyed during runtime
-
-    // Reset any device-specific state (if needed in future)
-
-    // Clean up any device-specific resources that need immediate cleanup
-    // (Most resources are cleaned up in DLL_PROCESS_DETACH)
-
-    //     LogInfo("Device cleanup completed");
 }
 
 void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {

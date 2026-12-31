@@ -1634,6 +1634,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDev
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d12_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D12_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice);
     }
@@ -1645,6 +1646,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDev
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d11_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D11_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice);
     }
@@ -1741,6 +1743,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice)
     CALL_GUARD_NO_TS();
     g_ngx_counters.vulkan_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_VULKAN_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice);
     }

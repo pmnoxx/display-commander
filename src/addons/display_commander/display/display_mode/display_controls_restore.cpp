@@ -9,10 +9,11 @@
 #include "utils/srwlock_wrapper.hpp"
 
 // Libraries <standard C++>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <iterator>
 #include <string>
-#include <vector>
 
 // Libraries <Windows.h>
 #include <Windows.h>
@@ -22,17 +23,6 @@ namespace {
 
 SRWLOCK g_restore_lock = SRWLOCK_INIT;
 DisplayControlsRestoreState g_restore{};
-bool g_baseline_mode_captured = false;
-DEVMODEW g_baseline_mode{};
-wchar_t g_baseline_device[32]{};
-
-// Per-display HDR start state and applied mark. Guarded by g_restore_lock. Kept for the whole game session.
-struct HdrDisplayState {
-    std::wstring device;
-    bool start_enabled = false;
-    bool applied = false;
-};
-std::vector<HdrDisplayState> g_hdr_states;
 
 std::atomic<bool> g_game_closing{false};
 
@@ -47,184 +37,61 @@ void CopyDeviceName(wchar_t (&dest)[32], const std::wstring& gdi_name) {
     wcsncpy_s(dest, gdi_name.c_str(), _TRUNCATE);
 }
 
-// Another running game with this module published a mode restore for `device` (it changed that display's mode).
-struct PeerModeQuery {
+// Another running game with this module that changed the mode / HDR of `device` (spec: Several games).
+struct PeerQuery {
     const wchar_t* device = nullptr;
-    uint32_t pid = 0;
-    DEVMODEW original{};  // that game's restore target: the mode from before the first game changed it
+    uint32_t mode_pid = 0;  // 0: none
+    DEVMODEW mode{};        // that game's restore target: the mode from before the first game changed it
+    uint32_t hdr_pid = 0;
+    uint32_t hdr_restore_to = 0;
 };
 
-bool FindPeerHoldingMode(const wchar_t* device, PeerModeQuery& query) {
-    query.device = device;
+PeerQuery FindPeers(const wchar_t* device) {
+    PeerQuery query{device};
     host_exit::ForEachPeer(
         "display_controls",
         [](uint32_t pid, const void* data, size_t size, void* user) {
-            auto& q = *static_cast<PeerModeQuery*>(user);
-            if (q.pid != 0 || size != sizeof(DisplayControlsRestoreState)) {
+            auto& q = *static_cast<PeerQuery*>(user);
+            if (size != sizeof(DisplayControlsRestoreState)) {
                 return;
             }
             const auto& peer = *static_cast<const DisplayControlsRestoreState*>(data);
-            if (peer.valid == 1 && peer.mode_valid == 1 && _wcsicmp(peer.device, q.device) == 0) {
-                q.pid = pid;
-                q.original = peer.mode;
+            if (peer.valid != 1) {
+                return;
+            }
+            if (q.mode_pid == 0 && peer.mode_valid == 1 && _wcsicmp(peer.device, q.device) == 0) {
+                q.mode_pid = pid;
+                q.mode = peer.mode;
+            }
+            for (const HdrRestoreEntry& entry : peer.hdr) {
+                if (q.hdr_pid == 0 && entry.restore_to != 0 && _wcsicmp(entry.device, q.device) == 0) {
+                    q.hdr_pid = pid;
+                    q.hdr_restore_to = entry.restore_to;
+                }
             }
         },
         &query);
-    return query.pid != 0;
+    return query;
 }
 
-// Spec: Several games. A game that changed the display first knows the mode from before any change; use it.
-DEVMODEW OriginalMode(const std::wstring& device, const DEVMODEW& before_own_change) {
-    PeerModeQuery peer;
-    if (!FindPeerHoldingMode(device.c_str(), peer)) {
-        return before_own_change;
-    }
-    LogInfo("[display_controls] pid %u already changed %ls: exit restores its original %lux%lu @ %lu Hz", peer.pid,
-            device.c_str(), peer.original.dmPelsWidth, peer.original.dmPelsHeight, peer.original.dmDisplayFrequency);
-    return peer.original;
-}
-
-HdrDisplayState* FindHdrStateLocked(const std::wstring& gdi_name) {
-    for (HdrDisplayState& state : g_hdr_states) {
-        if (state.device == gdi_name) {
-            return &state;
+// Caller holds g_restore_lock. restore_to 0: a free entry.
+HdrRestoreEntry* FindHdrEntryLocked(const wchar_t* gdi_name) {
+    for (HdrRestoreEntry& entry : g_restore.hdr) {
+        if (entry.restore_to != 0 && _wcsicmp(entry.device, gdi_name) == 0) {
+            return &entry;
         }
     }
     return nullptr;
 }
 
-// Rewrites g_restore.hdr from the applied marks and recomputes g_restore.valid. Caller holds g_restore_lock.
-void RebuildHdrRestoreLocked() {
-    for (HdrRestoreEntry& entry : g_restore.hdr) {
-        entry = {};
-    }
-    size_t count = 0;
-    for (const HdrDisplayState& state : g_hdr_states) {
-        if (!state.applied) {
-            continue;
-        }
-        if (count >= kMaxHdrRestores) {
-            LogWarn("[display_controls] too many HDR restores; %ls not restored on exit", state.device.c_str());
-            continue;
-        }
-        HdrRestoreEntry& entry = g_restore.hdr[count++];
-        CopyDeviceName(entry.device, state.device);
-        entry.restore_to = state.start_enabled ? 1u : 2u;
-    }
-    g_restore.valid = (g_restore.mode_valid == 1 || count > 0) ? 1u : 0u;
-}
-
-void UpdatePublishedRestoreAfterAccept(const displays::Display& display, const PendingConfirm& pending,
-                                       bool mode_changed) {
-    // The module made the pending HDR change, so the display is applied when it now differs from its start state.
-    const bool hdr_pending = pending.had_hdr_snapshot && !pending.hdr_device.empty();
-    bool hdr_supported = false;
-    bool hdr_enabled = false;
-    const bool hdr_known = hdr_pending && QueryWindowsHdr(pending.hdr_device, hdr_supported, hdr_enabled)
-                           && hdr_supported;
-
-    utils::SRWLockExclusive lock(g_restore_lock);
-    if (mode_changed && g_baseline_mode_captured) {
-        CopyDeviceName(g_restore.device, g_baseline_device);
-        g_restore.mode = g_baseline_mode;
-        g_restore.mode.dmSize = sizeof(g_restore.mode);
-        g_restore.mode_valid = 1;
-    }
-    if (hdr_known) {
-        if (HdrDisplayState* state = FindHdrStateLocked(pending.hdr_device)) {
-            state->applied = hdr_enabled != state->start_enabled;
-        }
-    }
-    RebuildHdrRestoreLocked();
-    if (g_restore.mode_valid == 1 && g_restore.device[0] == L'\0') {
-        CopyDeviceName(g_restore.device, display.gdi_name);
-    }
-}
-
-}  // namespace
-
-void CaptureBaselineModeIfNeeded(const displays::Display& display) {
-    {
-        utils::SRWLockShared lock(g_restore_lock);
-        if (g_baseline_mode_captured) {
-            return;
-        }
-    }
-    DEVMODEW mode{};
-    if (!ReadCurrentDevMode(display, mode)) {
-        return;
-    }
-    mode = OriginalMode(display.gdi_name, mode);
-    utils::SRWLockExclusive lock(g_restore_lock);
-    if (g_baseline_mode_captured) {
-        return;
-    }
-    g_baseline_mode = mode;
-    CopyDeviceName(g_baseline_device, display.gdi_name);
-    g_baseline_mode_captured = true;
-}
-
-void PublishModeRestoreFromBaseline(const displays::Display& display) {
-    utils::SRWLockExclusive lock(g_restore_lock);
-    if (!g_baseline_mode_captured) {
-        return;
-    }
-    CopyDeviceName(g_restore.device, g_baseline_device);
-    g_restore.mode = g_baseline_mode;
-    g_restore.mode.dmSize = sizeof(g_restore.mode);
-    g_restore.mode_valid = 1;
-    if (g_restore.device[0] == L'\0') {
-        CopyDeviceName(g_restore.device, display.gdi_name);
-    }
-    g_restore.valid = 1;
-}
-
-bool CaptureHdrStartState(const std::wstring& gdi_name, bool current_enabled) {
-    utils::SRWLockExclusive lock(g_restore_lock);
-    if (const HdrDisplayState* state = FindHdrStateLocked(gdi_name)) {
-        return state->start_enabled;
-    }
-    g_hdr_states.push_back({gdi_name, current_enabled, false});
-    LogInfo("[display_controls] HDR start state %s on %ls", current_enabled ? "on" : "off", gdi_name.c_str());
-    return current_enabled;
-}
-
-bool IsHdrApplied(const std::wstring& gdi_name) {
-    utils::SRWLockShared lock(g_restore_lock);
-    const HdrDisplayState* state = FindHdrStateLocked(gdi_name);
-    return state != nullptr && state->applied;
-}
-
-void MarkHdrApplied(const std::wstring& gdi_name) {
-    {
-        utils::SRWLockExclusive lock(g_restore_lock);
-        HdrDisplayState* state = FindHdrStateLocked(gdi_name);
-        if (state == nullptr) {
-            return;
-        }
-        state->applied = true;
-        RebuildHdrRestoreLocked();
-    }
-    PublishRestoreState();
-}
-
-void ClearHdrApplied(const std::wstring& gdi_name) {
-    {
-        utils::SRWLockExclusive lock(g_restore_lock);
-        HdrDisplayState* state = FindHdrStateLocked(gdi_name);
-        if (state == nullptr || !state->applied) {
-            return;
-        }
-        state->applied = false;
-        RebuildHdrRestoreLocked();
-    }
-    PublishRestoreState();
-}
-
 void PublishRestoreState() {
     DisplayControlsRestoreState state{};
     {
-        utils::SRWLockShared lock(g_restore_lock);
+        utils::SRWLockExclusive lock(g_restore_lock);
+        g_restore.valid = g_restore.mode_valid;
+        for (const HdrRestoreEntry& entry : g_restore.hdr) {
+            g_restore.valid |= entry.restore_to != 0 ? 1u : 0u;
+        }
         state = g_restore;
     }
     if (state.valid != 1) {
@@ -234,39 +101,114 @@ void PublishRestoreState() {
     host_exit::Publish("display_controls", state);
 }
 
-void ClearRestorePublish() {
-    {
-        utils::SRWLockExclusive lock(g_restore_lock);
-        g_restore = {};
-        // Start states stay for the session; disable drops the applied marks with the publish.
-        for (HdrDisplayState& state : g_hdr_states) {
-            state.applied = false;
-        }
-        g_baseline_mode_captured = false;
-        g_baseline_mode = {};
-        g_baseline_device[0] = L'\0';
+// Puts saved.mode back on its display, unless another running game still changes that display: the last one does it.
+void RestoreMode(const DisplayControlsRestoreState& saved, void (*log)(const char* line)) {
+    if (saved.mode_valid != 1 || saved.device[0] == L'\0') {
+        return;
     }
-    host_exit::Clear("display_controls");
+    if (const PeerQuery peer = FindPeers(saved.device); peer.mode_pid != 0) {
+        char line[128];
+        std::snprintf(line, sizeof(line), "display mode restore left to pid %u (it still changes this display)",
+                      peer.mode_pid);
+        log(line);
+        return;
+    }
+    DEVMODEW current{};
+    if (!ReadCurrentDevModePhysical(saved.device, current) || ModesEqual(current, saved.mode)) {
+        return;
+    }
+    DEVMODEW mode = saved.mode;
+    mode.dmSize = sizeof(mode);
+    const LONG rc = win32_direct::ChangeDisplaySettingsExW(saved.device, &mode, nullptr, 0, nullptr);
+    log(rc == DISP_CHANGE_SUCCESSFUL ? "display mode restored" : "display mode restore failed");
 }
 
-void OnConfirmAccepted(const displays::Display& display, const PendingConfirm& pending) {
-    const bool mode_changed = pending.revert_mode_was_applied;
-    if (mode_changed) {
-        bool captured = false;
-        {
-            utils::SRWLockShared lock(g_restore_lock);
-            captured = g_baseline_mode_captured;
-        }
-        const DEVMODEW original = captured ? DEVMODEW{} : OriginalMode(pending.device, pending.revert_mode);
-        utils::SRWLockExclusive lock(g_restore_lock);
-        if (!g_baseline_mode_captured) {
-            g_baseline_mode = original;
-            CopyDeviceName(g_baseline_device, pending.device);
-            g_baseline_mode_captured = true;
-        }
+void LogLine(const char* line) { LogInfo("[display_controls] %s", line); }
+
+}  // namespace
+
+bool BeginModeRestore(const displays::Display& display) {
+    DisplayControlsRestoreState saved{};
+    {
+        utils::SRWLockShared lock(g_restore_lock);
+        saved = g_restore;
     }
-    UpdatePublishedRestoreAfterAccept(display, pending, mode_changed);
+    if (saved.mode_valid == 1) {
+        if (_wcsicmp(saved.device, display.gdi_name.c_str()) == 0) {
+            return false;
+        }
+        LogInfo("[display_controls] mode change on %ls: %ls gets its own mode back", display.gdi_name.c_str(),
+                saved.device);
+        SetOwnedMode({});
+        RestoreMode(saved, &LogLine);
+        EndModeRestore();
+        displays::RequestRefresh();
+    }
+    DEVMODEW mode{};
+    if (!ReadCurrentDevMode(display, mode)) {
+        return false;
+    }
+    if (const PeerQuery peer = FindPeers(display.gdi_name.c_str()); peer.mode_pid != 0) {
+        LogInfo("[display_controls] pid %u already changed %ls: exit restores its original %lux%lu @ %lu Hz",
+                peer.mode_pid, display.gdi_name.c_str(), peer.mode.dmPelsWidth, peer.mode.dmPelsHeight,
+                peer.mode.dmDisplayFrequency);
+        mode = peer.mode;
+    }
+    {
+        utils::SRWLockExclusive lock(g_restore_lock);
+        CopyDeviceName(g_restore.device, display.gdi_name);
+        g_restore.mode = mode;
+        g_restore.mode.dmSize = sizeof(g_restore.mode);
+        g_restore.mode_valid = 1;
+    }
     PublishRestoreState();
+    return true;
+}
+
+void EndModeRestore() {
+    {
+        utils::SRWLockExclusive lock(g_restore_lock);
+        g_restore.device[0] = L'\0';
+        g_restore.mode = {};
+        g_restore.mode_valid = 0;
+    }
+    PublishRestoreState();
+}
+
+bool IsModeChangedByPeer(const std::wstring& gdi_name) { return FindPeers(gdi_name.c_str()).mode_pid != 0; }
+
+uint32_t GetHdrRestore(const std::wstring& gdi_name) {
+    utils::SRWLockShared lock(g_restore_lock);
+    const HdrRestoreEntry* entry = FindHdrEntryLocked(gdi_name.c_str());
+    return entry != nullptr ? entry->restore_to : 0;
+}
+
+void SetHdrRestore(const std::wstring& gdi_name, uint32_t restore_to) {
+    {
+        utils::SRWLockExclusive lock(g_restore_lock);
+        HdrRestoreEntry* entry = FindHdrEntryLocked(gdi_name.c_str());
+        if (entry == nullptr) {
+            if (restore_to == 0) {
+                return;
+            }
+            entry = std::ranges::find(g_restore.hdr, 0u, &HdrRestoreEntry::restore_to);
+            if (entry == std::end(g_restore.hdr)) {
+                LogWarn("[display_controls] too many HDR restores; %ls not restored on exit", gdi_name.c_str());
+                return;
+            }
+            CopyDeviceName(entry->device, gdi_name);
+        }
+        entry->restore_to = restore_to;
+    }
+    PublishRestoreState();
+}
+
+bool OriginalHdr(const std::wstring& gdi_name, bool current_enabled) {
+    uint32_t restore_to = GetHdrRestore(gdi_name);
+    if (restore_to == 0) {
+        restore_to = FindPeers(gdi_name.c_str()).hdr_restore_to;
+    }
+    return restore_to == 0 ? current_enabled : restore_to == 1;
 }
 
 bool IsGameClosing() { return g_game_closing.load(std::memory_order_acquire); }
@@ -278,33 +220,28 @@ void NotifyGameClosing() {
     }
     LogInfo("[display_controls] game closing: restore display before process teardown");
 
+    // Bounded: the query worker may be inside ChangeDisplaySettingsExW waiting on this (window) thread.
+    BoundedApplyLock apply_lock(kGameClosingApplyLockWaitMs);
     DisplayControlsRestoreState saved{};
     {
         utils::SRWLockShared lock(g_restore_lock);
         saved = g_restore;
     }
-    // Drop an unaccepted dialog change first (reverts to last accepted), then restore the session baseline.
-    // Bounded: the query worker may be inside ChangeDisplaySettingsExW waiting on this (window) thread.
+    // Drop an unaccepted dialog change first (reverts to last accepted), then restore the original state.
+    if (apply_lock.acquired()) {
+        CancelPendingConfirm();
+    }
+    OnHostExit({&saved, sizeof(saved), &LogLine});
+    if (!apply_lock.acquired()) {
+        // Its change can still come after this restore: the daemon does it again once the game is gone.
+        LogWarn("[display_controls] game closing: query worker busy, restore left to the daemon");
+        return;
+    }
     {
-        BoundedApplyLock apply_lock(kGameClosingApplyLockWaitMs);
-        if (apply_lock.acquired()) {
-            CancelPendingConfirm();
-        } else {
-            LogWarn("[display_controls] game closing: query worker busy, pending dialog change not reverted here");
-        }
+        utils::SRWLockExclusive lock(g_restore_lock);
+        g_restore = {};
     }
-    if (saved.valid == 1) {
-        host_exit::Context ctx{};
-        ctx.data = &saved;
-        ctx.size = sizeof(saved);
-        ctx.log = [](const char* line) {
-            if (line != nullptr) {
-                LogInfo("[display_controls] %s", line);
-            }
-        };
-        OnHostExit(ctx);
-    }
-    ClearRestorePublish();
+    PublishRestoreState();
 }
 
 void OnHostExit(const host_exit::Context& context) {
@@ -315,37 +252,17 @@ void OnHostExit(const host_exit::Context& context) {
     if (saved.valid != 1) {
         return;
     }
-    auto log_line = [&](const char* line) {
-        if (context.log != nullptr) {
-            context.log(line);
-        }
-    };
-
-    PeerModeQuery peer;
-    if (saved.mode_valid == 1 && saved.device[0] != L'\0' && FindPeerHoldingMode(saved.device, peer)) {
-        // Spec: Several games. The last game that changed this display restores it.
-        char line[128];
-        std::snprintf(line, sizeof(line), "display mode restore left to pid %u (it still changes this display)",
-                      peer.pid);
-        log_line(line);
-    } else if (saved.mode_valid == 1 && saved.device[0] != L'\0') {
-        DEVMODEW current{};
-        if (ReadCurrentDevModePhysical(saved.device, current)) {
-            if (!ModesEqual(current, saved.mode)) {
-                DEVMODEW mode = saved.mode;
-                mode.dmSize = sizeof(mode);
-                const LONG rc = win32_direct::ChangeDisplaySettingsExW(saved.device, &mode, nullptr, 0, nullptr);
-                if (rc == DISP_CHANGE_SUCCESSFUL) {
-                    log_line("display mode restored");
-                } else {
-                    log_line("display mode restore failed");
-                }
-            }
-        }
-    }
+    RestoreMode(saved, context.log);
 
     for (const HdrRestoreEntry& entry : saved.hdr) {
         if ((entry.restore_to != 1 && entry.restore_to != 2) || entry.device[0] == L'\0') {
+            continue;
+        }
+        if (const PeerQuery peer = FindPeers(entry.device); peer.hdr_pid != 0) {
+            char line[128];
+            std::snprintf(line, sizeof(line), "HDR restore left to pid %u (it still changes this display)",
+                          peer.hdr_pid);
+            context.log(line);
             continue;
         }
         LUID adapter_id{};
@@ -356,9 +273,9 @@ void OnHostExit(const host_exit::Context& context) {
             bool enabled = false;
             if (QueryAdvancedColor(adapter_id, target_id, supported, enabled) && supported && enabled != enable) {
                 if (SetAdvancedColor(adapter_id, target_id, enable)) {
-                    log_line(enable ? "HDR restored on" : "HDR restored off");
+                    context.log(enable ? "HDR restored on" : "HDR restored off");
                 } else {
-                    log_line("HDR restore failed");
+                    context.log("HDR restore failed");
                 }
             }
         }
@@ -413,15 +330,7 @@ void RunExitRestoreNow() {
         utils::SRWLockShared lock(g_restore_lock);
         saved = g_restore;
     }
-    host_exit::Context ctx{};
-    ctx.data = &saved;
-    ctx.size = sizeof(saved);
-    ctx.log = [](const char* line) {
-        if (line != nullptr) {
-            LogInfo("[display_controls] exit_restore: %s", line);
-        }
-    };
-    OnHostExit(ctx);
+    OnHostExit({&saved, sizeof(saved), [](const char* line) { LogInfo("[display_controls] exit_restore: %s", line); }});
 }
 
 }  // namespace modules::display_controls

@@ -15,7 +15,6 @@
 #include "../../modules/module_registry.hpp"
 #include "../hook_suppression_manager.hpp"
 #include "../loadlibrary_hooks.hpp"
-#include "../nvidia/pclstats_etw_hooks.hpp"
 #include "../opengl/opengl_hooks.hpp"
 #include "window_proc_hooks.hpp"
 #include "windows_message_hooks.hpp"
@@ -43,7 +42,6 @@ GetClientRect_pfn GetClientRect_Original = nullptr;
 CreateWindowExW_pfn CreateWindowExW_Original = nullptr;
 SetCursor_pfn SetCursor_Original = nullptr;
 ShowCursor_pfn ShowCursor_Original = nullptr;
-AddVectoredExceptionHandler_pfn AddVectoredExceptionHandler_Original = nullptr;
 
 // Hook state
 static std::atomic<bool> g_api_hooks_installed{false};
@@ -418,10 +416,8 @@ static bool IsWindowAtDisplayCommanderTarget(HWND hWnd) {
 // Hooked SetWindowPos function
 BOOL WINAPI SetWindowPos_Detour(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags) {
     CALL_GUARD(utils::get_now_ns());
-    // Only process if prevent_always_on_top is enabled
-    if (settings::g_mainTabSettings.window_mode.GetValue() != static_cast<int>(WindowMode::kNoChanges)
-        && hWnd == g_last_swapchain_hwnd.load() && settings::g_advancedTabSettings.prevent_always_on_top.GetValue()
-        && hWndInsertAfter != HWND_NOTOPMOST) {
+    if (hWndInsertAfter == HWND_TOPMOST && hWnd == g_last_swapchain_hwnd.load()
+        && settings::g_advancedTabSettings.prevent_always_on_top.GetValue()) {
         hWndInsertAfter = HWND_NOTOPMOST;
     }
 
@@ -495,41 +491,6 @@ int WINAPI ShowCursor_Detour(BOOL bShow) {
     LogDebug("ShowCursor_Detour: bShow=%d, result=%d", bShow, result);
 
     return result;
-}
-
-static std::atomic<bool> installed_dc_addvectoredexceptionhandler_hook{false};
-
-// Hooked AddVectoredExceptionHandler function
-PVOID WINAPI AddVectoredExceptionHandler_Detour(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler) {
-    CALL_GUARD(utils::get_now_ns());
-    // Log the call for debugging
-    LogDebug("AddVectoredExceptionHandler_Detour: First=%lu, Handler=0x%p", First, Handler);
-    if (installed_dc_addvectoredexceptionhandler_hook) {
-        // return error
-        //    return nullptr;
-    }
-
-    // replace with our own handler
-
-    // Call original function
-    auto result = AddVectoredExceptionHandler_Original ? AddVectoredExceptionHandler_Original(First, Handler)
-                                                       : AddVectoredExceptionHandler(First, Handler);
-
-    // Note: if this causes issues with anti-check disable
-    // For example add detection, and then don't call.
-    AddVectoredExceptionHandler_Original
-        ? AddVectoredExceptionHandler_Original(First, &process_exit_hooks::VectoredExceptionHandler)
-        : AddVectoredExceptionHandler(First, &process_exit_hooks::VectoredExceptionHandler);
-
-    return result;
-}
-
-PVOID AddVectoredExceptionHandler_Direct(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler) {
-    CALL_GUARD_NO_TS();
-    installed_dc_addvectoredexceptionhandler_hook.store(true, std::memory_order_release);
-
-    return AddVectoredExceptionHandler_Original ? AddVectoredExceptionHandler_Original(First, Handler)
-                                                : AddVectoredExceptionHandler(First, Handler);
 }
 
 HRESULT CreateDXGIFactory1_Direct(REFIID riid, void** ppFactory) {
@@ -676,13 +637,6 @@ bool InstallWindowsApiHooks() {
         LogError("Failed to create and enable CreateWindowExW hook");
     }
 
-    // Hook AddVectoredExceptionHandler
-    if (!CreateAndEnableHook(AddVectoredExceptionHandler, AddVectoredExceptionHandler_Detour,
-                             reinterpret_cast<LPVOID*>(&AddVectoredExceptionHandler_Original),
-                             "AddVectoredExceptionHandler")) {
-        LogError("Failed to create and enable AddVectoredExceptionHandler hook");
-    }
-
     LogInfo("Windows API hooks installed successfully");
 
     // Mark Windows API hooks as installed
@@ -694,52 +648,51 @@ bool InstallWindowsApiHooks() {
 
 bool InstallApiHooks() {
     CALL_GUARD(utils::get_now_ns());
-    AppendDisplayCommanderBootLog("[InstallApiHooks] enter");
+    LogInfo("[InstallApiHooks] enter");
     if (g_api_hooks_installed.load()) {
-        AppendDisplayCommanderBootLog("[InstallApiHooks] skip (already installed)");
+        LogInfo("[InstallApiHooks] skip (already installed)");
         return true;
     }
     // Initialize MinHook (only if not already initialized)
     MH_STATUS init_status = SafeInitializeMinHook(display_commanderhooks::HookType::API);
     if (init_status != MH_OK && init_status != MH_ERROR_ALREADY_INITIALIZED) {
         LogError("Failed to initialize MinHook for API hooks - Status: %d", init_status);
-        AppendDisplayCommanderBootLog("[InstallApiHooks] return false (MinHook init failed)");
+        LogInfo("[InstallApiHooks] return false (MinHook init failed)");
         return false;
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after SafeInitializeMinHook");
+    LogInfo("[InstallApiHooks] after SafeInitializeMinHook");
 
     if (init_status == MH_ERROR_ALREADY_INITIALIZED) {
         LogInfo("MinHook already initialized, proceeding with API hooks");
     } else {
         LogInfo("MinHook initialized successfully for API hooks");
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after LogInfo");
     if (!InstallProcessExitHooks()) {
         LogWarn("InstallProcessExitHooks failed; ExitProcess/TerminateProcess exit handler detours unavailable");
     }
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallProcessExitHooks");
+    LogInfo("[InstallApiHooks] after InstallProcessExitHooks");
     // Install Windows API hooks
     InstallWindowsApiHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallWindowsApiHooks");
+    LogInfo("[InstallApiHooks] after InstallWindowsApiHooks");
     // todo: move to loadlibrary hooks
     // Install Windows message hooks
 
     // ### SAME LIBRARY ###
     InstallWindowsMessageHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallWindowsMessageHooks");
+    LogInfo("[InstallApiHooks] after InstallWindowsMessageHooks");
     process_exit_hooks::Initialize();
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after process_exit_hooks::Initialize");
+    LogInfo("[InstallApiHooks] after process_exit_hooks::Initialize");
     // Install LoadLibrary hooks
     InstallLoadLibraryHooks();
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallLoadLibraryHooks");
+    LogInfo("[InstallApiHooks] after InstallLoadLibraryHooks");
     // DirectInput and OpenGL hooks are installed via OnModuleLoaded when dinput8.dll, dinput.dll, or opengl32.dll is
     // loaded
 
     // Install display settings hooks
     InstallDisplaySettingsHooks();
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] after InstallDisplaySettingsHooks");
+    LogInfo("[InstallApiHooks] after InstallDisplaySettingsHooks");
     // PCLStats ETW hooks are installed via OnModuleLoaded when advapi32.dll is loaded
 
     g_api_hooks_installed.store(true);
@@ -749,7 +702,7 @@ bool InstallApiHooks() {
     bool current_state = settings::g_advancedTabSettings.continue_rendering.GetValue();
     LogInfo("API hooks installed - continue_rendering state: %s", current_state ? "enabled" : "disabled");
 
-    AppendDisplayCommanderBootLog("[InstallApiHooks] complete");
+    LogInfo("[InstallApiHooks] complete");
     return true;
 }
 
@@ -776,8 +729,6 @@ void UninstallApiHooks() {
 
     // NVAPI hooks are uninstalled via LoadLibrary hooks cleanup
 
-    UninstallPCLStatsEtwHooks();
-
     UninstallProcessExitHooks();
 
     // Disable all hooks
@@ -801,7 +752,6 @@ void UninstallApiHooks() {
     MH_RemoveHook(CreateWindowExW);
     MH_RemoveHook(SetCursor);
     MH_RemoveHook(ShowCursor);
-    MH_RemoveHook(AddVectoredExceptionHandler);
 
     // Clean up
     GetFocus_Original = nullptr;
@@ -824,7 +774,6 @@ void UninstallApiHooks() {
     CreateWindowExW_Original = nullptr;
     SetCursor_Original = nullptr;
     ShowCursor_Original = nullptr;
-    AddVectoredExceptionHandler_Original = nullptr;
 
     g_api_hooks_installed.store(false);
     LogInfo("API hooks uninstalled successfully");

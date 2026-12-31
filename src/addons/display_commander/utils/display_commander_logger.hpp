@@ -36,7 +36,7 @@ class DisplayCommanderLogger {
     // Returns true if Initialize() has completed successfully
     bool IsInitialized() const;
 
-    // Request flush: enqueues a flush sentinel so writer flushes without blocking the caller
+    // Writes everything that is queued to the file, on the calling thread. For crashes and the end of the process.
     void FlushLogs();
 
     // Diagnostic: returns true if queue_lock_ is currently held (for stuck-detection reporting)
@@ -49,13 +49,12 @@ class DisplayCommanderLogger {
     DisplayCommanderLogger(const DisplayCommanderLogger&) = delete;
     DisplayCommanderLogger& operator=(const DisplayCommanderLogger&) = delete;
 
-    // Writer thread entry: drains queue, writes to file, flushes on sentinel, closes file on shutdown
+    // Writer thread entry: writes the queue to the file until shutdown
     void WriterLoop();
 
     // Internal methods
     bool OpenLogFile();
-    void CloseLogFile();
-    void WriteToFile(const std::string& formatted_message);
+    void WriteQueue();
     std::string FormatMessage(LogLevel level, const std::string& message);
     std::string GetLogLevelString(LogLevel level);
     bool ShouldRotateLog();
@@ -67,6 +66,7 @@ class DisplayCommanderLogger {
     // Queue and writer thread (async I/O)
     std::deque<std::string> queue_;
     SRWLOCK queue_lock_ = SRWLOCK_INIT;
+    SRWLOCK file_lock_ = SRWLOCK_INIT;  // log_file_; taken before queue_lock_
     CONDITION_VARIABLE queue_cv_ = CONDITION_VARIABLE_INIT;
     std::atomic<bool> shutdown_writer_{false};
     std::thread writer_thread_;

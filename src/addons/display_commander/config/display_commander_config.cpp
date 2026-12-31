@@ -84,7 +84,7 @@ struct ConfigSection {
 class IniFile {
    public:
     bool LoadFromFile(const std::filesystem::path& filepath) {
-        std::ifstream file(filepath);
+        std::ifstream file = display_commander::utils::OpenTextFile(filepath);
         if (!file.is_open()) return false;
 
         sections_.clear();
@@ -255,9 +255,6 @@ void DisplayCommanderConfigManager::Initialize(std::optional<std::wstring_view> 
     // Initialize logger with DisplayCommander.log in the config directory
     display_commander::logger::Initialize(config_dir / L"DisplayCommander.log");
 
-    // Test the logger
-    display_commander::logger::LogInfo("DisplayCommander config system initializing - logger test successful");
-
     EnsureConfigFileExists();
 
     // Prefer .ini; migrate from old .toml if only .toml exists.
@@ -265,11 +262,18 @@ void DisplayCommanderConfigManager::Initialize(std::optional<std::wstring_view> 
     const bool toml_exists = std::filesystem::exists(toml_path);
 
     if (ini_exists) {
-        if (config_file_->LoadFromFile(ini_path)) {
+        // Another program, for example a virus scanner or a backup, may hold it for a moment.
+        bool loaded = config_file_->LoadFromFile(ini_path);
+        for (int i = 0; i < 20 && !loaded; ++i) {
+            Sleep(50);
+            loaded = config_file_->LoadFromFile(ini_path);
+        }
+        if (loaded) {
             LogInfo("DisplayCommanderConfigManager: Loaded config from %s", config_path_.c_str());
         } else {
-            LogInfo("DisplayCommanderConfigManager: Opened config file at %s (load failed, using empty)",
-                    config_path_.c_str());
+            file_unreadable_ = true;
+            LogError("DisplayCommanderConfigManager: cannot read %s. Default settings for this start, nothing is saved.",
+                     config_path_.c_str());
         }
     } else if (toml_exists) {
         if (config_file_->LoadFromFile(toml_path) && config_file_->SaveToFile(ini_path)) {
@@ -290,9 +294,11 @@ void DisplayCommanderConfigManager::Initialize(std::optional<std::wstring_view> 
 }
 
 bool DisplayCommanderConfigManager::GetConfigValue(const char* section, const char* key, std::string& value) {
-    // Hotkeys are stored in hotkeys.toml (Display Commander folder) for sharing across games
-    if (section != nullptr && strcmp(section, "DisplayCommander") == 0 && key != nullptr && IsHotkeyConfigKey(key)) {
-        return GetHotkeyValue(key, value);
+    // Hotkeys are stored in hotkeys.toml (Display Commander folder) for sharing across games. One that is not there can
+    // still be in the game's own file: up to version 1.25 the window and display hotkeys were saved per game.
+    if (section != nullptr && strcmp(section, "DisplayCommander") == 0 && key != nullptr && IsHotkeyConfigKey(key)
+        && GetHotkeyValue(key, value)) {
+        return true;
     }
     // Global overrides: values in global_overrides.toml override game config even when it exists
     // (auto_reshade_config_backup is not overridden globally anymore; ignore stale key in global_overrides.toml)
@@ -515,16 +521,6 @@ bool DisplayCommanderConfigManager::SerializeLiveIniLocked(std::string& out) {
 }
 
 std::string DisplayCommanderConfigManager::GetConfigPath() const { return config_path_; }
-
-void DisplayCommanderConfigManager::SetAutoFlushLogs(bool enabled) {
-    //auto_flush_logs_.store(enabled);
-   //if (enabled) {
-        // Immediately flush logs when auto-flush is enabled
-    //    display_commander::logger::FlushLogs();
-   // }
-}
-
-bool DisplayCommanderConfigManager::GetAutoFlushLogs() const { return auto_flush_logs_.load(); }
 
 void DisplayCommanderConfigManager::EnsureConfigFileExists() {
     if (config_path_.empty()) {

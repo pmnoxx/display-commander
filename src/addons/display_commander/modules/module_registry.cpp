@@ -142,7 +142,6 @@ void RegisterPublicModules() {
         spec.descriptor.tab_id = "audio";
         spec.default_show_in_overlay = false;
         spec.default_show_tab = false;
-        spec.initialize_fn = &audio::Initialize;
         spec.on_enabled_fn = &audio::OnEnabled;
         spec.draw_tab_fn = &audio::DrawTab;
         spec.draw_overlay_fn = &audio::DrawOverlay;
@@ -520,7 +519,6 @@ std::vector<RegisteredModuleHotkey> GetEnabledModuleHotkeys() {
 
             RegisteredModuleHotkey hotkey{};
             hotkey.module_id = entry.descriptor.id;
-            hotkey.module_display_name = entry.descriptor.display_name;
             hotkey.spec = spec;
             hotkeys.push_back(std::move(hotkey));
         }

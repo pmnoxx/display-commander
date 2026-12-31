@@ -12,6 +12,7 @@
 #include "modules/module_registry.hpp"
 #include "nvapi/reflex_manager.hpp"
 #include "performance_types.hpp"
+#include "process_exit_hooks.hpp"
 #include "reshade_api_device.hpp"
 #include "settings/advanced_tab_settings.hpp"
 #include "settings/experimental_tab_settings.hpp"
@@ -149,14 +150,12 @@ bool OnCreateResourceViewFlipUpgrade(reshade::api::device* /*device*/, reshade::
     return false;
 }
 
+static std::atomic<int> g_device_count{0};
+
 void OnInitDevice(reshade::api::device* device) {
     CALL_GUARD_NO_TS();
     LogInfo("OnInitDevice: device: %p", device);
-    // Device initialization tracking
-    if (device == nullptr) {
-        return;
-    }
-    // Add any initialization logic here if needed
+    g_device_count.fetch_add(1);
 }
 
 void OnDestroyDevice(reshade::api::device* device) {
@@ -174,21 +173,10 @@ void OnDestroyDevice(reshade::api::device* device) {
     IUnknown* expected = static_cast<IUnknown*>(native);
     g_last_nvapi_sleep_mode_dev_ptr.compare_exchange_strong(expected, nullptr);
 
-    // Clean up NGX handle tracking
-    CleanupNGXHooks();
+    // Games also create and destroy helper devices; those have nothing to do with the DLSS features.
+    if (g_device_count.fetch_sub(1) <= 1) CleanupNGXHooks();
 
     display_commander::frame_ready::OnDestroyDevice(device);
-
-    // Clean up device-specific resources
-    // Note: Most cleanup is handled in DLL_PROCESS_DETACH, but this provides
-    // device-specific cleanup when a device is destroyed during runtime
-
-    // Reset any device-specific state (if needed in future)
-
-    // Clean up any device-specific resources that need immediate cleanup
-    // (Most resources are cleaned up in DLL_PROCESS_DETACH)
-
-    //     LogInfo("Device cleanup completed");
 }
 
 void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
@@ -210,23 +198,20 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
     LogInfo("Effect runtime cleanup completed");
 }
 
+// Swapchains hookToSwapChain has seen. A destroyed one is forgotten: the next swapchain often gets the same address.
+static SRWLOCK s_known_swapchains_lock = SRWLOCK_INIT;
+static std::set<reshade::api::swapchain*> s_known_swapchains;
+
 void hookToSwapChain(reshade::api::swapchain* swapchain) {
     CALL_GUARD_NO_TS();
     HWND hwnd = static_cast<HWND>(swapchain->get_hwnd());
-    if (hwnd == g_proxy_hwnd) {
+    if (hwnd == nullptr || hwnd == g_proxy_hwnd) {
         return;
     }
-    static std::set<reshade::api::swapchain*> hooked_swapchains;
-
-    static reshade::api::swapchain* last_swapchain = nullptr;
-    if (last_swapchain == swapchain || swapchain == nullptr || swapchain->get_hwnd() == nullptr) {
-        return;
+    {
+        utils::SRWLockExclusive lock(s_known_swapchains_lock);
+        if (!s_known_swapchains.insert(swapchain).second) return;
     }
-    if (hooked_swapchains.find(swapchain) != hooked_swapchains.end()) {
-        return;
-    }
-    hooked_swapchains.insert(swapchain);
-    last_swapchain = swapchain;
 
     LogInfo("[hookToSwapChain] swapchain: 0x%p", swapchain);
 
@@ -245,11 +230,6 @@ void hookToSwapChain(reshade::api::swapchain* swapchain) {
         LogInfo("[hookToSwapChain] Graphics card: vendor 0x%04X, device 0x%04X", gpu.vendor_id, gpu.device_id);
     }
 
-    // Schedule auto-apply even on resizes (generation counter ensures only latest
-    // runs)
-    if (hwnd == nullptr) {
-        return;
-    }
     g_last_swapchain_hwnd.store(hwnd);
 
     // Initialize if not already done
@@ -296,6 +276,8 @@ void DoInitializationWithHwnd(HWND hwnd) {
         return;  // Already initialized
     }
 
+    process_exit_hooks::InstallUnhandledExceptionFilter();
+
     // Initialize display cache
     LogInfo("[DoInitializationWithHwnd] before display_cache::Initialize");
     display_cache::g_displayCache.Initialize();
@@ -316,10 +298,6 @@ void DoInitializationWithHwnd(HWND hwnd) {
         } else {
             LogError("[DoInitializationWithHwnd]: Failed to install window procedure hooks");
         }
-
-        // Save the display device ID for the game window
-        LogInfo("[DoInitializationWithHwnd] before SaveGameWindowDisplayDeviceId");
-        settings::SaveGameWindowDisplayDeviceId(hwnd);
     }
 
     LogInfo("[DoInitializationWithHwnd]: Initialization completed");
@@ -799,7 +777,13 @@ bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapch
 
 void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize) {
     CALL_GUARD_NO_TS();
-    if (resize && swapchain != nullptr) g_flip_upgrade_resizing_hwnd.store(swapchain->get_hwnd());
+    if (swapchain == nullptr) return;
+    if (resize) {
+        g_flip_upgrade_resizing_hwnd.store(swapchain->get_hwnd());
+        return;
+    }
+    utils::SRWLockExclusive lock(s_known_swapchains_lock);
+    s_known_swapchains.erase(swapchain);
 }
 
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {

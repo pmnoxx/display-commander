@@ -6,8 +6,8 @@
 #include <Windows.h>
 
 void ChooseAndSetDcConfigPath(HMODULE h_module);
-void CaptureDllLoadCallerPath(HMODULE h_our_module);
-void EnsureDisplayCommanderLogWithModulePath(HMODULE h_module);
+// Lines from before the log file is open are kept and written first.
+void LogBootModulePath(HMODULE h_module);
 void LogBootDllMainStage(const char* stage_message);
 void LogBootRegisterAndPostInitStage(const char* stage_message);
 void LogBootInitWithoutHwndStage(const char* stage_message);

@@ -5,8 +5,10 @@
 #include "hooks/windows_hooks/windows_message_hooks.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "ui/imgui_wrapper_reshade.hpp"
+#include "ui/new_ui/hotkeys_tab.hpp"
 #include "ui/new_ui/main_new_tab.hpp"
 #include "ui/new_ui/new_ui_main.hpp"
+#include "ui/ui_scale.hpp"
 #include "utils/detour_call_tracker.hpp"
 #include "utils/timing.hpp"
 
@@ -82,7 +84,6 @@ void DrawCustomCursor(display_commander::ui::IImGuiWrapper& gui_wrapper) {
 void OnPerformanceOverlay_DisplayCommanderWindow(reshade::api::effect_runtime* runtime) {
     CALL_GUARD_NO_TS();
     display_commander::ui::ImGuiWrapperReshade overlay_wrapper;
-    const float fixed_width = 1600.0f;
     float saved_x = settings::g_mainTabSettings.display_commander_ui_window_x.GetValue();
     float saved_y = settings::g_mainTabSettings.display_commander_ui_window_y.GetValue();
     static float last_saved_x = 0.0f;
@@ -94,9 +95,12 @@ void OnPerformanceOverlay_DisplayCommanderWindow(reshade::api::effect_runtime* r
             last_saved_y = saved_y;
         }
     }
-    overlay_wrapper.SetNextWindowSize(ImVec2(fixed_width, 2160.0f), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(kDisplayCommanderMinWindowW, kDisplayCommanderMinWindowH),
-                                        ImVec2(FLT_MAX, FLT_MAX), nullptr, nullptr);
+    // As wide as the content, and from its top edge down to the end of the screen: what lies below it cannot be reached.
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float width = display_commander::ui::scale_px(overlay_wrapper, display_commander::ui::kUiMaxContentWidthPx)
+                        + 2.0f * ImGui::GetStyle().WindowPadding.x;
+    overlay_wrapper.SetNextWindowSize(ImVec2((std::min)(width, screen.x), (std::max)(screen.y - last_saved_y, 200.0f)),
+                                      ImGuiCond_Always);
 
     bool window_open = true;
     if (overlay_wrapper.Begin("Display Commander", &window_open,
@@ -148,6 +152,7 @@ void OnPerformanceOverlay_TestWindow(reshade::api::effect_runtime* runtime, bool
 
 void OnPerformanceOverlay(reshade::api::effect_runtime* runtime) {
     CALL_GUARD_NO_TS();
+    if (ImGui::GetIO().WantTextInput) ui::new_ui::NoteHotkeysTextInput();
     const bool show_display_commander_ui = settings::g_mainTabSettings.show_display_commander_ui.GetValue();
     const bool show_tooltips = show_display_commander_ui;
 

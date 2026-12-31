@@ -130,7 +130,7 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
             imgui.TextColored(ui::colors::TEXT_DIMMED, "Driver preset query: %s",
                               drv && !drv->error_message.empty() ? drv->error_message.c_str() : "unavailable");
         } else if (!drv->has_profile) {
-            imgui.TextColored(ui::colors::TEXT_DIMMED, "No NVIDIA profile contains this exe; SR/RR use global defaults.");
+            imgui.TextColored(ui::colors::TEXT_DIMMED, "No NVIDIA profile for this game: the global settings of the driver apply.");
         } else {
             imgui.Text("Profile: %s", drv->profile_name.empty() ? "(unnamed)" : drv->profile_name.c_str());
         }
@@ -160,8 +160,6 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
 
 #if defined(DISPLAY_COMMANDER_DEBUG_TABS)
         if (imgui.TreeNode("-> debug")) {
-            const auto auto_create_status =
-                display_commander::features::nvidia_profile_inspector::GetDriverDlssProfileAutoCreateStatus();
             if (!drv) {
                 imgui.TextColored(ui::colors::TEXT_DIMMED, "No DRS snapshot.");
             } else if (!drv->query_succeeded) {
@@ -173,17 +171,6 @@ void DrawMainTabOptionalPanelDlssControl(display_commander::ui::GraphicsApi api,
             }
             if (drv && !drv->current_exe_path_utf8.empty()) {
                 imgui.TextWrapped("Path used: %s", drv->current_exe_path_utf8.c_str());
-            }
-            if (auto_create_status.attempted) {
-                imgui.Text("Auto-create missing profile: %s",
-                           auto_create_status.succeeded
-                               ? (auto_create_status.created_profile ? "success (created)" : "success (already exists)")
-                               : "failed");
-            } else {
-                imgui.TextColored(ui::colors::TEXT_DIMMED, "Auto-create missing profile: not attempted");
-            }
-            if (!auto_create_status.message.empty()) {
-                imgui.TextWrapped("Auto-create status: %s", auto_create_status.message.c_str());
             }
             imgui.TreePop();
         }

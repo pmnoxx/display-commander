@@ -104,12 +104,6 @@ int FindWindowEntryIndex(const WindowEntries& entries, const std::string& window
     return -1;
 }
 
-bool EntryHasDockId(const WindowEntry& entry) {
-    return std::any_of(entry.begin(), entry.end(), [](const std::string& token) {
-        return token.rfind("DockId=", 0) == 0;
-    });
-}
-
 std::string BuildWindowEntryForLog(const WindowEntry& entry) {
     std::string joined;
     for (size_t i = 0; i < entry.size(); ++i) {
@@ -171,14 +165,6 @@ void OverrideReShadeSettings_WindowConfig(reshade::api::effect_runtime* runtime)
         dc_entry_index = static_cast<int>(entries.size()) - 1;
         changed_window_config = true;
         LogInfo("[ReShadeOverride] OVERLAY.Window: appended default [Window][DC] entry");
-    } else if (!EntryHasDockId(entries[dc_entry_index])) {
-        entries[dc_entry_index].push_back("DockId=0x00000001");
-        entries[dc_entry_index].push_back("");
-        entries[dc_entry_index].push_back("999999");
-        changed_window_config = true;
-        LogInfo("[ReShadeOverride] OVERLAY.Window: injected DockId into existing [Window][DC] entry");
-    } else {
-        LogDebug("[ReShadeOverride] OVERLAY.Window: unchanged ([Window][DC] with DockId already present)");
     }
 
     if (dc_entry_index >= 0) {
@@ -199,9 +185,8 @@ void OverrideReShadeSettings_WindowConfig(reshade::api::effect_runtime* runtime)
     }
 }
 
-void OverrideReShadeSettings_TutorialAndUpdates(reshade::api::effect_runtime* runtime) {
+void OverrideReShadeSettings_Tutorial(reshade::api::effect_runtime* runtime) {
     reshade::set_config_value(runtime, "OVERLAY", "TutorialProgress", 4);
-    reshade::set_config_value(runtime, "GENERAL", "CheckForUpdates", 0);
 
     if (IsNoReshadeClockMarkerEnabled()) {
         reshade::set_config_value(runtime, "OVERLAY", "ShowClock", 0);
@@ -286,8 +271,8 @@ bool IsGlobalShadersMarkerEnabled() {
 
 bool IsGlobalShadersPathsConfigEnabled() {
     bool enabled = false;
-    display_commander::config::get_config_value_ensure_exists(kDisplayCommanderSection, kConfigKeyGlobalShadersPathsEnabled,
-                                                               enabled, false);
+    display_commander::config::get_config_value_or_default(kDisplayCommanderSection, kConfigKeyGlobalShadersPathsEnabled,
+                                                           false, &enabled);
     if (enabled) {
         return true;
     }
@@ -296,8 +281,8 @@ bool IsGlobalShadersPathsConfigEnabled() {
 
 bool IsScreenshotPathConfigEnabled() {
     bool enabled = false;
-    display_commander::config::get_config_value_ensure_exists(kDisplayCommanderSection, kConfigKeyScreenshotPathEnabled,
-                                                               enabled, false);
+    display_commander::config::get_config_value_or_default(kDisplayCommanderSection, kConfigKeyScreenshotPathEnabled,
+                                                           false, &enabled);
     return enabled;
 }
 
@@ -332,19 +317,13 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
 
     auto syncPathInSearchPaths = [runtime, enabled](const char* section, const char* key,
                                                     const std::filesystem::path& path_to_sync) -> bool {
-        char buffer[4096] = {0};
-        size_t buffer_size = sizeof(buffer);
-        std::vector<std::string> existing_paths;
-        if ((g_reshade_module != nullptr) && reshade::get_config_value(runtime, section, key, buffer, &buffer_size)) {
-            const char* ptr = buffer;
-            while (*ptr != '\0' && ptr < buffer + buffer_size) {
-                std::string path(ptr);
-                if (!path.empty()) {
-                    existing_paths.push_back(path);
-                }
-                ptr += path.length() + 1;
-            }
-        }
+        // The whole list, however long: it is written back below.
+        size_t size = 0;
+        reshade::get_config_value(runtime, section, key, nullptr, &size);
+        std::string list(size, '\0');
+        if (size != 0) reshade::get_config_value(runtime, section, key, list.data(), &size);
+        std::vector<std::string> existing_paths = SplitNullDelimitedTokens(list);
+        std::erase(existing_paths, std::string());
         std::string path_str = display_commander::utils::FilesystemPathToUtf8(path_to_sync);
         path_str += "\\**";
         auto normalizeForComparison = [](const std::string& path) -> std::string {
@@ -397,10 +376,10 @@ void OverrideReShadeSettings_AddDisplayCommanderPaths(reshade::api::effect_runti
 }
 }  // namespace
 
-// Override ReShade settings to set tutorial as viewed and disable auto updates.
+// Override ReShade settings to set tutorial as viewed.
 // When runtime is non-null (e.g. from OnInitEffectRuntime), config is applied to that runtime's .ini; otherwise
 // global/current.
-void OverrideReShadeSettings(reshade::api::effect_runtime* runtime) {
+void OverrideReShadeSettings(reshade::api::effect_runtime* runtime, bool screenshot_path_switched_off) {
     if (g_reshade_module == nullptr) {
         return;  // No-ReShade mode or ReShade not loaded; skip ReShade config override
     }
@@ -409,17 +388,17 @@ void OverrideReShadeSettings(reshade::api::effect_runtime* runtime) {
         LogWarn("[ReShadeOverride] skipped during DllMain (loader lock); will run from OnInitEffectRuntime");
         return;
     }
-    LogInfo("Overriding ReShade settings - Setting tutorial as viewed and disabling auto updates");
+    LogInfo("Overriding ReShade settings");
 
     OverrideReShadeSettings_WindowConfig(runtime);
     LogInfo("[ReShadeOverride] after WindowConfig");
-    OverrideReShadeSettings_TutorialAndUpdates(runtime);
-    LogInfo("[ReShadeOverride] after TutorialAndUpdates");
+    OverrideReShadeSettings_Tutorial(runtime);
+    LogInfo("[ReShadeOverride] after Tutorial");
     if (IsScreenshotPathConfigEnabled()) {
         OverrideReShadeSettings_ScreenshotPaths(runtime);
         LogInfo("[ReShadeOverride] after ScreenshotPaths");
-    } else {
-        // Restore defaults when this local toggle is disabled and the config still points to .\Screenshots.
+    } else if (screenshot_path_switched_off) {
+        // At any other time the same folder is the user's own choice.
         static constexpr const char kScreenshots[] = ".\\Screenshots";
         static constexpr const char kGameRoot[] = ".\\";
         char buf[1024];

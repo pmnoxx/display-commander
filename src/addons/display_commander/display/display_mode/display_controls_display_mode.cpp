@@ -6,6 +6,7 @@
 #include "settings/main_tab_settings.hpp"
 #include "dm_host.hpp"
 #include "utils/logging.hpp"
+#include "utils/scoped_physical_dpi.hpp"
 #include "utils/srwlock_wrapper.hpp"
 
 // Libraries <standard C++>
@@ -27,9 +28,7 @@ namespace {
 
 // Spec: Game mode changes. Read from the game's threads (ChangeDisplaySettings* hooks), written from the query worker.
 SRWLOCK g_owned_lock = SRWLOCK_INIT;
-bool g_owned_valid = false;
 OwnedMode g_owned{};
-bool g_overridden_outside = false;  // guarded by g_owned_lock
 
 bool QueryActivePaths(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
                       std::vector<DISPLAYCONFIG_MODE_INFO>& modes) {
@@ -94,39 +93,6 @@ bool GetPreferredMode(const std::wstring& gdi_name, UINT32& out_w, UINT32& out_h
     out_h = preferred.height;
     return true;
 }
-
-// Switches this thread to per-monitor-v2 DPI awareness for its lifetime so display mode queries report physical
-// pixels. No-op before Windows 10 1607 (no SetThreadDpiAwarenessContext).
-class ScopedPhysicalDpi {
-   public:
-    ScopedPhysicalDpi() {
-        const SetThreadDpiAwarenessContextFn set_fn = GetSetFn();
-        if (set_fn != nullptr) {
-            previous_ = set_fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        }
-    }
-    ~ScopedPhysicalDpi() {
-        const SetThreadDpiAwarenessContextFn set_fn = GetSetFn();
-        if (set_fn != nullptr && previous_ != nullptr) {
-            set_fn(previous_);
-        }
-    }
-    ScopedPhysicalDpi(const ScopedPhysicalDpi&) = delete;
-    ScopedPhysicalDpi& operator=(const ScopedPhysicalDpi&) = delete;
-
-   private:
-    using SetThreadDpiAwarenessContextFn = DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT);
-    static SetThreadDpiAwarenessContextFn GetSetFn() {
-        static const SetThreadDpiAwarenessContextFn fn = [] {
-            HMODULE user32 = GetModuleHandleW(L"user32.dll");
-            return user32 == nullptr ? nullptr
-                                     : reinterpret_cast<SetThreadDpiAwarenessContextFn>(
-                                           GetProcAddress(user32, "SetThreadDpiAwarenessContext"));
-        }();
-        return fn;
-    }
-    DPI_AWARENESS_CONTEXT previous_ = nullptr;
-};
 
 struct DxgiRate {
     UINT width = 0;
@@ -255,7 +221,7 @@ const displays::Display* ResolveWindowDisplay(const displays::Snapshot& snapshot
         hwnd = game_window::GetGameWindow();
     }
     if (hwnd == nullptr) {
-        return snapshot.displays.empty() ? nullptr : &snapshot.displays.front();
+        return nullptr;  // The saved mode is applied when there is a window: until then nobody knows on which display
     }
     const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     if (const displays::Display* by_mon = displays::FindByMonitor(snapshot, monitor)) {
@@ -349,80 +315,37 @@ bool ReadCurrentDevMode(const displays::Display& display, DEVMODEW& out_mode) {
     return ReadCurrentDevModePhysical(display.gdi_name.c_str(), out_mode);
 }
 
-void SetOwnedMode(const std::wstring& device, DWORD width, DWORD height, DWORD hz) {
+void SetOwnedMode(const OwnedMode& mode) {
     utils::SRWLockExclusive lock(g_owned_lock);
-    g_owned_valid = !device.empty() && width > 0 && height > 0;
-    g_overridden_outside = false;
-    g_owned.device = device;
-    g_owned.width = width;
-    g_owned.height = height;
-    g_owned.hz = hz;
+    g_owned = mode;
 }
 
-void ClearOwnedMode() {
-    utils::SRWLockExclusive lock(g_owned_lock);
-    g_owned_valid = false;
-    g_overridden_outside = false;
-    g_owned.device.clear();
+OwnedMode GetOwnedMode() {
+    utils::SRWLockShared lock(g_owned_lock);
+    return g_owned;
 }
 
 void DetectOutsideModeChange() {
-    OwnedMode owned;
-    if (!GetOwnedMode(owned)) {
-        return;
-    }
+    const OwnedMode owned = GetOwnedMode();
     DEVMODEW current{};
-    if (!ReadCurrentDevModePhysical(owned.device.c_str(), current)) {
+    if (owned.device.empty() || !ReadCurrentDevModePhysical(owned.device.c_str(), current) || owned.Matches(current)) {
         return;
     }
-    if (current.dmPelsWidth == owned.width && current.dmPelsHeight == owned.height
-        && (owned.hz == 0 || current.dmDisplayFrequency == owned.hz)) {
-        return;
-    }
-    {
-        utils::SRWLockExclusive lock(g_owned_lock);
-        // Owned mode changed meanwhile (new combo pick): that one is not overridden.
-        if (!g_owned_valid || g_owned.device != owned.device || g_owned.width != owned.width
-            || g_owned.height != owned.height || g_owned.hz != owned.hz) {
-            return;
-        }
-        g_owned_valid = false;
-        g_owned.device.clear();
-        g_overridden_outside = true;
-    }
+    SetOwnedMode({.overridden_outside = true});
     LogInfo("[display_controls] outside mode change on %ls: now %lux%lu @ %lu Hz, owned %lux%lu @ %lu Hz; no longer "
             "owning the mode this session",
             owned.device.c_str(), current.dmPelsWidth, current.dmPelsHeight, current.dmDisplayFrequency, owned.width,
             owned.height, owned.hz);
 }
 
-bool IsModeOverriddenOutside() {
-    utils::SRWLockShared lock(g_owned_lock);
-    return g_overridden_outside;
-}
-
-bool GetOwnedMode(OwnedMode& out_mode) {
-    utils::SRWLockShared lock(g_owned_lock);
-    if (!g_owned_valid) {
-        return false;
-    }
-    out_mode = g_owned;
-    return true;
-}
-
 bool ReapplyOwnedModeIfLost(const std::wstring& gdi_name, const char* reason) {
-    OwnedMode owned;
-    // Closing: the exit restore puts the baseline back; re-applying here only adds a mode flash.
-    if (IsGameClosing() || !GetOwnedMode(owned) || _wcsicmp(owned.device.c_str(), gdi_name.c_str()) != 0) {
+    const OwnedMode owned = GetOwnedMode();
+    // Closing: the exit restore puts the original mode back; re-applying here only adds a mode flash.
+    if (IsGameClosing() || owned.device.empty() || _wcsicmp(owned.device.c_str(), gdi_name.c_str()) != 0) {
         return false;
     }
     DEVMODEW current{};
-    if (!ReadCurrentDevModePhysical(gdi_name.c_str(), current)) {
-        return false;
-    }
-    const bool same = current.dmPelsWidth == owned.width && current.dmPelsHeight == owned.height
-                      && (owned.hz == 0 || current.dmDisplayFrequency == owned.hz);
-    if (same) {
+    if (!ReadCurrentDevModePhysical(gdi_name.c_str(), current) || owned.Matches(current)) {
         return false;
     }
     LogInfo("[display_controls] %s: display now %lux%lu @ %lu Hz, owned %lux%lu @ %lu Hz; re-applying", reason,
@@ -471,8 +394,8 @@ bool ApplyDisplayMode(const displays::Display& display, int width, int height, u
                 height);
         return false;
     }
-    SetOwnedMode(display.gdi_name, mode.dmPelsWidth, mode.dmPelsHeight,
-                 (mode.dmFields & DM_DISPLAYFREQUENCY) != 0 ? mode.dmDisplayFrequency : 0);
+    SetOwnedMode({display.gdi_name, mode.dmPelsWidth, mode.dmPelsHeight,
+                  (mode.dmFields & DM_DISPLAYFREQUENCY) != 0 ? mode.dmDisplayFrequency : 0});
     displays::RequestRefresh();
     DEVMODEW after{};
     const bool have_after = ReadCurrentDevMode(display, after);
@@ -503,8 +426,8 @@ bool GetGameModeOverride(LPCWSTR device, DEVMODEW& out_mode, bool& out_already_c
     if (IsGameClosing()) {
         return false;
     }
-    OwnedMode owned;
-    if (!GetOwnedMode(owned)) {
+    const OwnedMode owned = GetOwnedMode();
+    if (owned.device.empty()) {
         return false;
     }
     const std::wstring target = (device != nullptr && device[0] != L'\0') ? std::wstring(device) : PrimaryGdiName();
@@ -515,8 +438,7 @@ bool GetGameModeOverride(LPCWSTR device, DEVMODEW& out_mode, bool& out_already_c
     if (!ReadCurrentDevModePhysical(owned.device.c_str(), current)) {
         return false;
     }
-    out_already_current = current.dmPelsWidth == owned.width && current.dmPelsHeight == owned.height
-                          && (owned.hz == 0 || current.dmDisplayFrequency == owned.hz);
+    out_already_current = owned.Matches(current);
     out_mode = current;
     out_mode.dmSize = sizeof(out_mode);
     out_mode.dmPelsWidth = owned.width;

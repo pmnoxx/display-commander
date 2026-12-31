@@ -88,7 +88,7 @@ LONGLONG GetFlipNs() {
         || ptrs->DISP_GetAdaptiveSyncData(display_id, &data) != NVAPI_OK) {
         return 0;
     }
-    return static_cast<LONGLONG>(data.lastFlipTimeStamp) * utils::QPC_TO_NS;
+    return utils::qpc_to_ns(static_cast<LONGLONG>(data.lastFlipTimeStamp));
 }
 
 void RecordFrameTime(LONGLONG time_ns) {

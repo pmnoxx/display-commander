@@ -24,6 +24,7 @@ struct ConfirmView {
     bool active = false;
     ULONGLONG deadline_ms = 0;  // ConfirmNowMs() clock (display_controls_confirm.hpp)
     std::string title;
+    DisplayPick pick;  // unaccepted: what the combos show meanwhile
 };
 
 // Immutable once published.
@@ -38,7 +39,7 @@ struct DisplayStateSnapshot {
 };
 
 enum class CommandKind {
-    ApplyResolution,  // width/height + refresh to keep; sets resolution_changed
+    ApplyResolution,  // width/height; sets resolution_changed
     ApplyRefresh,     // width/height shown + chosen refresh; sets refresh_rate_changed
     ApplyHdr,
     ResetResolution,  // "Default": clears resolution_changed; the current mode is kept

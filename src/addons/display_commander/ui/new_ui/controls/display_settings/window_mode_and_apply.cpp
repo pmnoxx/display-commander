@@ -60,20 +60,6 @@ void DrawDisplaySettings_WindowModeAndApply(display_commander::ui::IImGuiWrapper
     }
     // Black curtain (game / other displays) controls
     DrawAdhdMultiMonitorControls(imgui);
-
-    // Apply Changes button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_SUCCESS);
-    if (imgui.Button(ICON_FK_OK " Apply Changes")) {
-        LogInfo("Apply Changes button clicked - forcing immediate window update");
-        std::ostringstream oss;
-        // All global settings on this tab are handled by the settings wrapper
-        oss << "Apply Changes button clicked - forcing immediate window update";
-        LogInfo(oss.str().c_str());
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Apply the current window size and position settings immediately.");
-    }
 }
 
 }  // namespace ui::new_ui

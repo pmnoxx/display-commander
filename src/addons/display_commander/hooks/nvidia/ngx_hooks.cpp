@@ -110,10 +110,9 @@ std::atomic<uint64_t> s_debug_dlssg_evaluate_override_last_ns{0};
 static constexpr const char* kNgxDlssgParameterMode = "DLSSG.Mode";
 static constexpr const char* kNgxDlssgParameterEnableInterp = "DLSSG.EnableInterp";
 
-static void ClearMirroredDlssgModeAndEnableInterp() {
-    g_ngx_parameters.update_int(kNgxDlssgParameterMode, 0);
-    g_ngx_parameters.update_int(kNgxDlssgParameterEnableInterp, 0);
-}
+// No frames are generated until the next evaluation says so. The mode stays: it is the game's setting, and many games
+// tell it only when it changes, not again after a new resolution or window.
+static void NoteFrameGenerationStopped() { g_ngx_parameters.update_int(kNgxDlssgParameterEnableInterp, 0); }
 } // namespace
 
 int GetDebugDLSSGMultiFrameCountOverride() {
@@ -226,7 +225,7 @@ static void UntrackNGXHandle(NVSDK_NGX_Handle* handle) {
                 uint32_t before = g_dlssg_enabled.fetch_sub(1);
                 if (before == 0) g_dlssg_enabled.fetch_add(1);
                 LogInfo("NGX DLSS Frame Generation disabled (count=%u)", g_dlssg_enabled.load());
-                ClearMirroredDlssgModeAndEnableInterp();
+                if (g_dlssg_enabled.load() == 0) NoteFrameGenerationStopped();
                 break;
             }
             case NVSDK_NGX_Feature_RayReconstruction: {
@@ -262,7 +261,7 @@ static void CleanupNGXHandleTracking() {
     g_dlssg_was_active_once.store(false);
     g_ray_reconstruction_was_active_once.store(false);
 
-    ClearMirroredDlssgModeAndEnableInterp();
+    NoteFrameGenerationStopped();
 
     LogInfo("NGX handle tracking cleaned up");
 }
@@ -1416,14 +1415,20 @@ static void LogNGXCreateFeatureParameters(NVSDK_NGX_Parameter* InParameters) {
     }
 }
 
-static void UpdateDLSSGEnableInterpFromEvaluate(const NVSDK_NGX_Handle* InFeatureHandle,
-                                                const NVSDK_NGX_Parameter* InParameters) {
-    CALL_GUARD_NO_TS();
-    if (InFeatureHandle == nullptr || InParameters == nullptr || NVSDK_NGX_Parameter_GetI_Original == nullptr) {
-        return;
-    }
+// Last time DLSS drew the picture, without and with Ray Reconstruction.
+static std::atomic<LONGLONG> g_dlss_last_evaluate_ns{0};
+static std::atomic<LONGLONG> g_ray_reconstruction_last_evaluate_ns{0};
 
-    if (GetFeatureFromHandle(const_cast<NVSDK_NGX_Handle*>(InFeatureHandle)) != NVSDK_NGX_Feature_FrameGeneration) {
+// The game has DLSS draw a picture or generate a frame.
+static void NoteEvaluate(const NVSDK_NGX_Handle* InFeatureHandle, const NVSDK_NGX_Parameter* InParameters) {
+    CALL_GUARD_NO_TS();
+    const NVSDK_NGX_Feature feature = GetFeatureFromHandle(const_cast<NVSDK_NGX_Handle*>(InFeatureHandle));
+    if (feature == NVSDK_NGX_Feature_SuperSampling) {
+        g_dlss_last_evaluate_ns.store(utils::get_now_ns());
+    } else if (feature == NVSDK_NGX_Feature_RayReconstruction) {
+        g_ray_reconstruction_last_evaluate_ns.store(utils::get_now_ns());
+    }
+    if (feature != NVSDK_NGX_Feature_FrameGeneration || NVSDK_NGX_Parameter_GetI_Original == nullptr) {
         return;
     }
 
@@ -1618,7 +1623,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_Detour(ID3D12Graphic
     // Hook the parameter vtable if we have parameters
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D12_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
 
@@ -1634,6 +1639,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDev
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d12_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D12_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice);
     }
@@ -1645,6 +1651,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDev
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d11_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D11_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice);
     }
@@ -1661,7 +1668,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_C_Detour(ID3D12Graph
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D12_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_D3D12_EvaluateFeature_C_Original != nullptr) {
@@ -1680,7 +1687,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_EvaluateFeature_C_Detour(ID3D11Devic
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D11_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_D3D11_EvaluateFeature_C_Original != nullptr) {
@@ -1741,6 +1748,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice)
     CALL_GUARD_NO_TS();
     g_ngx_counters.vulkan_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
+    CleanupNGXHandleTracking();
     if (NVSDK_NGX_VULKAN_Shutdown1_Original != nullptr) {
         return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice);
     }
@@ -1899,7 +1907,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_EvaluateFeature_Detour(VkCommandBuf
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "Vulkan_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_VULKAN_EvaluateFeature_Original != nullptr) {
@@ -1917,7 +1925,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_EvaluateFeature_C_Detour(VkCommandB
     g_ngx_counters.total_count.fetch_add(1);
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "Vulkan_EvaluateFeature_C");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
     if (NVSDK_NGX_VULKAN_EvaluateFeature_C_Original != nullptr) {
@@ -2002,82 +2010,6 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_Ext_Detour(unsigned long long I
     return NVSDK_NGX_Result_Fail;
 }
 
-// Helper function to safely validate and log string pointer
-static bool IsValidStringPtr(const char* str, size_t max_len = 4096) {
-    if (str == nullptr) return true;  // nullptr is valid (optional parameter)
-
-    MEMORY_BASIC_INFORMATION mbi = {};
-    if (VirtualQuery(str, &mbi, sizeof(mbi)) == 0) {
-        return false;  // Invalid pointer
-    }
-
-    // Check if memory is readable
-    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) {
-        return false;
-    }
-
-    // Check for null terminator within reasonable bounds
-    for (size_t i = 0; i < max_len; ++i) {
-        if (str[i] == '\0') {
-            return true;  // Found null terminator
-        }
-    }
-    return false;  // No null terminator found within max_len
-}
-
-// Helper function to safely validate and log wide string pointer
-static bool IsValidWStringPtr(const wchar_t* str, size_t max_len = 4096) {
-    if (str == nullptr) return true;  // nullptr is valid (optional parameter)
-
-    MEMORY_BASIC_INFORMATION mbi = {};
-    if (VirtualQuery(str, &mbi, sizeof(mbi)) == 0) {
-        return false;  // Invalid pointer
-    }
-
-    // Check if memory is readable
-    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) {
-        return false;
-    }
-
-    // Check for null terminator within reasonable bounds
-    for (size_t i = 0; i < max_len; ++i) {
-        if (str[i] == L'\0') {
-            return true;  // Found null terminator
-        }
-    }
-    return false;  // No null terminator found within max_len
-}
-
-// Helper function to safely log string value
-static void SafeLogString(const char* name, const char* str) {
-    if (str == nullptr) {
-        LogInfo("  %s: nullptr", name);
-    } else if (IsValidStringPtr(str)) {
-        LogInfo("  %s: \"%s\"", name, str);
-    } else {
-        LogError("  %s: <INVALID POINTER: 0x%p>", name, str);
-    }
-}
-
-// Helper function to safely log wide string value
-static void SafeLogWString(const char* name, const wchar_t* str) {
-    if (str == nullptr) {
-        LogInfo("  %s: nullptr", name);
-    } else if (IsValidWStringPtr(str)) {
-        // Convert to char for logging (first 256 chars max)
-        char buffer[256] = {};
-        size_t i = 0;
-        while (i < 255 && str[i] != L'\0') {
-            buffer[i] = (char)str[i];
-            ++i;
-        }
-        buffer[i] = '\0';
-        LogInfo("  %s: \"%s\"", name, buffer);
-    } else {
-        LogError("  %s: <INVALID POINTER: 0x%p>", name, str);
-    }
-}
-
 // D3D11 Init_with_ProjectID detour — 7 args; omitted from nvsdk_ngx.h when NGX_SNIPPET_BUILD (see ABI block).
 NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_with_ProjectID_Detour(
     const char* InProjectId, NVSDK_NGX_EngineType InEngineType, const char* InEngineVersion,
@@ -2088,98 +2020,11 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_with_ProjectID_Detour(
     g_ngx_counters.d3d11_init_projectid_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
 
-    LogInfo("=== NGX D3D11 Init ProjectID called ===");
-
-    // Validate and log all arguments
-    SafeLogString("InProjectId", InProjectId);
-    LogInfo("  InEngineType: %d", InEngineType);
-    SafeLogString("InEngineVersion", InEngineVersion);
-    SafeLogWString("InApplicationDataPath", InApplicationDataPath);
-
-    // Validate device pointer
-    if (InDevice == nullptr) {
-        LogError("  InDevice: nullptr (CRITICAL - device cannot be null!)");
-    } else {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InDevice, &mbi, sizeof(mbi)) == 0) {
-            LogError("  InDevice: <INVALID POINTER: 0x%p>", InDevice);
-        } else {
-            LogInfo("  InDevice: 0x%p (memory region: 0x%p, size: 0x%llx)", InDevice, mbi.BaseAddress, mbi.RegionSize);
-            // Validate it's actually a COM object by checking vtable
-            void** vftable = *(void***)InDevice;
-            if (vftable != nullptr) {
-                MEMORY_BASIC_INFORMATION vftable_mbi = {};
-                if (VirtualQuery(vftable, &vftable_mbi, sizeof(vftable_mbi)) != 0) {
-                    LogInfo("  InDevice vtable: 0x%p (valid)", vftable);
-                } else {
-                    LogError("  InDevice vtable: <INVALID POINTER: 0x%p>", vftable);
-                }
-            } else {
-                LogError("  InDevice vtable: nullptr");
-            }
-        }
-    }
-
-    // Validate FeatureCommonInfo pointer
-    if (InFeatureInfo == nullptr) {
-        LogInfo("  InFeatureInfo: nullptr");
-    } else {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InFeatureInfo, &mbi, sizeof(mbi)) == 0) {
-            LogError("  InFeatureInfo: <INVALID POINTER: 0x%p>", InFeatureInfo);
-        } else {
-            LogInfo("  InFeatureInfo: 0x%p (memory region: 0x%p, size: 0x%llx)", InFeatureInfo, mbi.BaseAddress,
-                    mbi.RegionSize);
-            LogInfo("  InFeatureInfo structure size check passed");
-        }
-    }
-
-    LogInfo("  InSDKVersion: 0x%08X", InSDKVersion);
-    LogInfo("  Original function pointer: 0x%p", NVSDK_NGX_D3D11_Init_with_ProjectID_Original);
-
-    // Validate critical arguments before calling original function
-    bool has_errors = false;
-
-    if (InDevice == nullptr) {
-        LogError("CRITICAL: InDevice is nullptr - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InProjectId != nullptr && !IsValidStringPtr(InProjectId)) {
-        LogError("CRITICAL: InProjectId is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InEngineVersion != nullptr && !IsValidStringPtr(InEngineVersion)) {
-        LogError("CRITICAL: InEngineVersion is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InApplicationDataPath != nullptr && !IsValidWStringPtr(InApplicationDataPath)) {
-        LogError("CRITICAL: InApplicationDataPath is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InFeatureInfo != nullptr) {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InFeatureInfo, &mbi, sizeof(mbi)) == 0) {
-            LogError("CRITICAL: InFeatureInfo is an invalid pointer - NGX will crash!");
-            has_errors = true;
-        }
-    }
+    LogInfo("NGX D3D11 Init ProjectID called");
 
     if (NVSDK_NGX_D3D11_Init_with_ProjectID_Original == nullptr) {
-        LogError("CRITICAL: Original function pointer is nullptr!");
         return NVSDK_NGX_Result_Fail;
     }
-
-    if (has_errors) {
-        LogError("ABORTING NGX D3D11 Init ProjectID call due to invalid arguments");
-        return NVSDK_NGX_Result_Fail;
-    }
-
-    LogInfo("Calling original NVSDK_NGX_D3D11_Init_with_ProjectID function...");
-
     NVSDK_NGX_Result result = NVSDK_NGX_D3D11_Init_with_ProjectID_Original(
         InProjectId, InEngineType, InEngineVersion, InApplicationDataPath, InDevice, InFeatureInfo, InSDKVersion);
     LogInfo("NVSDK_NGX_D3D11_Init_with_ProjectID returned: 0x%08X", result);
@@ -2294,7 +2139,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_EvaluateFeature_Detour(ID3D11DeviceC
     // Hook the parameter vtable if we have parameters
     if (InParameters != nullptr) {
         HookNGXParameterVTable((NVSDK_NGX_Parameter*)InParameters, "D3D11_EvaluateFeature");
-        UpdateDLSSGEnableInterpFromEvaluate(InFeatureHandle, InParameters);
+        NoteEvaluate(InFeatureHandle, InParameters);
         ApplyDebugDLSSGParameterOverridesForEvaluate((NVSDK_NGX_Parameter*)InParameters, InFeatureHandle);
     }
 
@@ -2713,12 +2558,23 @@ void CleanupNGXHooks() {
 
 bool AreNGXParameterVTableHooksInstalled() { return g_ngx_vtable_hooks_installed; }
 
-// Feature status checking functions (active if any handle exists)
-bool IsDLSSEnabled() { return g_dlss_enabled.load() != 0 || g_streamline_dlss_enabled.load(); }
+// A feature is on while the game uses it. That it exists says little: Streamline keeps it when the game switches it off.
+static bool IsInUse(const std::atomic<LONGLONG>& last_ns, bool exists) {
+    const LONGLONG last = last_ns.load();
+    return last != 0 ? utils::get_now_ns() - last < utils::SEC_TO_NS : exists;
+}
 
-bool IsDLSSGEnabled() { return g_dlssg_enabled.load() != 0 || g_streamline_dlssg_fg_enabled.load(); }
+bool IsDLSSEnabled() {
+    return IsInUse(g_dlss_last_evaluate_ns, g_dlss_enabled.load() != 0 || g_streamline_dlss_enabled.load());
+}
 
-bool IsRayReconstructionEnabled() { return g_ray_reconstruction_enabled.load() != 0; }
+bool IsDLSSGEnabled() {
+    return IsInUse(g_dlssg_last_generate_ns, g_dlssg_enabled.load() != 0 || g_streamline_dlssg_fg_enabled.load());
+}
+
+bool IsRayReconstructionEnabled() {
+    return IsInUse(g_ray_reconstruction_last_evaluate_ns, g_ray_reconstruction_enabled.load() != 0);
+}
 
 std::string GetEnabledFeaturesSummary() {
     std::vector<std::string> enabled_features;

@@ -1,8 +1,8 @@
 // Source Code <Display Commander> // follow this order for includes in all files + add this comment at the top
 #pragma once
 
-// Display Controls exit restore (spec: Restore after exit): the session baseline mode, per-display HDR start state, the
-// host_exit publish the daemon restores from, and the in-process restore when the game closes.
+// Display Controls exit restore (spec: Restore after exit): the mode and the Windows HDR state from before the first
+// change to a display, the host_exit publish the daemon restores from, and the in-process restore when the game closes.
 
 // Source Code <Display Commander>
 #include "dm_host.hpp"
@@ -16,9 +16,7 @@
 
 namespace modules::display_controls {
 
-struct PendingConfirm;
-
-// One display whose Windows HDR the module changed away from its start state. Exit sets it back.
+// One display whose Windows HDR the module changed. Exit sets it back to the state from before the first change.
 struct HdrRestoreEntry {
     wchar_t device[32]{};
     uint32_t restore_to = 0;  // 0 none, 1 set on, 2 set off
@@ -38,29 +36,27 @@ struct DisplayControlsRestoreState {
 static_assert(sizeof(DEVMODEW) == 220 && sizeof(DisplayControlsRestoreState) == 564,
               "DisplayControlsRestoreState is shared between 32-bit and 64-bit games");
 
-void CaptureBaselineModeIfNeeded(const displays::Display& display);
-// Sets the mode restore from the captured baseline (no-op before the baseline is captured). Does not publish.
-void PublishModeRestoreFromBaseline(const displays::Display& display);
-void PublishRestoreState();
-void ClearRestorePublish();
+// Exit restores are published before the change they undo: a game that is killed right after it, also while the
+// 30-second question is open, leaves the display as it was.
 
-// HDR start state (spec: When each selector applies). The first read of a display's HDR in this session saves its
-// on/off as the start state; later calls return the saved value and ignore current_enabled.
-bool CaptureHdrStartState(const std::wstring& gdi_name, bool current_enabled);
-// True when an accepted change left this display away from its start state (it has an exit HDR restore).
-bool IsHdrApplied(const std::wstring& gdi_name);
-// Marks the display applied (exit restores its start state) and publishes.
-void MarkHdrApplied(const std::wstring& gdi_name);
-// Drops the applied mark and exit HDR restore for this display (HDR is already back at the start state).
-void ClearHdrApplied(const std::wstring& gdi_name);
+// Called before every mode change. The first one keeps the mode to put back and returns true. The mode of one display
+// is changed at a time: another display whose mode was changed before gets its own mode back.
+bool BeginModeRestore(const displays::Display& display);
+// The change BeginModeRestore was called for did not happen or was taken back: nothing to restore any more.
+void EndModeRestore();
+// Another running game changed the mode of this display (spec: Several games).
+bool IsModeChangedByPeer(const std::wstring& gdi_name);
 
-// The user accepted the pending dialog change: keep its revert mode as the baseline (first time) and publish the
-// restore for the mode / HDR it changed.
-void OnConfirmAccepted(const displays::Display& display, const PendingConfirm& pending);
+// What exit sets this display's Windows HDR to (HdrRestoreEntry::restore_to), 0 when it leaves it alone.
+uint32_t GetHdrRestore(const std::wstring& gdi_name);
+void SetHdrRestore(const std::wstring& gdi_name, uint32_t restore_to);
+// Windows HDR of this display from before the first change, by this game or by another one that still runs.
+// current_enabled when nobody changed it.
+bool OriginalHdr(const std::wstring& gdi_name, bool current_enabled);
 
 void OnHostExit(const host_exit::Context& context);
 
-// Debug: this game's published restore and every other game's (pid) published mode restore, one per line.
+// Debug: this game's published restore and every other game's (pid) published restore, one per line.
 std::string DescribeRestoreState();
 // Debug: does to the display what game exit does (restore the published mode / HDR, or leave it to another game);
 // the game keeps running and keeps its publish.

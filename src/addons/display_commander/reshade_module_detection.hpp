@@ -8,21 +8,17 @@
 #include <Windows.h>
 
 struct ReShadeModuleInfo {
-    std::string path;
-    std::string version;
-    bool has_imgui_support;
-    bool is_version_662_or_above;
-    HMODULE handle;
+    std::string version;  // empty if unknown
+    HMODULE handle = nullptr;
 };
 
 struct ReShadeDetectionDebugInfo {
-    int total_modules_found = 0;
     std::vector<ReShadeModuleInfo> modules;
-    bool detection_completed = false;
-    std::string error_message;
 };
 
 extern ReShadeDetectionDebugInfo g_reshade_debug_info;
 
+// Fills g_reshade_debug_info with every ReShade in the process.
 void DetectMultipleReShadeVersions();
-bool CheckReShadeVersionCompatibility();
+// Tells the user when every ReShade in the process is too old to load Display Commander.
+void WarnIfReShadeIsTooOld();

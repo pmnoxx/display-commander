@@ -6,6 +6,7 @@
 // or game close / disable with BoundedApplyLock).
 
 // Source Code <Display Commander>
+#include "display_controls_display_mode.hpp"
 #include "display_controls_settings.hpp"
 #include "dm_host.hpp"
 
@@ -18,45 +19,34 @@
 
 namespace modules::display_controls {
 
+// Unaccepted changes on one display. Cancel puts back what was there before the first of them.
 struct PendingConfirm {
     bool active = false;
     ULONGLONG deadline_ms = 0;
-    int revert_w = 0;
-    int revert_h = 0;
-    uint32_t revert_refresh_num = 0;
-    uint32_t revert_refresh_den = 0;
-    HdrMode revert_hdr = HdrMode::Default;  // hdr setting from before the first unaccepted HDR change
-    bool revert_mode_was_applied = false;
-    bool revert_hdr_was_applied = false;
-    std::wstring device;
-    DEVMODEW revert_mode{};
-    std::wstring hdr_device;
-    bool revert_hdr_enabled = false;
-    bool had_hdr_snapshot = false;
     std::string title;
-    // Settings and hidden flags from before this unaccepted change. Cancel writes them back.
-    bool settings_snapshot_valid = false;
-    int snapshot_w = 0;
-    int snapshot_h = 0;
-    uint32_t snapshot_refresh_num = 0;
-    uint32_t snapshot_refresh_den = 0;
-    bool snapshot_resolution_changed = false;
-    bool snapshot_refresh_rate_changed = false;
+    std::wstring device;
+    DisplayPick pick;  // saved with Accept only: a game that ends before never applies it at its next start
+
+    bool mode_changed = false;
+    DEVMODEW revert_mode{};
+    OwnedMode revert_owned;
+    bool mode_restore_new = false;  // BeginModeRestore() for this change was the first one
+
+    bool hdr_changed = false;
+    bool hdr_enabled = false;  // what the question is about
+    bool revert_hdr_enabled = false;
+    uint32_t revert_hdr_restore = 0;  // GetHdrRestore()
 };
 
 PendingConfirm& GetPendingConfirm();
-// First unaccepted change in a dialog keeps this snapshot. Later changes in the same dialog do not replace it.
-void RememberConfirmSettingsSnapshot();
-void BeginConfirmForModeChange(const displays::Display& display, const DEVMODEW& before_mode, int applied_w,
-                               int applied_h, uint32_t applied_num, uint32_t applied_den);
-void BeginConfirmForHdrChange(const displays::Display& display, bool before_enabled, HdrMode before_setting,
-                              bool applied_enabled);
+// The pick the combos show: the unaccepted one, else the saved one.
+DisplayPick CurrentPick();
+// Asks to keep the changes made so far (GetPendingConfirm() has them) and starts the 30 seconds again.
+void AskToKeep(const displays::Display& display, const DisplayPick& pick, std::string title);
 void AcceptPendingConfirm();
 void CancelPendingConfirm();
 // Cancels the pending change once its deadline has passed.
 void TickConfirmDeadline();
-// True while the 30-second dialog holds an unaccepted HDR change on this display.
-bool IsHdrChangePending(const std::wstring& gdi_name);
 
 // Real-time milliseconds for the confirm deadline. Not GetTickCount64 / QueryPerformanceCounter: Time Slowdown hooks
 // them, which would stretch the countdown. utils::get_now_ns() reads the unhooked QPC.

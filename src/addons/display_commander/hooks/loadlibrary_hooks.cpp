@@ -354,21 +354,19 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -377,8 +375,9 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Call original function with potentially overridden path
-    HMODULE result =
-        LoadLibraryA_Original ? LoadLibraryA_Original(actual_lib_file_name) : LoadLibraryA(actual_lib_file_name);
+    HMODULE result = used_dlss_override      ? LoadLibraryW_Direct(override_path.c_str())
+                     : LoadLibraryA_Original ? LoadLibraryA_Original(lpLibFileName)
+                                             : LoadLibraryA(lpLibFileName);
 
     if (result && used_dlss_override) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
@@ -494,21 +493,19 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
 
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override_exa = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override_exa = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -517,8 +514,10 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     }
 
     // Call original function with potentially overridden path
-    HMODULE result = LoadLibraryExA_Original ? LoadLibraryExA_Original(actual_lib_file_name, hFile, dwFlags)
-                                             : LoadLibraryExA(actual_lib_file_name, hFile, dwFlags);
+    HMODULE result = used_dlss_override_exa && LoadLibraryExW_Original
+                         ? LoadLibraryExW_Original(override_path.c_str(), hFile, dwFlags)
+                     : LoadLibraryExA_Original ? LoadLibraryExA_Original(lpLibFileName, hFile, dwFlags)
+                                               : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
 
     if (result && used_dlss_override_exa) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
@@ -833,12 +832,8 @@ BOOL WINAPI FreeLibrary_Detour(HMODULE hLibModule) {
 
 // Hooked FreeLibraryAndExitThread function
 VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode) {
-    // Record detour call but don't create guard (this function never returns, so guard would be incorrectly flagged as
-    // crash)
+    // No CALL_GUARD: this function never returns.
     auto caller_module = GetCallingDLL();
-
-    static const uint32_t s_fle_detour_idx = detour_call_tracker::AllocateEntryIndex(DETOUR_CALL_SITE_KEY);
-    detour_call_tracker::RecordCallNoGuard(s_fle_detour_idx, utils::get_now_ns());
 
     if (IsReshadeTryingToFreeDisplayCommander(hLibModule, caller_module)) {
         LogInfo(
@@ -1230,15 +1225,15 @@ bool EnumerateLoadedModules(bool modules_loaded_late_without_noticing) {
 
         int added = 0;
         for (DWORD i = 0; i < moduleCount; i++) {
-            if (g_module_handles.find(hModules[i]) != g_module_handles.end()) {
-                continue;
-            }
-
             bool already_reported = false;
-            if (!modules_loaded_late_without_noticing) {
-                utils::SRWLockExclusive lock_seen(utils::g_module_srwlock);
+            {
+                // The game's LoadLibrary calls change these at the same time.
+                utils::SRWLockExclusive lock(utils::g_module_srwlock);
+                if (g_module_handles.contains(hModules[i])) {
+                    continue;
+                }
                 already_reported =
-                    g_on_module_loaded_seen_handles.find(hModules[i]) != g_on_module_loaded_seen_handles.end();
+                    !modules_loaded_late_without_noticing && g_on_module_loaded_seen_handles.contains(hModules[i]);
             }
 
             ModuleInfo moduleInfo;
@@ -1268,8 +1263,11 @@ bool EnumerateLoadedModules(bool modules_loaded_late_without_noticing) {
             // Late enumeration: we discovered this module now; initial enumeration: loaded before our hooks
             moduleInfo.loadedBeforeHooks = !modules_loaded_late_without_noticing;
 
-            g_loaded_modules.push_back(moduleInfo);
-            g_module_handles.insert(hModules[i]);
+            {
+                utils::SRWLockExclusive lock(utils::g_module_srwlock);
+                g_loaded_modules.push_back(moduleInfo);
+                g_module_handles.insert(hModules[i]);
+            }
             host_apis_to_record.push_back(moduleInfo.moduleName);
             added++;
 
@@ -1746,7 +1744,7 @@ void OnModuleLoaded(const std::wstring& moduleName, HMODULE hModule) {
                 "ready)");
         }
     }
-    // advapi32.dll – PCLStats ETW (foreign EventRegister / PCLStatsInit detection; skips duplicate PCLSTATS_INIT)
+    // advapi32.dll – PCLStats (another module that registers the provider; skips duplicate PCLSTATS_INIT)
     else if (lowerModuleName.find(L"advapi32.dll") != std::wstring::npos) {
         if (InstallPCLStatsEtwHooks(hModule)) {
             LogInfo("[OnModuleLoaded] PCLStats ETW hooks installed (advapi32.dll)");

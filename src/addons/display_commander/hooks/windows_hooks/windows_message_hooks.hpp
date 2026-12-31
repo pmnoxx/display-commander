@@ -77,7 +77,6 @@ enum HookIndex {
     HOOK_SleepEx,                      // ok
     HOOK_WaitForSingleObject,          // ok
     HOOK_WaitForMultipleObjects,       // ok
-    HOOK_SetUnhandledExceptionFilter,  // ok
     HOOK_IsDebuggerPresent,            // ok
     HOOK_SetThreadExecutionState,      // ok
 
@@ -162,7 +161,6 @@ using ReleaseCapture_pfn = BOOL(WINAPI*)();
 using MapVirtualKey_pfn = UINT(WINAPI*)(UINT, UINT);
 using MapVirtualKeyEx_pfn = UINT(WINAPI*)(UINT, UINT, HKL);
 using DisplayConfigGetDeviceInfo_pfn = LONG(WINAPI*)(DISPLAYCONFIG_DEVICE_INFO_HEADER*);
-using SetUnhandledExceptionFilter_pfn = LPTOP_LEVEL_EXCEPTION_FILTER(WINAPI*)(LPTOP_LEVEL_EXCEPTION_FILTER);
 using IsDebuggerPresent_pfn = BOOL(WINAPI*)();
 
 // Original function pointers
@@ -203,7 +201,6 @@ extern ReleaseCapture_pfn ReleaseCapture_Original;
 extern MapVirtualKey_pfn MapVirtualKey_Original;
 extern MapVirtualKeyEx_pfn MapVirtualKeyEx_Original;
 extern DisplayConfigGetDeviceInfo_pfn DisplayConfigGetDeviceInfo_Original;
-extern SetUnhandledExceptionFilter_pfn SetUnhandledExceptionFilter_Original;
 extern IsDebuggerPresent_pfn IsDebuggerPresent_Original;
 
 // Hooked message functions
@@ -272,8 +269,6 @@ BOOL WINAPI ReleaseCapture_Detour();
 UINT WINAPI MapVirtualKey_Detour(UINT uCode, UINT uMapType);
 UINT WINAPI MapVirtualKeyEx_Detour(UINT uCode, UINT uMapType, HKL dwhkl);
 LONG WINAPI DisplayConfigGetDeviceInfo_Detour(DISPLAYCONFIG_DEVICE_INFO_HEADER* requestPacket);
-LPTOP_LEVEL_EXCEPTION_FILTER WINAPI
-SetUnhandledExceptionFilter_Detour(LPTOP_LEVEL_EXCEPTION_FILTER lpTopLevelExceptionFilter);
 BOOL WINAPI IsDebuggerPresent_Detour();
 
 // Hook management

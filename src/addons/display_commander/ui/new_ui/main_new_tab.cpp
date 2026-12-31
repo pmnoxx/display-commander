@@ -10,6 +10,7 @@
 #include "../../hooks/loadlibrary_hooks.hpp"
 #include "../../hooks/nvidia/nvapi_hooks.hpp"
 #include "../../hooks/present_traffic_tracking.hpp"
+#include "../../hooks/system/display_settings_hooks.hpp"
 #include "../../hooks/vulkan/nvlowlatencyvk_hooks.hpp"
 #include "../../hooks/vulkan/vulkan_loader_hooks.hpp"
 #include "../../hooks/windows_hooks/api_hooks.hpp"
@@ -58,6 +59,7 @@ EXTERN_C const GUID IID_IDirect3DDevice9 = {
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <sstream>
@@ -196,7 +198,7 @@ std::string BuildIssueUrl(bool feature_request) {
 
 namespace {
 
-void ShowMainTabTopWarnings(display_commander::ui::IImGuiWrapper& imgui) {
+void ShowMainTabTopWarnings(display_commander::ui::GraphicsApi api, display_commander::ui::IImGuiWrapper& imgui) {
     // Config save failure warning at the top
     g_rendering_ui_section.store("ui:tab:main_new:warnings:config", std::memory_order_release);
     auto config_save_failure_path = g_config_save_failure_path.load();
@@ -210,12 +212,12 @@ void ShowMainTabTopWarnings(display_commander::ui::IImGuiWrapper& imgui) {
         imgui.Spacing();
     }
     g_rendering_ui_section.store("ui:tab:main_new:warnings:vulkan1_not_loaded", std::memory_order_release);
-    static bool vulkan1loaded = (GetModuleHandleW(L"vulkan-1.dll") != nullptr);
-    if (!g_vulkan1_loaded_during_process_attach_init.load(std::memory_order_acquire) && vulkan1loaded) {
+    if (api == display_commander::ui::GraphicsApi::Vulkan
+        && !g_vulkan1_loaded_during_process_attach_init.load(std::memory_order_acquire)) {
         imgui.TextColored(ui::colors::TEXT_WARNING,
                           ICON_FK_WARNING
-                          "Display Commander was loaded before Vulkan Layer got initialized, "
-                          "consider loading Display Commander as vulkan-1.dll or .addon64");
+                          " Display Commander was loaded before Vulkan, "
+                          "consider loading Display Commander as vulkan-1.dll or as a ReShade add-on");
     }
 }
 
@@ -242,17 +244,6 @@ void InitMainNewTab() {
         // Audio mute settings are automatically synced via BoolSettingRef
         // Background mute settings are automatically synced via BoolSettingRef
         // VSync & Tearing - all automatically synced via BoolSettingRef
-
-        // Apply loaded mute state immediately if manual mute is enabled
-        // Apply mute setting to the audio system
-     /*   if (settings::g_mainTabSettings.audio_mute.GetValue()) {
-            if (::SetMuteForCurrentProcess(true)) {
-                ::g_muted_applied.store(true);
-                LogInfo("Audio mute state loaded and applied from settings");
-            } else {
-                LogWarn("Failed to apply loaded mute state");
-            }
-        }*/
 
         // Update input blocking system with loaded settings
         // Input blocking is now handled by Windows message hooks
@@ -419,7 +410,7 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
         imgui.Spacing();
     }
 
-    ShowMainTabTopWarnings(imgui);
+    ShowMainTabTopWarnings(api, imgui);
 
     g_rendering_ui_section.store("ui:tab:main_new:warnings:multi_version", std::memory_order_release);
     // Multiple Display Commander versions warning
@@ -522,31 +513,10 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
 
 
         // Continue rendering in background (also labeled "Fake Fullscreen" for discoverability)
-        static bool continue_rendering_changed = false;
         if (CheckboxSetting(settings::g_advancedTabSettings.continue_rendering,
                             "Continue Rendering in Background (Fake Fullscreen)", imgui)) {
-            continue_rendering_changed = true;
-            bool new_value = settings::g_advancedTabSettings.continue_rendering.GetValue();
-            LogInfo("Continue rendering in background %s", new_value ? "enabled" : "disabled");
-
-            // Install or uninstall window proc hooks based on the setting
-            HWND game_window = display_commanderhooks::GetGameWindow();
-            if (new_value) {
-                // Enable: Install hooks if we have a valid window
-                if (game_window != nullptr && IsWindow(game_window)) {
-                    if (display_commanderhooks::InstallWindowProcHooks(game_window)) {
-                        LogInfo("Window procedure hooks installed after enabling continue rendering");
-                    } else {
-                        LogWarn("Failed to install window procedure hooks after enabling continue rendering");
-                    }
-                } else {
-                    LogInfo("Window procedure hooks will be installed when a valid window is available");
-                }
-            } else {
-                // Disable: Uninstall hooks
-                display_commanderhooks::UninstallWindowProcHooks();
-                LogInfo("Window procedure hooks uninstalled after disabling continue rendering");
-            }
+            LogInfo("Continue rendering in background %s",
+                    settings::g_advancedTabSettings.continue_rendering.GetValue() ? "enabled" : "disabled");
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
@@ -554,21 +524,13 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
                 "messages so the game keeps running in the background. Also called fake fullscreen.");
         }
 
-        /*
-        if (display_commanderhooks::g_wgi_state.wgi_called.load() && continue_rendering_changed) {
-            imgui.TextColored(ui::colors::TEXT_WARNING,
-                              ICON_FK_WARNING " Game restart may be required for changes to take full effect.");
-        }
-        imgui.Spacing();
-*/
         // Prevent display sleep & screensaver mode
         if (RadioSettingEnumWrapper(
                 settings::g_mainTabSettings.screensaver_mode, "Prevent display sleep & screensaver",
                 "Controls display sleep and screensaver while the game is running:\n\n"
                 "- Default: Preserves original game behavior\n"
                 "- In foreground: Prevents display sleep & screensaver while the game window is focused\n"
-                "- Always: Prevents display sleep & screensaver for the whole session\n\n"
-                "Note: Enable \"Prevent display sleep & screensaver\" in the Advanced tab for this to take effect.",
+                "- Always: Prevents display sleep & screensaver for the whole session",
                 imgui, RadioSettingLayout::Horizontal)) {
             LogInfo("Prevent display sleep & screensaver mode changed to %d",
                     settings::g_mainTabSettings.screensaver_mode.GetValue());
@@ -657,6 +619,28 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     }
 }
 
+// A button that opens a file or folder in the program Windows has for it.
+static void DrawOpenButton(display_commander::ui::IImGuiWrapper& imgui, const char* label, const char* tooltip,
+                           const std::filesystem::path& path) {
+    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
+    if (imgui.Button(label)) {
+        std::thread([path]() {
+            const std::string name = display_commander::utils::FilesystemPathToUtf8(path);
+            LogInfo("Opening %s", name.c_str());
+            const HINSTANCE result = ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOW);
+            if (reinterpret_cast<intptr_t>(result) <= 32) {
+                LogError("Failed to open %s: error %d", name.c_str(),
+                         static_cast<int>(reinterpret_cast<intptr_t>(result)));
+            }
+        }).detach();
+    }
+    imgui.PopStyleColor();
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("%s\nFull path: %s", tooltip,
+                           display_commander::utils::FilesystemPathToUtf8(path).c_str());
+    }
+}
+
 void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
@@ -674,7 +658,7 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
         HWND hwnd = g_last_swapchain_hwnd.load();
         std::thread([hwnd]() {
             LogDebug("Minimize Window button pressed (bg thread)");
-            ShowWindow(hwnd, SW_MINIMIZE);
+            ShowWindow_Direct(hwnd, SW_MINIMIZE);  // Prevent Minimize is not meant for this button
         }).detach();
     }
     imgui.PopStyleColor();
@@ -701,261 +685,29 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
 
     imgui.SameLine();
 
-    // Open Game Folder Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FOLDER_OPEN " Open Game Folder")) {
-        std::thread([]() {
-            LogDebug("Open Game Folder button pressed (bg thread)");
+    DrawOpenButton(imgui, ICON_FK_FOLDER_OPEN " Open Game Folder", "Open the game's installation folder.",
+                   std::filesystem::path(GetCurrentProcessPathW()).parent_path());
 
-            // Get current process executable path
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            const size_t path_length = process_path.size();
-
-            if (path_length == 0) {
-                LogError("Failed to get current process path for folder opening");
-                return;
-            }
-
-            // Get the parent directory of the executable
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-
-            if (last_slash == std::string::npos) {
-                LogError("Invalid process path format: %s", full_path.c_str());
-                return;
-            }
-
-            std::string game_folder = full_path.substr(0, last_slash);
-            LogInfo("Opening game folder: %s", game_folder.c_str());
-
-            // Open the folder in Windows Explorer
-            HINSTANCE result =
-                ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(game_folder).c_str(), nullptr,
-                              nullptr, SW_SHOW);
-
-            if (reinterpret_cast<intptr_t>(result) <= 32) {
-                LogError("Failed to open game folder: %s (Error: %ld)", game_folder.c_str(),
-                         reinterpret_cast<intptr_t>(result));
-            } else {
-                LogInfo("Successfully opened game folder: %s", game_folder.c_str());
-            }
-        }).detach();
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Open the game's installation folder in Windows Explorer.");
-    }
-
+    const std::filesystem::path config_path = display_commander::utils::Utf8ToFilesystemPath(
+        display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath());
     imgui.SameLine();
-
-    // Open DisplayCommander.ini (config) Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FILE " Config")) {
-        std::string config_path =
-            display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath();
-        if (!config_path.empty()) {
-            std::thread([config_path]() {
-                LogDebug("Open DisplayCommander.toml button pressed (bg thread)");
-                LogInfo("Opening DisplayCommander.ini: %s", config_path.c_str());
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(config_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open DisplayCommander.ini: %s (Error: %ld)", config_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened DisplayCommander.ini: %s", config_path.c_str());
-                }
-            }).detach();
-        }
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        std::string config_path =
-            display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath();
-        if (!config_path.empty()) {
-            imgui.SetTooltipEx("Open DisplayCommander config in the default text editor.\nFull path: %s",
-                               config_path.c_str());
-        } else {
-            imgui.SetTooltipEx("Open DisplayCommander.ini (config path not available).");
-        }
-    }
-
+    DrawOpenButton(imgui, ICON_FK_FILE " Config", "Open the settings of Display Commander in the default text editor.",
+                   config_path);
     imgui.SameLine();
+    DrawOpenButton(imgui, ICON_FK_FILE " Log", "Open DisplayCommander.log in the default text editor.",
+                   config_path.parent_path() / L"DisplayCommander.log");
 
-    // Open DisplayCommander.log Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FILE " Log")) {
-        std::thread([]() {
-            LogDebug("Open DisplayCommander.log button pressed (bg thread)");
-
-            // Get current process executable path
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            const size_t path_length = process_path.size();
-
-            if (path_length == 0) {
-                LogError("Failed to get current process path for log file opening");
-                return;
-            }
-
-            // Get the parent directory of the executable
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-
-            if (last_slash == std::string::npos) {
-                LogError("Invalid process path format: %s", full_path.c_str());
-                return;
-            }
-
-            std::string log_path = full_path.substr(0, last_slash) + "\\DisplayCommander.log";
-            LogInfo("Opening DisplayCommander.log: %s", log_path.c_str());
-
-            // Open the log file with default text editor
-            HINSTANCE result = ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(),
-                                             nullptr, nullptr, SW_SHOW);
-
-            if (reinterpret_cast<intptr_t>(result) <= 32) {
-                LogError("Failed to open DisplayCommander.log: %s (Error: %ld)", log_path.c_str(),
-                         reinterpret_cast<intptr_t>(result));
-            } else {
-                LogInfo("Successfully opened DisplayCommander.log: %s", log_path.c_str());
-            }
-        }).detach();
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-        if (!process_path.empty()) {
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-            if (last_slash != std::string::npos) {
-                std::string log_path = full_path.substr(0, last_slash) + "\\DisplayCommander.log";
-                imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.\nFull path: %s",
-                                   log_path.c_str());
-            } else {
-                imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.");
-            }
-        } else {
-            imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.");
-        }
-    }
-
-    if ((g_reshade_module != nullptr)) {
+    if (g_reshade_module != nullptr) {
+        char reshade_folder[MAX_PATH * 4] = {};
+        size_t size = sizeof(reshade_folder);
+        reshade::get_reshade_base_path(reshade_folder, &size);
+        const std::filesystem::path folder = display_commander::utils::Utf8ToFilesystemPath(reshade_folder);
         imgui.SameLine();
-
-        // Open reshade.log Button
-        imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-        if (imgui.Button(ICON_FK_FILE " reshade.log")) {
-            std::thread([]() {
-                LogDebug("Open reshade.log button pressed (bg thread)");
-
-                // Get current process executable path
-                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-                const size_t path_length = process_path.size();
-
-                if (path_length == 0) {
-                    LogError("Failed to get current process path for log file opening");
-                    return;
-                }
-
-                // Get the parent directory of the executable
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-
-                if (last_slash == std::string::npos) {
-                    LogError("Invalid process path format: %s", full_path.c_str());
-                    return;
-                }
-
-                std::string log_path = full_path.substr(0, last_slash) + "\\reshade.log";
-                LogInfo("Opening reshade.log: %s", log_path.c_str());
-
-                // Open the log file with default text editor
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open reshade.log: %s (Error: %ld)", log_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened reshade.log: %s", log_path.c_str());
-                }
-            }).detach();
-        }
-        imgui.PopStyleColor();
-        if (imgui.IsItemHovered()) {
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            if (!process_path.empty()) {
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-                if (last_slash != std::string::npos) {
-                    std::string log_path = full_path.substr(0, last_slash) + "\\reshade.log";
-                    imgui.SetTooltipEx("Open reshade.log in the default text editor.\nFull path: %s", log_path.c_str());
-                } else {
-                    imgui.SetTooltipEx("Open reshade.log in the default text editor.");
-                }
-            } else {
-                imgui.SetTooltipEx("Open reshade.log in the default text editor.");
-            }
-        }
-
+        DrawOpenButton(imgui, ICON_FK_FILE " reshade.log", "Open the log of ReShade in the default text editor.",
+                       folder / L"ReShade.log");
         imgui.SameLine();
-
-        // Open reshade.ini Button
-        imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-        if (imgui.Button(ICON_FK_FILE " reshade.ini")) {
-            std::thread([]() {
-                LogDebug("Open reshade.ini button pressed (bg thread)");
-
-                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-                const size_t path_length = process_path.size();
-
-                if (path_length == 0) {
-                    LogError("Failed to get current process path for reshade.ini opening");
-                    return;
-                }
-
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-
-                if (last_slash == std::string::npos) {
-                    LogError("Invalid process path format: %s", full_path.c_str());
-                    return;
-                }
-
-                std::string ini_path = full_path.substr(0, last_slash) + "\\reshade.ini";
-                LogInfo("Opening reshade.ini: %s", ini_path.c_str());
-
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(ini_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open reshade.ini: %s (Error: %ld)", ini_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened reshade.ini: %s", ini_path.c_str());
-                }
-            }).detach();
-        }
-        imgui.PopStyleColor();
-        if (imgui.IsItemHovered()) {
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            if (!process_path.empty()) {
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-                if (last_slash != std::string::npos) {
-                    std::string ini_path = full_path.substr(0, last_slash) + "\\reshade.ini";
-                    imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.\nFull path: %s",
-                                       ini_path.c_str());
-                } else {
-                    imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.");
-                }
-            } else {
-                imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.");
-            }
-        }
+        DrawOpenButton(imgui, ICON_FK_FILE " reshade.ini", "Open the settings of ReShade in the default text editor.",
+                       folder / L"ReShade.ini");
     }
 
     imgui.EndGroup();
@@ -983,27 +735,11 @@ void DrawAdhdMultiMonitorControls(display_commander::ui::IImGuiWrapper& imgui) {
                     settings::g_mainTabSettings.adhd_multi_monitor_enabled.GetValue() ? "enabled" : "disabled");
         }
     }
-    imgui.Unindent();
     imgui.EndGroup();
     if (imgui.IsItemHovered()) {
-        adhd_multi_monitor::BackgroundWindowDebugInfo info = {};
-        adhd_multi_monitor::api::GetBackgroundWindowDebugInfo(&info);
-        char buf[384];
-        int n = std::snprintf(buf, sizeof(buf),
-                              "Black curtain (game display): black window on the game's monitor.\n"
-                              "Black curtain (other displays): covers all other monitors.\n\n"
-                              "Background window: HWND %p, %s\n"
-                              "Position: (%d, %d), Size: %d x %d\n"
-                              "Visible: %s",
-                              info.hwnd, info.not_null ? "not null" : "null", info.left, info.top, info.width,
-                              info.height, info.is_visible ? "yes" : "no");
-        if (n > 0 && n < static_cast<int>(sizeof(buf))) {
-            imgui.SetTooltipEx("%s", buf);
-        } else {
-            imgui.SetTooltipEx(
-                "Black curtain (game display): black window on the game's monitor.\n"
-                "Black curtain (other displays): covers all other monitors.");
-        }
+        imgui.SetTooltipEx(
+            "Black curtain (game display): black window behind the game on the game's monitor.\n"
+            "Black curtain (other displays): covers all other monitors.");
     }
 }
 

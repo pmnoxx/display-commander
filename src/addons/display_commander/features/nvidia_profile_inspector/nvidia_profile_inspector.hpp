@@ -25,13 +25,6 @@ struct DriverDlssRenderPresetSnapshot {
     bool rr_is_non_default_override = false;
 };
 
-struct DriverDlssProfileAutoCreateStatus {
-    bool attempted = false;
-    bool succeeded = false;
-    bool created_profile = false;
-    std::string message;
-};
-
 /** Single-line summary for overlay / DLSS Control: driver (DRS) override vs Display Commander combo. */
 struct MergedDlssRenderPresetText {
     std::string primary;
@@ -65,14 +58,6 @@ inline MergedDlssRenderPresetText MergeDriverAndDcRenderPreset(bool is_rr,
         return out;
     }
 
-    if (!drv->has_profile) {
-        out.primary = dc_primary;
-        out.warn_color = false;
-        out.tooltip = "DRS: no NVIDIA profile for this exe\nDC: ";
-        out.tooltip += dc_primary;
-        return out;
-    }
-
     const bool driver_override =
         is_rr ? drv->rr_is_non_default_override : drv->sr_is_non_default_override;
     const std::string& drs_display = is_rr ? drv->rr_display : drv->sr_display;
@@ -100,6 +85,5 @@ inline MergedDlssRenderPresetText MergeDriverAndDcRenderPreset(bool is_rr,
 std::shared_ptr<const DriverDlssRenderPresetSnapshot> GetDriverDlssRenderPresetSnapshot(bool force_refresh = false);
 
 void InvalidateDriverDlssRenderPresetCache();
-DriverDlssProfileAutoCreateStatus GetDriverDlssProfileAutoCreateStatus();
 
 }  // namespace display_commander::features::nvidia_profile_inspector

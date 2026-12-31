@@ -144,7 +144,6 @@ MainTabSettings::MainTabSettings()
                                  static_cast<float>(GetSystemMetrics(SM_CXSCREEN)), "DisplayCommander"),
       gpu_measurement_enabled("GpuMeasurementEnabled", 1, 0, 1, "DisplayCommander"),
       target_extended_display_device_id("TargetExtendedDisplayDeviceId", "", "DisplayCommander"),
-      game_window_extended_display_device_id("GameWindowExtendedDisplayDeviceId", "", "DisplayCommander"),
       selected_extended_display_device_id("SelectedExtendedDisplayDeviceId", "", "DisplayCommander"),
       adhd_single_monitor_enabled_for_game_display("AdhdSingleMonitorEnabledForGameDisplay", false,
                                                    "DisplayCommander"),
@@ -252,7 +251,6 @@ MainTabSettings::MainTabSettings()
         &overlay_horizontal_spacing,
         &gpu_measurement_enabled,
         &target_extended_display_device_id,
-        &game_window_extended_display_device_id,
         &selected_extended_display_device_id,
         &adhd_single_monitor_enabled_for_game_display,
         &adhd_multi_monitor_enabled,
@@ -375,51 +373,11 @@ void MainTabSettings::LoadSettings() {
     LogInfo("MainTabSettings::LoadSettings() completed");
 }
 
-// Helper function to convert wstring to string
-std::string WStringToString(const std::wstring& wstr) {
-    if (wstr.empty()) return std::string();
-
-    int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    if (size <= 0) return std::string();
-
-    std::string result(size - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &result[0], size, nullptr, nullptr);
-    return result;
-}
-
-// Returns the extended display device ID for the monitor containing the window.
+// Returns the extended display device ID for the monitor containing the window, empty without a window.
 std::string GetExtendedDisplayDeviceIdFromWindow(HWND hwnd) {
-    if (hwnd == nullptr || !IsWindow(hwnd)) {
-        return "No Window";
-    }
-
-    // Get the monitor that contains the window
-    HMONITOR hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-    if (hmon == nullptr) {
-        return "No Monitor";
-    }
-
-    // Use the display cache function to get the extended device ID
-    return display_cache::g_displayCache.GetExtendedDeviceIdFromMonitor(hmon);
-}
-
-// Function to save the extended display device ID for the game window
-void SaveGameWindowDisplayDeviceId(HWND hwnd) {
-    std::string device_id = GetExtendedDisplayDeviceIdFromWindow(hwnd);
-    settings::g_mainTabSettings.game_window_extended_display_device_id.SetValue(device_id);
-
-    std::ostringstream oss;
-    oss << "Saved game window display device ID: " << device_id;
-    LogInfo(oss.str().c_str());
-}
-
-// Function to update the target display setting with current game window
-void UpdateTargetDisplayFromGameWindow() {
-    // Get the game window from the API hooks
-    HWND game_window = display_commanderhooks::GetGameWindow();
-
-    std::string display_id = GetExtendedDisplayDeviceIdFromWindow(game_window);
-    settings::g_mainTabSettings.target_extended_display_device_id.SetValue(display_id);
+    if (!IsWindow(hwnd)) return {};
+    return display_cache::g_displayCache.GetExtendedDeviceIdFromMonitor(
+        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
 }
 
 void UpdateFpsLimitMaximums() {

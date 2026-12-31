@@ -3,13 +3,13 @@
 #include <windows.h>
 #include <atomic>
 #include <reshade.hpp>
-#include <sstream>
 #include <vector>
 #include "config/display_commander_config.hpp"
 #include "display/display_mode/display_controls_restore.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "utils/general_utils.hpp"
 #include "hooks/loadlibrary_hooks.hpp"
+#include "modules/audio/backend/audio_backend.hpp"
 #if defined(DC_EXTERNAL_MODULES)
 #include "presentmon/presentmon_module.hpp"
 #endif
@@ -22,20 +22,14 @@ namespace exit_handler {
 // Atomic flag to prevent multiple exit calls
 static std::atomic<bool> g_exit_handled{false};
 
-void WriteMultiLineToDebugLog(const std::string& text, const char* empty_fallback) {
-    if (text.empty()) {
-        return;
+static const char* GetExitSourceString(ExitSource source) {
+    switch (source) {
+        case ExitSource::DLL_PROCESS_DETACH_EVENT: return "DLL_PROCESS_DETACH";
+        case ExitSource::ATEXIT:                   return "ATEXIT";
+        case ExitSource::PROCESS_EXIT_HOOK:        return "PROCESS_EXIT_HOOK";
+        case ExitSource::PROCESS_TERMINATE_HOOK:   return "PROCESS_TERMINATE_HOOK";
     }
-    std::istringstream iss(text);
-    std::string line;
-    while (std::getline(iss, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (!line.empty()) {
-            LogInfo("%s", line.c_str());
-        }
-    }
+    return "UNKNOWN";
 }
 
 void OnHandleExit(ExitSource source, const std::string& message) {
@@ -45,16 +39,16 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     if (!g_exit_handled.compare_exchange_strong(expected, true)) {
         return;
     }
-    LogInfo("[exit_handler] OnHandleExit: Detected exit from %s: %s", GetExitSourceString(source), message.c_str());
-
-    std::ostringstream exit_message;
-    exit_message << "[exit_handler] Detected exit from " << GetExitSourceString(source) << ": " << message;
-    LogInfo("%s", exit_message.str().c_str());
+    LogInfo("[exit_handler] Detected exit from %s: %s", GetExitSourceString(source), message.c_str());
 
     // Put back the display mode / HDR the user picked in Display Commander (the daemon covers a kill or crash).
     modules::display_controls::NotifyGameClosing();
 
-    // Section context + detour diagnostics (same snapshot as crash / unload)
+    // Too late for the audio service of Windows in the other cases: the threads are gone and the DLLs are being unloaded.
+    if (source == ExitSource::PROCESS_EXIT_HOOK || source == ExitSource::PROCESS_TERMINATE_HOOK) {
+        EndBackgroundMute();
+    }
+
     process_exit_hooks::LogSectionContextAndDetourDiagnostics();
 
     // Enumerate loaded modules and report any hookable module we never saw (e.g. LdrLoadDll or load before hooks)
@@ -73,43 +67,10 @@ void OnHandleExit(ExitSource source, const std::string& message) {
     }
 
     display_commander::config::flush_config_on_exit();
-    display_commander::logger::FlushLogs();
-
 #if defined(DC_EXTERNAL_MODULES)
     modules::presentmon_module::ShutdownPresentMonForProcessExit();
 #endif
-    // Flush all logs before exit to ensure all messages are written to disk
-}
-
-const char* GetExitSourceString(ExitSource source) {
-    switch (source) {
-        case ExitSource::DLL_PROCESS_DETACH_EVENT:  // IMPLEMENTED: Called in main_entry.cpp DLL_PROCESS_DETACH
-            return "DLL_PROCESS_DETACH";
-        case ExitSource::ATEXIT:  // IMPLEMENTED: Called in process_exit_hooks.cpp AtExitHandler
-            return "ATEXIT";
-        case ExitSource::UNHANDLED_EXCEPTION:  // IMPLEMENTED: Called in process_exit_hooks.cpp
-                                               // UnhandledExceptionHandler
-            return "UNHANDLED_EXCEPTION";
-        case ExitSource::CONSOLE_CTRL:  // NOT IMPLEMENTED: No SetConsoleCtrlHandler found
-            return "CONSOLE_CTRL";
-        case ExitSource::WINDOW_QUIT:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_QUIT handler
-            return "WINDOW_QUIT";
-        case ExitSource::WINDOW_CLOSE:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_CLOSE handler
-            return "WINDOW_CLOSE";
-        case ExitSource::WINDOW_DESTROY:  // IMPLEMENTED: Called in hooks/window_proc_hooks.cpp WM_DESTROY handler
-            return "WINDOW_DESTROY";
-        case ExitSource::PROCESS_EXIT_HOOK:  // IMPLEMENTED: Called in hooks/process_exit_hooks.cpp ExitProcess_Detour
-            return "PROCESS_EXIT_HOOK";
-        case ExitSource::PROCESS_TERMINATE_HOOK:  // IMPLEMENTED: Called in hooks/process_exit_hooks.cpp
-                                                  // TerminateProcess_Detour
-            return "PROCESS_TERMINATE_HOOK";
-        case ExitSource::THREAD_MONITOR:  // NOT IMPLEMENTED: No thread monitoring exit detection found
-            return "THREAD_MONITOR";
-        case ExitSource::MODULE_UNLOAD:  // NOT IMPLEMENTED: LoadLibrary hooks exist but no exit detection
-            return "MODULE_UNLOAD";
-        case ExitSource::UNKNOWN:  // IMPLEMENTED: Default fallback case
-        default:                  return "UNKNOWN";
-    }
+    display_commander::logger::FlushLogs();
 }
 
 }  // namespace exit_handler

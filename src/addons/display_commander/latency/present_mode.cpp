@@ -133,7 +133,7 @@ void OnPresented(IDXGISwapChain* swapchain, UINT present_flags) {
     if (reported_start_ns != 0 && ready_ns > reported_start_ns) OnFrameShown(g_reported, ready_ns);
     g_reported = {.count = shown.stats.PresentCount,
                   .refresh = shown.stats.PresentRefreshCount,
-                  .refresh_ns = shown.stats.SyncQPCTime.QuadPart * utils::QPC_TO_NS};
+                  .refresh_ns = utils::qpc_to_ns(shown.stats.SyncQPCTime.QuadPart)};
     g_mode.store(shown.composition_mode);
     g_updated_ns.store(now_ns);
 }

@@ -3,6 +3,7 @@
 // Source Code <Display Commander>
 #include "globals.hpp"
 #include "dxgi/vram_info.hpp"
+#include "hooks/nvidia/ngx_hooks.hpp"
 #include "hooks/windows_hooks/api_hooks.hpp"
 #include "latency/reflex_provider.hpp"
 #include "nvapi/vrr_status.hpp"
@@ -64,35 +65,10 @@ bool IsUsingWine() {
 // Module handle for pinning/unpinning
 HMODULE g_hmodule = nullptr;
 
-// Path of the module that caused this DLL to load (set during DLL_PROCESS_ATTACH).
-std::string g_dll_load_caller_path;
-std::string g_dll_load_call_stack_list;
-std::filesystem::path g_dll_main_log_path;
-
 std::atomic<bool> g_dc_dllmain_process_attach_returned{false};
 
 void NotifyDllMainProcessAttachReturned() {
     g_dc_dllmain_process_attach_returned.store(true, std::memory_order_release);
-}
-
-void AppendDisplayCommanderBootLog(const std::string& text) {
-    try {
-        if (g_dll_main_log_path.empty()) return;
-        std::error_code size_ec;
-        bool write_utf8_bom = true;
-        if (std::filesystem::exists(g_dll_main_log_path, size_ec) && !size_ec) {
-            write_utf8_bom = std::filesystem::file_size(g_dll_main_log_path, size_ec) == 0;
-        }
-        std::ofstream f(g_dll_main_log_path, std::ios::app | std::ios::binary);
-        if (!f) return;
-        if (write_utf8_bom) {
-            f.write("\xEF\xBB\xBF", 3);
-        }
-        const std::string sanitized = display_commander::log_privacy::SanitizeLogUserPaths(text);
-        f << sanitized << '\n';
-        f.flush();
-    } catch (...) {
-    }
 }
 
 // Our addon DLL module handle (set in AddonInit; atomic for lock-free caller checks in hooks).
@@ -825,8 +801,9 @@ static bool GetDLSSGMultiFrameCount(unsigned int& out) {
 DLSSGSummary GetDLSSGSummary() {
     DLSSGSummary summary;
     auto preset_value_to_label = [](int preset_value) -> std::string {
+        preset_value &= 0x7FFFFFFF;  // The driver sets the top bit when the NVIDIA app overrides the preset
         if (preset_value == 0) return "DLSS Default (0)";
-        if (preset_value > 0) {
+        if (preset_value <= 26) {
             char buffer[32];
             snprintf(buffer, sizeof(buffer), "Preset %c (%d)", 'A' + preset_value - 1, preset_value);
             return std::string(buffer);
@@ -845,10 +822,9 @@ DLSSGSummary GetDLSSGSummary() {
         return nullptr;
     };
 
-    // Use the new global tracking variables for more accurate status
-    summary.dlss_active = (g_dlss_enabled.load() != 0) || g_streamline_dlss_enabled.load();
-    summary.dlss_g_active = (g_dlssg_enabled.load() != 0) || g_streamline_dlssg_fg_enabled.load();
-    summary.ray_reconstruction_active = g_ray_reconstruction_enabled.load() != 0;
+    summary.dlss_active = IsDLSSEnabled();
+    summary.dlss_g_active = IsDLSSGEnabled();
+    summary.ray_reconstruction_active = IsRayReconstructionEnabled();
     summary.any_dlss_was_active_once =
         g_dlss_was_active_once.load() || g_dlssg_was_active_once.load() || g_ray_reconstruction_was_active_once.load();
 
@@ -1256,9 +1232,9 @@ std::atomic<LONGLONG> g_dlssg_last_generate_ns{0};
 // FPS limiter / overlay)
 DLSSGSummaryLite GetDLSSGSummaryLite() {
     DLSSGSummaryLite summary;
-    summary.dlss_active = (g_dlss_enabled.load() != 0) || g_streamline_dlss_enabled.load();
-    summary.dlss_g_active = (g_dlssg_enabled.load() != 0) || g_streamline_dlssg_fg_enabled.load();
-    summary.ray_reconstruction_active = g_ray_reconstruction_enabled.load() != 0;
+    summary.dlss_active = IsDLSSEnabled();
+    summary.dlss_g_active = IsDLSSGEnabled();
+    summary.ray_reconstruction_active = IsRayReconstructionEnabled();
     summary.any_dlss_active = summary.dlss_active || summary.dlss_g_active || summary.ray_reconstruction_active;
 
 

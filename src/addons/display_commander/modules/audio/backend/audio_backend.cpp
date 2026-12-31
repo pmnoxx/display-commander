@@ -4,11 +4,14 @@
 #include <mmdeviceapi.h>
 #include <mmreg.h>
 #include <propvarutil.h>
+#include <wrl/client.h>
+#include <algorithm>
 #include <set>
 #include <sstream>
 #include <thread>
 #include "addon.hpp"
 #include "globals.hpp"
+#include "modules/module_registry.hpp"
 #include "settings/main_tab_settings.hpp"
 #include "utils.hpp"
 #include "utils/logging.hpp"
@@ -163,6 +166,12 @@ IAudioPolicyConfigFactory* GetAudioPolicyConfigFactory() {
 
     IAudioPolicyConfigFactory* factory = nullptr;
     hr = ro_get_activation_factory(hClassName, __uuidof(IAudioPolicyConfigFactory), reinterpret_cast<void**>(&factory));
+    if (FAILED(hr)) {
+        // Windows 10 before 21H2: the same methods under another id
+        static constexpr IID kOlderFactory = {
+            0x2a59116d, 0x6c4f, 0x45e0, {0xa7, 0x4f, 0x70, 0x7e, 0x3f, 0xef, 0x92, 0x58}};
+        hr = ro_get_activation_factory(hClassName, kOlderFactory, reinterpret_cast<void**>(&factory));
+    }
 
     deleteString(hClassName);
 
@@ -255,6 +264,65 @@ bool SetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow, const std::wst
 
 namespace {
 
+using Microsoft::WRL::ComPtr;
+
+// COM for one call, on any thread; a thread that uses COM already keeps its mode.
+struct ComScope {
+    const HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ComScope() = default;
+    ~ComScope() {
+        if (SUCCEEDED(result)) CoUninitialize();
+    }
+    ComScope(const ComScope&) = delete;
+    ComScope& operator=(const ComScope&) = delete;
+};
+
+// Calls use(session, process id) for the audio sessions on all output devices, as a game may play on another one than the
+// default device, until use returns false.
+template <typename F>
+void ForEachAudioSession(F&& use) {
+    const ComScope com;
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDeviceCollection> devices;
+    UINT device_count = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)))
+        || FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices))
+        || FAILED(devices->GetCount(&device_count))) {
+        return;
+    }
+    for (UINT d = 0; d < device_count; ++d) {
+        ComPtr<IMMDevice> device;
+        ComPtr<IAudioSessionManager2> manager;
+        ComPtr<IAudioSessionEnumerator> sessions;
+        int session_count = 0;
+        if (FAILED(devices->Item(d, &device))
+            || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &manager))
+            || FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&session_count))) {
+            continue;
+        }
+        for (int i = 0; i < session_count; ++i) {
+            ComPtr<IAudioSessionControl> control;
+            ComPtr<IAudioSessionControl2> session;
+            DWORD pid = 0;
+            if (FAILED(sessions->GetSession(i, &control)) || FAILED(control.As(&session))
+                || FAILED(session->GetProcessId(&pid))) {
+                continue;
+            }
+            if (!use(session.Get(), pid)) return;
+        }
+    }
+}
+
+// The same for the sessions of this game, with the interface T of each.
+template <typename T, typename F>
+void ForEachOwnSession(F&& use) {
+    ForEachAudioSession([&use](IAudioSessionControl2* session, DWORD pid) {
+        ComPtr<T> control;
+        return pid != GetCurrentProcessId() || FAILED(session->QueryInterface(IID_PPV_ARGS(&control)))
+               || use(session, control.Get());
+    });
+}
+
 // Instance ids of the sessions Display Commander muted. One the user unmutes in the Windows volume mixer stays in here,
 // so MuteNewSessions leaves it unmuted.
 SRWLOCK g_muted_sessions_lock = SRWLOCK_INIT;
@@ -269,98 +337,37 @@ std::wstring GetSessionInstanceId(IAudioSessionControl2* session) {
     return result;
 }
 
-// only_new: skip the sessions in g_muted_sessions. Callers that set the mute hold g_muted_sessions_lock.
-bool AccessMuteForCurrentProcess(bool mute, bool* muted_out, bool only_new = false) {
-    const DWORD target_pid = GetCurrentProcessId();
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio mute control");
-        return false;
-    }
-
-    bool success = false;
+// only_new: skip the sessions in g_muted_sessions. The caller holds g_muted_sessions_lock.
+// False: there is no session to change, or Windows refused one.
+bool MuteSessions(bool mute, bool only_new = false) {
+    bool changed = false;
     bool failed = false;
-    bool any_muted = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioSessionManager2* session_manager = nullptr;
-    IAudioSessionEnumerator* session_enumerator = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&session_manager));
-        if (FAILED(hr) || session_manager == nullptr) break;
-        hr = session_manager->GetSessionEnumerator(&session_enumerator);
-        if (FAILED(hr) || session_enumerator == nullptr) break;
-        int count = 0;
-        if (FAILED(session_enumerator->GetCount(&count))) break;
-        for (int i = 0; i < count; ++i) {
-            IAudioSessionControl* session_control = nullptr;
-            if (FAILED(session_enumerator->GetSession(i, &session_control)) || session_control == nullptr) continue;
-            Microsoft::WRL::ComPtr<IAudioSessionControl2> session_control2 = nullptr;
-            if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&session_control2)))
-                && session_control2 != nullptr) {
-                DWORD pid = 0;
-                if (FAILED(session_control2->GetProcessId(&pid))) {
-                    session_control->Release();
-                    continue;
-                }
-                if (pid == target_pid) {
-                    Microsoft::WRL::ComPtr<ISimpleAudioVolume> simple_volume;
-                    if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&simple_volume)))
-                        && simple_volume != nullptr) {
-                        if (muted_out != nullptr) {
-                            BOOL session_muted = FALSE;
-                            if (SUCCEEDED(simple_volume->GetMute(&session_muted))) {
-                                any_muted = any_muted || session_muted != FALSE;
-                                success = true;
-                            } else {
-                                failed = true;
-                            }
-                        } else {
-                            const std::wstring id = GetSessionInstanceId(session_control2.Get());
-                            if (only_new && g_muted_sessions.contains(id)) {
-                                // Muted before.
-                            } else if (SUCCEEDED(simple_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
-                                success = true;
-                                if (mute) g_muted_sessions.insert(id);
-                            } else {
-                                failed = true;
-                            }
-                        }
-                    } else {
-                        failed = true;
-                    }
-                }
-            }
-            session_control->Release();
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2* session, ISimpleAudioVolume* volume) {
+        const std::wstring id = GetSessionInstanceId(session);
+        if (only_new && g_muted_sessions.contains(id)) return true;
+        if (SUCCEEDED(volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
+            changed = true;
+            if (mute) g_muted_sessions.insert(id);
+        } else {
+            failed = true;
         }
-    } while (false);
-
-    if (session_enumerator != nullptr) session_enumerator->Release();
-    if (session_manager != nullptr) session_manager->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    if (!success || failed) {
-        return false;
-    }
-    if (muted_out != nullptr) {
-        *muted_out = any_muted;
-    }
-    return true;
+        return true;
+    });
+    return changed && !failed;
 }
 
 }  // namespace
 
 bool GetMuteForCurrentProcess(bool* muted_out) {
-    return muted_out != nullptr && AccessMuteForCurrentProcess(false, muted_out);
+    bool found = false;
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2*, ISimpleAudioVolume* volume) {
+        BOOL muted = FALSE;
+        if (FAILED(volume->GetMute(&muted))) return true;
+        found = true;
+        *muted_out = muted != FALSE;
+        return muted == FALSE;
+    });
+    return found;
 }
 
 bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
@@ -368,12 +375,9 @@ bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
     {
         utils::SRWLockExclusive lock(g_muted_sessions_lock);
         g_muted_sessions.clear();
-        success = AccessMuteForCurrentProcess(mute, nullptr);
+        success = MuteSessions(mute);
         g_sessions_muted = mute && success;
     }
-    std::ostringstream oss;
-    oss << "BackgroundMute apply mute=" << (mute ? "1" : "0") << " success=" << (success ? "1" : "0");
-    LogInfo(oss.str().c_str());
 
     // Trigger action notification for overlay display (only if requested, typically for user-initiated changes)
     if (success && trigger_notification) {
@@ -389,244 +393,101 @@ bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
 }
 
 bool IsOtherAppPlayingAudio() {
-    const DWORD target_pid = GetCurrentProcessId();
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio session query");
-        return false;
-    }
-
-    bool other_active = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioSessionManager2* session_manager = nullptr;
-    IAudioSessionEnumerator* session_enumerator = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&session_manager));
-        if (FAILED(hr) || session_manager == nullptr) break;
-        hr = session_manager->GetSessionEnumerator(&session_enumerator);
-        if (FAILED(hr) || session_enumerator == nullptr) break;
-        int count = 0;
-        session_enumerator->GetCount(&count);
-        for (int i = 0; i < count; ++i) {
-            IAudioSessionControl* session_control = nullptr;
-            if (FAILED(session_enumerator->GetSession(i, &session_control)) || session_control == nullptr) continue;
-            Microsoft::WRL::ComPtr<IAudioSessionControl2> session_control2{};
-            if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&session_control2)))) {
-                DWORD pid = 0;
-                session_control2->GetProcessId(&pid);
-                if (pid != 0 && pid != target_pid) {
-                    // Check state and volume/mute
-                    AudioSessionState state{};
-                    if (SUCCEEDED(session_control->GetState(&state)) && state == AudioSessionStateActive) {
-                        Microsoft::WRL::ComPtr<ISimpleAudioVolume> simple_volume{};
-                        if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&simple_volume)))) {
-                            float vol = 0.0f;
-                            BOOL muted = FALSE;
-                            if (SUCCEEDED(simple_volume->GetMasterVolume(&vol))
-                                && SUCCEEDED(simple_volume->GetMute(&muted))) {
-                                if (muted == FALSE && vol > 0.001f) {
-                                    other_active = true;
-                                    session_control->Release();
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            session_control->Release();
-        }
-    } while (false);
-
-    if (session_enumerator != nullptr) session_enumerator->Release();
-    if (session_manager != nullptr) session_manager->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return other_active;
+    bool playing = false;
+    ForEachAudioSession([&playing](IAudioSessionControl2* session, DWORD pid) {
+        AudioSessionState state{};
+        ComPtr<ISimpleAudioVolume> simple_volume;
+        float volume = 0.0f;
+        BOOL muted = FALSE;
+        playing = pid != 0 && pid != GetCurrentProcessId() && SUCCEEDED(session->GetState(&state))
+                  && state == AudioSessionStateActive && SUCCEEDED(session->QueryInterface(IID_PPV_ARGS(&simple_volume)))
+                  && SUCCEEDED(simple_volume->GetMasterVolume(&volume)) && SUCCEEDED(simple_volume->GetMute(&muted))
+                  && muted == FALSE && volume > 0.001f;
+        return !playing;
+    });
+    return playing;
 }
 
 bool SetVolumeForCurrentProcess(float volume_0_100) {
-    float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
-    const float scalar = clamped / 100.0f;
-    const DWORD target_pid = GetCurrentProcessId();
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio volume control");
-        return false;
-    }
-
+    const float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
     bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioSessionManager2* session_manager = nullptr;
-    IAudioSessionEnumerator* session_enumerator = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&session_manager));
-        if (FAILED(hr) || session_manager == nullptr) break;
-        hr = session_manager->GetSessionEnumerator(&session_enumerator);
-        if (FAILED(hr) || session_enumerator == nullptr) break;
-        int count = 0;
-        session_enumerator->GetCount(&count);
-        for (int i = 0; i < count; ++i) {
-            IAudioSessionControl* session_control = nullptr;
-            if (FAILED(session_enumerator->GetSession(i, &session_control))) continue;
-            Microsoft::WRL::ComPtr<IAudioSessionControl2> session_control2{};
-            if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&session_control2)))) {
-                DWORD pid = 0;
-                session_control2->GetProcessId(&pid);
-                if (pid == target_pid) {
-                    Microsoft::WRL::ComPtr<ISimpleAudioVolume> simple_volume{};
-                    if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&simple_volume)))) {
-                        simple_volume->SetMasterVolume(scalar, nullptr);
-                        success = true;
-                    }
-                }
-            }
-            session_control->Release();
-        }
-    } while (false);
-
-    if (session_enumerator != nullptr) session_enumerator->Release();
-    if (session_manager != nullptr) session_manager->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    std::ostringstream oss;
-    oss << "BackgroundVolume set percent=" << clamped << " success=" << (success ? "1" : "0");
-    LogInfo(oss.str().c_str());
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2*, ISimpleAudioVolume* volume) {
+        success = SUCCEEDED(volume->SetMasterVolume(clamped / 100.0f, nullptr)) || success;
+        return true;
+    });
+    LogInfo("BackgroundVolume set percent=%g success=%d", clamped, success ? 1 : 0);
     return success;
 }
 
 bool GetVolumeForCurrentProcess(float* volume_0_100_out) {
-    if (volume_0_100_out == nullptr) {
+    if (volume_0_100_out == nullptr || IsUsingWine()) {
         return false;
     }
-    if (IsUsingWine()) {
-        return false;
-    }
-
-    const DWORD target_pid = GetCurrentProcessId();
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio volume query");
-        return false;
-    }
-
     bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioSessionManager2* session_manager = nullptr;
-    IAudioSessionEnumerator* session_enumerator = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&session_manager));
-        if (FAILED(hr) || session_manager == nullptr) break;
-        hr = session_manager->GetSessionEnumerator(&session_enumerator);
-        if (FAILED(hr) || session_enumerator == nullptr) break;
-        int count = 0;
-        session_enumerator->GetCount(&count);
-        for (int i = 0; i < count; ++i) {
-            IAudioSessionControl* session_control = nullptr;
-            if (FAILED(session_enumerator->GetSession(i, &session_control))) continue;
-            Microsoft::WRL::ComPtr<IAudioSessionControl2> session_control2{};
-            if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&session_control2)))) {
-                DWORD pid = 0;
-                session_control2->GetProcessId(&pid);
-                if (pid == target_pid) {
-                    Microsoft::WRL::ComPtr<ISimpleAudioVolume> simple_volume{};
-                    if (SUCCEEDED(session_control->QueryInterface(IID_PPV_ARGS(&simple_volume)))) {
-                        float scalar = 0.0f;
-                        if (SUCCEEDED(simple_volume->GetMasterVolume(&scalar))) {
-                            *volume_0_100_out = scalar * 100.0f;
-                            success = true;
-                        }
-                    }
-                }
-            }
-            session_control->Release();
-        }
-    } while (false);
-
-    if (session_enumerator != nullptr) session_enumerator->Release();
-    if (session_manager != nullptr) session_manager->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
+    ForEachOwnSession<ISimpleAudioVolume>([&](IAudioSessionControl2*, ISimpleAudioVolume* volume) {
+        float scalar = 0.0f;
+        success = SUCCEEDED(volume->GetMasterVolume(&scalar));
+        if (success) *volume_0_100_out = scalar * 100.0f;
+        return !success;
+    });
     return success;
 }
+
+float VolumeStep(float volume_0_100) { return (std::max)(1.0f, volume_0_100 * 0.20f); }
 
 bool AdjustVolumeForCurrentProcess(float percent_change) {
     float current_volume = 0.0f;
     if (!GetVolumeForCurrentProcess(&current_volume)) {
         current_volume = s_game_volume_percent.load();
     }
+    const float new_volume = (std::max)(0.0f, (std::min)(current_volume + percent_change, 100.0f));
 
-    float new_volume = current_volume + percent_change;
-    // Clamp to valid range
-    new_volume = (std::max)(0.0f, (std::min)(new_volume, 100.0f));
-
-    // If game volume is at 100% and we're trying to increase, start increasing system volume instead
-    bool adjusted_system_volume = false;
-    if (new_volume >= 100.0f && percent_change > 0.0f && current_volume >= 100.0f) {
-        // Game volume is already at max, adjust system volume instead
-        float current_system_volume = 0.0f;
-        if (GetSystemVolume(&current_system_volume)) {
-            adjusted_system_volume = AdjustSystemVolume(percent_change);
-            if (adjusted_system_volume) {
-                s_system_volume_percent.store(current_system_volume + percent_change);
-            }
+    // The game cannot get louder: now the system volume does, by its own step (a fifth of the game's 100 % is a lot of it).
+    if (percent_change > 0.0f && current_volume >= 100.0f) {
+        float system_volume = 0.0f;
+        if (GetSystemVolume(&system_volume) && AdjustSystemVolume(VolumeStep(system_volume))
+            && GetSystemVolume(&system_volume)) {
+            s_system_volume_percent.store(system_volume);
         }
     }
 
-    if (SetVolumeForCurrentProcess(new_volume)) {
-        s_game_volume_percent.store(new_volume);
+    if (!SetVolumeForCurrentProcess(new_volume)) return false;
+    s_game_volume_percent.store(new_volume);
 
-        // Trigger action notification for overlay display
-        ActionNotification notification;
-        notification.type = ActionNotificationType::Volume;
-        notification.timestamp_ns = utils::get_now_ns();
-        notification.float_value = new_volume;
-        notification.bool_value = false;
-        g_action_notification.store(notification);
+    // Trigger action notification for overlay display
+    ActionNotification notification;
+    notification.type = ActionNotificationType::Volume;
+    notification.timestamp_ns = utils::get_now_ns();
+    notification.float_value = new_volume;
+    notification.bool_value = false;
+    g_action_notification.store(notification);
+    return true;
+}
 
-        std::ostringstream oss;
-        if (adjusted_system_volume) {
-            oss << "Game volume at 100%, system volume adjusted by " << (percent_change >= 0.0f ? "+" : "")
-                << percent_change << "%";
-        } else {
-            oss << "Volume adjusted by " << (percent_change >= 0.0f ? "+" : "") << percent_change << "% to "
-                << new_volume << "%";
-        }
-        LogInfo(oss.str().c_str());
+bool SetChannelVolumeForCurrentProcess(unsigned int channel_index, float volume_0_1) {
+    const float clamped = (std::max)(0.0f, (std::min)(volume_0_1, 1.0f));
+    bool success = false;
+    ForEachOwnSession<IChannelAudioVolume>([&](IAudioSessionControl2*, IChannelAudioVolume* volume) {
+        UINT count = 0;
+        success = (SUCCEEDED(volume->GetChannelCount(&count)) && channel_index < count
+                   && SUCCEEDED(volume->SetChannelVolume(channel_index, clamped, nullptr)))
+                  || success;
         return true;
-    }
+    });
+    return success;
+}
 
-    return false;
+bool GetAllChannelVolumesForCurrentProcess(std::vector<float>* out_volumes_0_1) {
+    out_volumes_0_1->clear();
+    ForEachOwnSession<IChannelAudioVolume>([&](IAudioSessionControl2*, IChannelAudioVolume* volume) {
+        UINT count = 0;
+        if (FAILED(volume->GetChannelCount(&count)) || count == 0) return true;
+        out_volumes_0_1->resize(count);
+        if (SUCCEEDED(volume->GetAllVolumes(count, out_volumes_0_1->data()))) return false;
+        out_volumes_0_1->clear();
+        return true;
+    });
+    return !out_volumes_0_1->empty();
 }
 
 bool GetAudioOutputDevices(std::vector<std::string>& device_names_utf8, std::vector<std::wstring>& device_ids,
@@ -756,255 +617,92 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id) {
 // Mutes sessions the game opened after the mute was applied (Crimson Desert opens its second one later).
 static void MuteNewSessions() {
     utils::SRWLockExclusive lock(g_muted_sessions_lock);
-    if (g_sessions_muted && AccessMuteForCurrentProcess(true, nullptr, true)) {
-        LogInfo("BackgroundMute: muted a new audio session");
+    if (g_sessions_muted && MuteSessions(true, true)) {
+        LogInfo("BackgroundAudio: muted a new audio session");
+    }
+}
+
+static bool IsBackgroundMuteOn() {
+    const auto& settings = settings::g_mainTabSettings;
+    return settings.mute_in_background.GetValue() || settings.mute_in_background_if_other_audio.GetValue();
+}
+
+static bool WantMute() {
+    const auto& settings = settings::g_mainTabSettings;
+    if (!modules::IsModuleEnabled("audio")) return false;
+    if (settings.audio_mute.GetValue()) return true;
+    if (!IsBackgroundMuteOn() || !g_app_in_background.load()) return false;
+    return !settings.mute_in_background_if_other_audio.GetValue() || IsOtherAppPlayingAudio();
+}
+
+void EndBackgroundMute() {
+    if (g_muted_applied.load() && !settings::g_mainTabSettings.audio_mute.GetValue()) {
+        SetMuteForCurrentProcess(false, false);  // g_muted_applied stays, or the monitor would mute the game again
     }
 }
 
 void RunBackgroundAudioMonitor() {
-    // Wait for continuous monitoring to be ready before starting audio management
-    while (!g_shutdown.load() && !g_monitoring_thread_running.load()) {
+    // Continuous monitoring knows whether the game is in the background.
+    while (!g_shutdown.load() && !g_monitoring_thread_running.load() && !settings::g_mainTabSettings.audio_mute.GetValue()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
-    LogInfo("BackgroundAudio: Continuous monitoring ready, starting audio management");
-
-    bool mute_state_initialized = false;
+    // Windows remembers the mute of a program. With the options for the background it can be left over from a game that
+    // crashed; without them it is the user's.
+    bool may_be_left_over = IsBackgroundMuteOn();
+    bool no_session_logged = false;
     while (!g_shutdown.load()) {
-        bool want_mute = false;
-
-        // Check if manual mute is enabled - if so, always mute regardless of background state
-        if (settings::g_mainTabSettings.audio_mute.GetValue()) {
-            want_mute = true;
-        }
-        // Only apply background mute logic if manual mute is OFF
-        else if (settings::g_mainTabSettings.mute_in_background.GetValue()
-                 || settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue()) {
-            // Use centralized background state from continuous monitoring system for consistency
-            const bool is_background = g_app_in_background.load();
-
-            // Log background muting decision for debugging
-            static bool last_logged_background = false;
-            if (is_background != last_logged_background) {
-                std::ostringstream oss;
-                oss << "BackgroundAudio: App background state changed to "
-                    << (is_background ? "BACKGROUND" : "FOREGROUND")
-                    << ", mute_in_background=" << (settings::g_mainTabSettings.mute_in_background.GetValue() ? "true" : "false")
-                    << ", mute_in_background_if_other_audio="
-                    << (settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue() ? "true" : "false");
-                LogInfo(oss.str().c_str());
-                last_logged_background = is_background;
-            }
-
-            if (is_background) {
-                if (settings::g_mainTabSettings.mute_in_background_if_other_audio.GetValue()) {
-                    // Only mute if some other app is outputting audio
-                    want_mute = IsOtherAppPlayingAudio();
-                } else {
-                    want_mute = true;
-                }
-            } else {
-                want_mute = false;
-            }
-        }
-
-        const bool applied = g_muted_applied.load();
-        if (!mute_state_initialized || want_mute != applied) {
-            std::ostringstream oss;
-            oss << "BackgroundAudio: Applying mute change from " << (applied ? "muted" : "unmuted") << " to "
-                << (want_mute ? "muted" : "unmuted")
-                << " (background=" << (g_app_in_background.load() ? "true" : "false") << ")";
-            LogInfo(oss.str().c_str());
-
+        const bool want_mute = WantMute();
+        if (want_mute != g_muted_applied.load() || may_be_left_over) {
             if (SetMuteForCurrentProcess(want_mute, false)) {  // Don't trigger notification for background auto-mute
                 g_muted_applied.store(want_mute);
-                mute_state_initialized = true;
+                may_be_left_over = false;
+                no_session_logged = false;
+                LogInfo("BackgroundAudio: game %s (background=%d)", want_mute ? "muted" : "unmuted",
+                        g_app_in_background.load() ? 1 : 0);
+            } else if (!no_session_logged) {
+                no_session_logged = true;
+                LogInfo("BackgroundAudio: the game has no audio session yet");
             }
         } else if (want_mute) {
             MuteNewSessions();
         }
-
-        // Background FPS limit handling moved to fps_limiter module
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
     }
 }
 
+static ComPtr<IAudioEndpointVolume> GetSystemVolumeControl() {
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioEndpointVolume> volume;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)))
+        && SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device))) {
+        device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, &volume);
+    }
+    return volume;
+}
+
 bool SetSystemVolume(float volume_0_100) {
-    float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
-    const float scalar = clamped / 100.0f;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for system volume control");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioEndpointVolume* endpoint_volume = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&endpoint_volume));
-        if (FAILED(hr) || endpoint_volume == nullptr) break;
-        hr = endpoint_volume->SetMasterVolumeLevelScalar(scalar, nullptr);
-        success = SUCCEEDED(hr);
-    } while (false);
-
-    if (endpoint_volume != nullptr) endpoint_volume->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    if (success) {
-        std::ostringstream oss;
-        oss << "System volume set to " << clamped << "%";
-        LogInfo(oss.str().c_str());
-    }
-    return success;
+    const float clamped = (std::max)(0.0f, (std::min)(volume_0_100, 100.0f));
+    const ComScope com;
+    const ComPtr<IAudioEndpointVolume> volume = GetSystemVolumeControl();
+    if (volume == nullptr || FAILED(volume->SetMasterVolumeLevelScalar(clamped / 100.0f, nullptr))) return false;
+    LogInfo("System volume set to %g%%", clamped);
+    return true;
 }
 
 bool GetSystemVolume(float* volume_0_100_out) {
-    g_continuous_monitoring_section.store("volume:system:entry", std::memory_order_release);
-    if (volume_0_100_out == nullptr) {
-        return false;
-    }
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for system volume query");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioEndpointVolume* endpoint_volume = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(&endpoint_volume));
-        if (FAILED(hr) || endpoint_volume == nullptr) break;
-        float scalar = 0.0f;
-        if (SUCCEEDED(endpoint_volume->GetMasterVolumeLevelScalar(&scalar))) {
-            *volume_0_100_out = scalar * 100.0f;
-            success = true;
-        }
-    } while (false);
-
-    if (endpoint_volume != nullptr) endpoint_volume->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
-}
-
-bool GetAudioMeterChannelCount(unsigned int* channel_count_out) {
-    if (channel_count_out == nullptr) {
-        return false;
-    }
-    *channel_count_out = 0;
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio meter");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioMeterInformation* meter = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&meter));
-        if (FAILED(hr) || meter == nullptr) break;
-        UINT32 n = 0;
-        if (SUCCEEDED(meter->GetMeteringChannelCount(&n))) {
-            *channel_count_out = n;
-            success = true;
-        }
-    } while (false);
-
-    if (meter != nullptr) meter->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
-}
-
-bool GetAudioMeterPeakValues(unsigned int channel_count, float* peak_values_0_1_out) {
-    if (peak_values_0_1_out == nullptr || channel_count == 0) {
-        return false;
-    }
-
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr);
-    if (!did_init && hr != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio meter peaks");
-        return false;
-    }
-
-    bool success = false;
-    IMMDeviceEnumerator* device_enumerator = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioMeterInformation* meter = nullptr;
-
-    do {
-        hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&device_enumerator));
-        if (FAILED(hr) || device_enumerator == nullptr) break;
-        hr = device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-        if (FAILED(hr) || device == nullptr) break;
-        hr = device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&meter));
-        if (FAILED(hr) || meter == nullptr) break;
-        hr = meter->GetChannelsPeakValues(channel_count, peak_values_0_1_out);
-        success = SUCCEEDED(hr);
-    } while (false);
-
-    if (meter != nullptr) meter->Release();
-    if (device != nullptr) device->Release();
-    if (device_enumerator != nullptr) device_enumerator->Release();
-    if (did_init && hr != RPC_E_CHANGED_MODE) CoUninitialize();
-
-    return success;
+    const ComScope com;
+    const ComPtr<IAudioEndpointVolume> volume = GetSystemVolumeControl();
+    float scalar = 0.0f;
+    if (volume == nullptr || FAILED(volume->GetMasterVolumeLevelScalar(&scalar))) return false;
+    *volume_0_100_out = scalar * 100.0f;
+    return true;
 }
 
 bool AdjustSystemVolume(float percent_change) {
     float current_volume = 0.0f;
-    if (!GetSystemVolume(&current_volume)) {
-        return false;
-    }
-
-    float new_volume = current_volume + percent_change;
-    // Clamp to valid range
-    new_volume = (std::max)(0.0f, (std::min)(new_volume, 100.0f));
-
-    if (SetSystemVolume(new_volume)) {
-        std::ostringstream oss;
-        oss << "System volume adjusted by " << (percent_change >= 0.0f ? "+" : "") << percent_change << "% to "
-            << new_volume << "%";
-        LogInfo(oss.str().c_str());
-        return true;
-    }
-
-    return false;
+    return GetSystemVolume(&current_volume) && SetSystemVolume(current_volume + percent_change);
 }
 
 // Speaker channel mask constants (same as KSAUDIO_SPEAKER_* in ksmedia.h) for decoding channel config.
@@ -1101,10 +799,7 @@ static std::string FormatTagToDisplayString(DWORD tag) {
     }
 }
 
-static bool GetDefaultAudioDeviceFormatInfo_Impl(AudioDeviceFormatInfo* out) {
-    if (out == nullptr) {
-        return false;
-    }
+bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out) {
     *out = AudioDeviceFormatInfo{};
 
     bool success = false;
@@ -1208,29 +903,6 @@ static bool GetDefaultAudioDeviceFormatInfo_Impl(AudioDeviceFormatInfo* out) {
     if (audio_client != nullptr) audio_client->Release();
     if (device != nullptr) device->Release();
     if (device_enumerator != nullptr) device_enumerator->Release();
-
-    return success;
-}
-
-bool GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(AudioDeviceFormatInfo* out) {
-    return GetDefaultAudioDeviceFormatInfo_Impl(out);
-}
-
-bool GetDefaultAudioDeviceFormatInfo(AudioDeviceFormatInfo* out) {
-    if (out == nullptr) {
-        return false;
-    }
-
-    const HRESULT hr_init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool did_init = SUCCEEDED(hr_init);
-    if (!did_init && hr_init != RPC_E_CHANGED_MODE) {
-        LogWarn("CoInitializeEx failed for audio device format info");
-        return false;
-    }
-
-    const bool success = GetDefaultAudioDeviceFormatInfo_Impl(out);
-
-    if (did_init && hr_init != RPC_E_CHANGED_MODE) CoUninitialize();
 
     return success;
 }

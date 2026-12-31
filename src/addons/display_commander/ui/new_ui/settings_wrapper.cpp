@@ -5,6 +5,7 @@
 #include "../../globals.hpp"
 #include "../../performance_types.hpp"
 #include "../../utils/logging.hpp"
+#include "../../utils/srwlock_wrapper.hpp"
 #include "../imgui_wrapper_base.hpp"
 
 #include <reshade_imgui.hpp>
@@ -419,14 +420,6 @@ void ComboSettingEnum<EnumType>::Save() {
 template <typename EnumType>
 std::string ComboSettingEnum<EnumType>::GetValueAsString() const {
     return std::to_string(value_);
-}
-
-template <typename EnumType>
-int ComboSettingEnum<EnumType>::GetDefaultValue() const {
-    int effective;
-    display_commander::config::get_config_value_or_default(section_.c_str(), key_.c_str(), default_value_, &effective);
-    const int max_index = static_cast<int>(labels_.size()) - 1;
-    return std::max(0, std::min(max_index, effective));
 }
 
 template <typename EnumType>
@@ -977,32 +970,37 @@ StringSetting::StringSetting(const std::string& key, const std::string& default_
 void StringSetting::Load() {
     char buffer[256] = {0};
     size_t buffer_size = sizeof(buffer);
-    if (display_commander::config::get_config_value(section_.c_str(), key_.c_str(), buffer, &buffer_size)) {
-        value_ = std::string(buffer);
-    } else {
-        // Use default value
-        value_ = default_value_;
-    }
+    const bool found =
+        display_commander::config::get_config_value(section_.c_str(), key_.c_str(), buffer, &buffer_size);
+    ::utils::SRWLockExclusive lock(lock_);
+    value_ = found ? buffer : default_value_;
     is_dirty_ = false;
 }
 
 void StringSetting::Save() {
     if (is_dirty_) {
-        display_commander::config::set_config_value(section_.c_str(), key_.c_str(), value_.c_str());
+        display_commander::config::set_config_value(section_.c_str(), key_.c_str(), GetValue());
         is_dirty_ = false;
     }
 }
 
-std::string StringSetting::GetValueAsString() const { return value_; }
+std::string StringSetting::GetValue() const {
+    ::utils::SRWLockShared lock(lock_);
+    return value_;
+}
+
+std::string StringSetting::GetValueAsString() const { return GetValue(); }
 
 void StringSetting::SetValue(const std::string& value) {
-    if (value_ != value) {
+    {
+        ::utils::SRWLockExclusive lock(lock_);
+        if (value_ == value) return;
         value_ = value;
-        is_dirty_ = true;
-        Save();  // Auto-save when value changes, consistent with other setting types
-        std::string reason = "setting changed: " + (section_ != DEFAULT_SECTION ? section_ + "." : "") + key_;
-        display_commander::config::save_config(reason.c_str());  // Write to disk
     }
+    is_dirty_ = true;
+    Save();  // Auto-save when value changes, consistent with other setting types
+    std::string reason = "setting changed: " + (section_ != DEFAULT_SECTION ? section_ + "." : "") + key_;
+    display_commander::config::save_config(reason.c_str());  // Write to disk
 }
 
 }  // namespace ui::new_ui

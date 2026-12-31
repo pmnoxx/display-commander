@@ -47,15 +47,13 @@ void DrawConfirmPrompt(display_commander::ui::IImGuiWrapper& imgui, const Confir
 }
 
 // Combo index 0 is "Default (<current>)": selected while the hidden *Changed flag is false (spec: Default entry).
-int SelectedResolutionIndex(const std::vector<ModeEntry>& modes) {
-    if (!g_settings.resolution_changed.GetValue() || IsModeOverriddenOutside()) {
+int SelectedResolutionIndex(const std::vector<ModeEntry>& modes, const DisplayPick& pick) {
+    if (!pick.resolution_changed) {
         return 0;
     }
-    const int saved_w = g_settings.resolution_w.GetValue();
-    const int saved_h = g_settings.resolution_h.GetValue();
     int current_index = 0;
     for (size_t i = 0; i < modes.size(); ++i) {
-        if (modes[i].res.width == saved_w && modes[i].res.height == saved_h) {
+        if (modes[i].res.width == pick.width && modes[i].res.height == pick.height) {
             return static_cast<int>(i) + 1;
         }
         if (modes[i].res.is_current) {
@@ -65,16 +63,13 @@ int SelectedResolutionIndex(const std::vector<ModeEntry>& modes) {
     return current_index;
 }
 
-int SelectedRefreshIndex(const std::vector<RefreshEntry>& refreshes) {
-    if (!g_settings.refresh_rate_changed.GetValue() || IsModeOverriddenOutside()) {
+int SelectedRefreshIndex(const std::vector<RefreshEntry>& refreshes, const DisplayPick& pick) {
+    if (!pick.refresh_rate_changed) {
         return 0;
     }
-    const int saved_num = g_settings.refresh_num.GetValue();
-    const int saved_den = g_settings.refresh_den.GetValue();
     int current_index = 0;
     for (size_t i = 0; i < refreshes.size(); ++i) {
-        if (static_cast<int>(refreshes[i].numerator) == saved_num
-            && static_cast<int>(refreshes[i].denominator) == saved_den) {
+        if (refreshes[i].numerator == pick.refresh_num && refreshes[i].denominator == pick.refresh_den) {
             return static_cast<int>(i) + 1;
         }
         if (refreshes[i].is_current) {
@@ -105,6 +100,11 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
     if (state == nullptr) {
         DrawLoadingCombos(imgui);
     } else {
+        DisplayPick pick = state->confirm.active ? state->confirm.pick : ReadPick();
+        if (GetOwnedMode().overridden_outside) {  // spec: Outside mode change
+            pick.resolution_changed = false;
+            pick.refresh_rate_changed = false;
+        }
         const std::vector<ModeEntry>& modes = state->modes;
         const ModeEntry* current_mode = nullptr;
         const RefreshEntry* current_refresh = nullptr;
@@ -119,7 +119,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
             }
         }
 
-        int selected_res = SelectedResolutionIndex(modes);
+        int selected_res = SelectedResolutionIndex(modes, pick);
         const std::string res_default =
             "Default (" + (current_mode != nullptr ? current_mode->res.label : std::string("?")) + ")";
         std::vector<const char*> res_items;
@@ -147,7 +147,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
                                      : current_mode;
         if (shown != nullptr && !shown->refreshes.empty()) {
             const std::vector<RefreshEntry>& refreshes = shown->refreshes;
-            int selected_refresh = SelectedRefreshIndex(refreshes);
+            int selected_refresh = SelectedRefreshIndex(refreshes, pick);
             const std::string refresh_default =
                 "Default (" + (current_refresh != nullptr ? current_refresh->label : std::string("?")) + ")";
             std::vector<const char*> refresh_items;
@@ -181,7 +181,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
             std::snprintf(hdr_default_label, sizeof(hdr_default_label), "Default");
         }
         const char* hdr_labels[] = {hdr_default_label, "Force On", "Force Off"};
-        int hdr_value = g_settings.hdr.GetValue();
+        int hdr_value = static_cast<int>(pick.hdr);
         if (imgui.Combo("HDR (Windows)", &hdr_value, hdr_labels, 3)) {
             Command command;
             command.kind = CommandKind::ApplyHdr;

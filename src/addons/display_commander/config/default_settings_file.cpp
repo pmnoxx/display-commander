@@ -3,6 +3,7 @@
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
 #include "../utils/string_utils.hpp"
+#include "../utils/symlink_safe_file.hpp"
 #include "toml_line_parser.hpp"
 
 #include <cstring>
@@ -101,7 +102,7 @@ bool LoadDefaultSettingsFile() {
     if (!EnsureDefaultSettingsFileExists(path)) return false;
 
     g_default_settings_cache.clear();
-    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
+    std::ifstream file = display_commander::utils::OpenTextFile(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         g_default_settings_loaded = true;
         return true;

@@ -4,8 +4,8 @@
 // Source Code <Display Commander>
 #include "backend/audio_backend.hpp"
 #include "../../globals.hpp"
-#include "../../hooks/windows_hooks/api_hooks.hpp"
 #include "ui/ui_colors.hpp"
+#include "../../settings/experimental_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
 #include "../../ui/new_ui/main_new_tab.hpp"
 #include "../../utils.hpp"
@@ -18,7 +18,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <iomanip>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -34,7 +33,6 @@ namespace modules::audio {
 namespace {
 
 std::atomic<bool> g_background_audio_monitor_started{false};
-std::atomic<bool> g_audio_volume_sync_thread_started{false};
 std::atomic<bool> g_audio_ui_sampler_thread_started{false};
 
 struct AudioUiSamplerSnapshot {
@@ -43,12 +41,22 @@ struct AudioUiSamplerSnapshot {
     unsigned int meter_effective_count = 0;
     std::vector<float> meter_peaks_0_1;
     bool meter_valid = false;
-    unsigned int session_channel_count = 0;
-    std::vector<float> session_channel_volumes_0_1;
-    bool session_channel_valid = false;
+    std::vector<float> session_channel_volumes_0_1;  // Empty when the game has no control for them
 };
 
 std::atomic<std::shared_ptr<const AudioUiSamplerSnapshot>> g_audio_ui_sampler_snapshot;
+std::atomic<LONGLONG> g_audio_ui_drawn_ns{0};  // When something last showed it
+
+std::shared_ptr<const AudioUiSamplerSnapshot> GetSnapshotToDraw() {
+    g_audio_ui_drawn_ns.store(utils::get_now_ns(), std::memory_order_relaxed);
+    return g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+}
+
+void ReadVolumes() {
+    float volume = 0.0f;
+    if (::GetVolumeForCurrentProcess(&volume)) s_game_volume_percent.store(volume, std::memory_order_release);
+    if (::GetSystemVolume(&volume)) s_system_volume_percent.store(volume, std::memory_order_release);
+}
 
 void RunAudioUiSamplerThread() {
     const HRESULT hr_com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -65,51 +73,43 @@ void RunAudioUiSamplerThread() {
     LogInfo("[AudioModule] audio UI sampler thread running");
     unsigned tick = 0;
     while (!g_shutdown.load(std::memory_order_acquire)) {
-        std::shared_ptr<const AudioUiSamplerSnapshot> prev =
-            g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
-        auto snap = std::make_shared<AudioUiSamplerSnapshot>();
-
-        if ((tick % 40u) == 0u) {
-            snap->device_info_valid = GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(&snap->device_info);
-        } else if (prev) {
-            snap->device_info = prev->device_info;
-            snap->device_info_valid = prev->device_info_valid;
+        // Only while somebody looks: each round asks the audio service of Windows several times.
+        const bool drawn =
+            utils::get_now_ns() - g_audio_ui_drawn_ns.load(std::memory_order_relaxed) < utils::SEC_TO_NS;
+        if (!drawn && !settings::g_experimentalTabSettings.show_volume.GetValue()) {
+            tick = 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            continue;
         }
+        if ((tick % 40u) == 0u) ReadVolumes();
+        if (drawn) {
+            std::shared_ptr<const AudioUiSamplerSnapshot> prev =
+                g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+            auto snap = std::make_shared<AudioUiSamplerSnapshot>();
 
-        snap->meter_valid = GetAudioMeterPeaksForUi_AssumeComInitialized(&snap->meter_effective_count,
-                                                                           &snap->meter_peaks_0_1);
+            if ((tick % 40u) == 0u) {
+                snap->device_info_valid = GetDefaultAudioDeviceFormatInfo_AssumeComInitialized(&snap->device_info);
+            } else if (prev) {
+                snap->device_info = prev->device_info;
+                snap->device_info_valid = prev->device_info_valid;
+            }
 
-        if (!IsUsingWine() && ((tick % 5u) == 0u)) {
-            snap->session_channel_valid = GetAllChannelVolumesForCurrentProcess_AssumeComInitialized(
-                &snap->session_channel_volumes_0_1, &snap->session_channel_count);
-        } else if (prev) {
-            snap->session_channel_volumes_0_1 = prev->session_channel_volumes_0_1;
-            snap->session_channel_count = prev->session_channel_count;
-            snap->session_channel_valid = prev->session_channel_valid;
+            snap->meter_valid = GetAudioMeterPeaksForUi_AssumeComInitialized(&snap->meter_effective_count,
+                                                                               &snap->meter_peaks_0_1);
+
+            if (!IsUsingWine() && ((tick % 5u) == 0u)) {
+                GetAllChannelVolumesForCurrentProcess(&snap->session_channel_volumes_0_1);
+            } else if (prev) {
+                snap->session_channel_volumes_0_1 = prev->session_channel_volumes_0_1;
+            }
+
+            g_audio_ui_sampler_snapshot.store(snap, std::memory_order_release);
         }
-
-        g_audio_ui_sampler_snapshot.store(snap, std::memory_order_release);
         tick++;
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
 
     CoUninitialize();
-}
-
-void RunAudioVolumeSyncThread() {
-    while (!g_shutdown.load(std::memory_order_acquire)) {
-        float current_volume = 0.0f;
-        if (::GetVolumeForCurrentProcess(&current_volume)) {
-            s_game_volume_percent.store(current_volume, std::memory_order_release);
-        }
-
-        float system_volume = 0.0f;
-        if (::GetSystemVolume(&system_volume)) {
-            s_system_volume_percent.store(system_volume, std::memory_order_release);
-        }
-
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-    }
 }
 
 // Returns a short label for an audio channel (L, R, C, LFE, etc.) for display in per-channel volume/VU UI.
@@ -129,8 +129,7 @@ const char* GetAudioChannelLabel(unsigned int channel_index, unsigned int channe
 void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     CALL_GUARD_NO_TS();
     g_rendering_ui_section.store("ui:tab:main_new:audio:entry", std::memory_order_release);
-    std::shared_ptr<const AudioUiSamplerSnapshot> snap =
-        g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+    const std::shared_ptr<const AudioUiSamplerSnapshot> snap = GetSnapshotToDraw();
 
     // Default output device format info (channel config, Hz, bits, format, extension, device name)
     g_rendering_ui_section.store("ui:tab:main_new:audio:device_info", std::memory_order_release);
@@ -248,13 +247,9 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
 
     if (!IsUsingWine()) {
         g_rendering_ui_section.store("ui:tab:main_new:audio:per_channel_volume", std::memory_order_release);
-        unsigned int channel_count = 0;
-        const bool have_channel_volume =
-            snap && snap->session_channel_valid && snap->session_channel_count >= 1
-            && snap->session_channel_volumes_0_1.size() == snap->session_channel_count;
-        if (have_channel_volume) {
-            channel_count = snap->session_channel_count;
+        if (snap && !snap->session_channel_volumes_0_1.empty()) {
             const std::vector<float>& channel_vols = snap->session_channel_volumes_0_1;
+            const unsigned int channel_count = static_cast<unsigned int>(channel_vols.size());
             if (imgui.TreeNodeEx("Per-channel volume", ImGuiTreeNodeFlags_DefaultOpen)) {
                 static std::vector<float> s_perch_vu_display_smoothed;
                 static unsigned int s_perch_vu_display_count_stored = 0;
@@ -376,18 +371,6 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.Checkbox("Mute In Background", &mute_in_bg)) {
         settings::g_mainTabSettings.mute_in_background.SetValue(mute_in_bg);
         settings::g_mainTabSettings.mute_in_background_if_other_audio.SetValue(false);
-        ::g_muted_applied.store(false);
-        if (!settings::g_mainTabSettings.audio_mute.GetValue()) {
-            HWND hwnd = g_last_swapchain_hwnd.load();
-            bool want_mute =
-                (mute_in_bg && hwnd != nullptr && display_commanderhooks::GetForegroundWindow_Direct() != hwnd);
-            if (::SetMuteForCurrentProcess(want_mute)) {
-                ::g_muted_applied.store(want_mute);
-                std::ostringstream oss;
-                oss << "Background mute " << (mute_in_bg ? "enabled" : "disabled");
-                LogInfo(oss.str().c_str());
-            }
-        }
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Mute the game's audio when it is not the foreground window.");
@@ -404,18 +387,6 @@ void DrawAudioSettingsInternal(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.Checkbox("Mute In Background (only if other app has audio)", &mute_in_bg_if_other)) {
         settings::g_mainTabSettings.mute_in_background_if_other_audio.SetValue(mute_in_bg_if_other);
         settings::g_mainTabSettings.mute_in_background.SetValue(false);
-        ::g_muted_applied.store(false);
-        if (!settings::g_mainTabSettings.audio_mute.GetValue()) {
-            HWND hwnd = g_last_swapchain_hwnd.load();
-            bool is_background = (hwnd != nullptr && display_commanderhooks::GetForegroundWindow_Direct() != hwnd);
-            bool want_mute = (mute_in_bg_if_other && is_background && ::IsOtherAppPlayingAudio());
-            if (::SetMuteForCurrentProcess(want_mute)) {
-                ::g_muted_applied.store(want_mute);
-                std::ostringstream oss;
-                oss << "Background mute (if other audio) " << (mute_in_bg_if_other ? "enabled" : "disabled");
-                LogInfo(oss.str().c_str());
-            }
-        }
     }
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Mute only if app is background AND another app outputs audio.");
@@ -534,103 +505,27 @@ void HotkeyMuteToggle() {
     }
 }
 
-void HotkeyVolumeUp() {
-    float current_volume = 0.0f;
-    if (!::GetVolumeForCurrentProcess(&current_volume)) {
-        current_volume = ::s_game_volume_percent.load();
-    }
-
-    float step = 0.0f;
-    if (current_volume <= 0.0f) {
-        step = 1.0f;
-    } else {
-        step = (std::max)(1.0f, current_volume * 0.20f);
-    }
-
-    if (::AdjustVolumeForCurrentProcess(step)) {
-        std::ostringstream oss;
-        oss << "Volume increased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to increase volume via module hotkey");
+void ChangeGameVolume(float direction) {
+    float volume = 0.0f;
+    if (!::GetVolumeForCurrentProcess(&volume)) volume = ::s_game_volume_percent.load();
+    if (!::AdjustVolumeForCurrentProcess(direction * ::VolumeStep(volume))) {
+        LogWarn("Failed to change the game's volume via module hotkey");
     }
 }
 
-void HotkeyVolumeDown() {
-    float current_volume = 0.0f;
-    if (!::GetVolumeForCurrentProcess(&current_volume)) {
-        current_volume = ::s_game_volume_percent.load();
-    }
-
-    if (current_volume <= 0.0f) {
-        return;
-    }
-
-    const float step = (std::max)(1.0f, current_volume * 0.20f);
-    if (::AdjustVolumeForCurrentProcess(-step)) {
-        std::ostringstream oss;
-        oss << "Volume decreased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to decrease volume via module hotkey");
+void ChangeSystemVolume(float direction) {
+    float volume = 0.0f;
+    if (!::GetSystemVolume(&volume) || !::AdjustSystemVolume(direction * ::VolumeStep(volume))) {
+        LogWarn("Failed to change the system volume via module hotkey");
     }
 }
 
-void HotkeySystemVolumeUp() {
-    float current_volume = 0.0f;
-    if (!::GetSystemVolume(&current_volume)) {
-        current_volume = ::s_system_volume_percent.load();
-    }
-
-    float step = 0.0f;
-    if (current_volume <= 0.0f) {
-        step = 1.0f;
-    } else {
-        step = (std::max)(1.0f, current_volume * 0.20f);
-    }
-
-    if (::AdjustSystemVolume(step)) {
-        std::ostringstream oss;
-        oss << "System volume increased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to increase system volume via module hotkey");
-    }
-}
-
-void HotkeySystemVolumeDown() {
-    float current_volume = 0.0f;
-    if (!::GetSystemVolume(&current_volume)) {
-        current_volume = ::s_system_volume_percent.load();
-    }
-
-    if (current_volume <= 0.0f) {
-        return;
-    }
-
-    const float step = (std::max)(1.0f, current_volume * 0.20f);
-    if (::AdjustSystemVolume(-step)) {
-        std::ostringstream oss;
-        oss << "System volume decreased by " << std::fixed << std::setprecision(1) << step << "% via module hotkey";
-        LogInfo(oss.str().c_str());
-    } else {
-        LogWarn("Failed to decrease system volume via module hotkey");
-    }
-}
+void HotkeyVolumeUp() { ChangeGameVolume(1.0f); }
+void HotkeyVolumeDown() { ChangeGameVolume(-1.0f); }
+void HotkeySystemVolumeUp() { ChangeSystemVolume(1.0f); }
+void HotkeySystemVolumeDown() { ChangeSystemVolume(-1.0f); }
 
 }  // namespace
-
-void Initialize(ModuleConfigApi* config_api) {
-    (void)config_api;
-    // Restore persisted manual mute after main tab settings load (InitMainNewTab runs before module registry init).
-    const bool mute = settings::g_mainTabSettings.audio_mute.GetValue();
-    if (::SetMuteForCurrentProcess(mute, false)) {
-        ::g_muted_applied.store(mute);
-        LogInfo("Audio mute state loaded and applied from settings");
-    } else {
-        LogWarn("Failed to apply loaded mute state; background monitor will retry");
-    }
-}
 
 void OnEnabled() {
     bool background_expected = false;
@@ -638,12 +533,6 @@ void OnEnabled() {
                                                                    std::memory_order_acq_rel)) {
         LogInfo("[AudioModule] Starting RunBackgroundAudioMonitor thread");
         std::thread(RunBackgroundAudioMonitor).detach();
-    }
-
-    bool sync_expected = false;
-    if (g_audio_volume_sync_thread_started.compare_exchange_strong(sync_expected, true, std::memory_order_acq_rel)) {
-        LogInfo("[AudioModule] Starting audio volume sync thread");
-        std::thread(RunAudioVolumeSyncThread).detach();
     }
 
     bool sampler_expected = false;
@@ -662,8 +551,7 @@ void DrawTab(display_commander::ui::IImGuiWrapper& imgui, reshade::api::effect_r
 
 void DrawOverlayVUBars(display_commander::ui::IImGuiWrapper& imgui, bool show_tooltips) {
     CALL_GUARD_NO_TS();
-    std::shared_ptr<const AudioUiSamplerSnapshot> snap =
-        g_audio_ui_sampler_snapshot.load(std::memory_order_acquire);
+    const std::shared_ptr<const AudioUiSamplerSnapshot> snap = GetSnapshotToDraw();
     if (snap == nullptr || !snap->meter_valid || snap->meter_effective_count == 0
         || snap->meter_peaks_0_1.size() != snap->meter_effective_count) {
         return;
@@ -761,19 +649,19 @@ void FillHotkeys(std::vector<ModuleHotkeySpec>* hotkeys_out) {
     }
 
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "mute_unmute", "Mute/Unmute Audio", "ctrl shift m", "Toggle audio mute state", &HotkeyMuteToggle});
+        "mute_unmute", "Mute or unmute the game", "ctrl shift m", "Only this game, not the whole PC.",
+        &HotkeyMuteToggle});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "volume_up", "Volume Up", "ctrl shift up", "Increase audio volume (percentage-based, min 1%)",
+        "volume_up", "Game volume up", "ctrl shift up", "By a fifth. At 100% the system volume goes up instead.",
         &HotkeyVolumeUp});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "volume_down", "Volume Down", "ctrl shift down", "Decrease audio volume (percentage-based, min 1%)",
-        &HotkeyVolumeDown});
+        "volume_down", "Game volume down", "ctrl shift down", "By a fifth.", &HotkeyVolumeDown});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "system_volume_up", "System Volume Up", "ctrl alt up",
-        "Increase system master volume (percentage-based, min 1%)", &HotkeySystemVolumeUp});
+        "system_volume_up", "System volume up", "ctrl alt up", "By a fifth, for all programs.",
+        &HotkeySystemVolumeUp});
     hotkeys_out->push_back(ModuleHotkeySpec{
-        "system_volume_down", "System Volume Down", "ctrl alt down",
-        "Decrease system master volume (percentage-based, min 1%)", &HotkeySystemVolumeDown});
+        "system_volume_down", "System volume down", "ctrl alt down", "By a fifth, for all programs.",
+        &HotkeySystemVolumeDown});
 }
 
 void FillActions(std::vector<ModuleActionSpec>* actions_out) {

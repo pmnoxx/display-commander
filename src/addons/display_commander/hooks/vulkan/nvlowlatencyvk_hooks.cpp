@@ -257,12 +257,13 @@ static NvLL_VK_Status NvLL_VK_Sleep_Detour(void* device, uint64_t signalValue) {
     return res;
 }
 
-static void RollbackNvllVkHooks() {
+static void RollbackNvllVkHooks(HMODULE module) {
     for (std::size_t j = 0; j < static_cast<std::size_t>(NvllVkHook::Count); ++j) {
         LPVOID* const orig = K_NVLL_VK_HOOKS[j].original;
         if (orig != nullptr && *orig != nullptr) {
-            MH_DisableHook(*orig);
-            MH_RemoveHook(*orig);
+            const auto target = reinterpret_cast<LPVOID>(GetProcAddress(module, K_NVLL_VK_HOOKS[j].name));
+            MH_DisableHook(target);
+            MH_RemoveHook(target);
             *orig = nullptr;
         }
     }
@@ -298,7 +299,7 @@ bool InstallNvLowLatencyVkHooks(HMODULE nvll_module) {
         }
         if (!CreateAndEnableHook(reinterpret_cast<LPVOID>(target), entry.detour, entry.original, entry.name)) {
             LogInfo("NvLowLatencyVk: failed to hook %s", entry.name);
-            RollbackNvllVkHooks();
+            RollbackNvllVkHooks(nvll_module);
             return false;
         }
     }
@@ -314,7 +315,7 @@ void UninstallNvLowLatencyVkHooks() {
     if (!g_nvll_hooks_installed.exchange(false)) {
         return;
     }
-    RollbackNvllVkHooks();
+    RollbackNvllVkHooks(GetModuleHandleW(L"NvLowLatencyVk.dll"));
     LogInfo("NvLowLatencyVk: hooks uninstalled on unload");
 }
 

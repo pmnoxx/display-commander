@@ -2,6 +2,7 @@
 #include "hotkeys_file.hpp"
 #include "../utils/general_utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/srwlock_wrapper.hpp"
 #include "../utils/string_utils.hpp"
 #include "../utils/symlink_safe_file.hpp"
 #include "toml_line_parser.hpp"
@@ -33,9 +34,16 @@ const char* const HOTKEY_KEYS[] = {
     "HotkeyVolumeDown",
     "HotkeySystemVolumeUp",
     "HotkeySystemVolumeDown",
+    "HotkeyWinDown",
+    "HotkeyWinUp",
+    "HotkeyWinLeft",
+    "HotkeyWinRight",
+    "HotkeyMoveToPrimary",
+    "HotkeyMoveToSecondary",
 };
 constexpr size_t NUM_HOTKEY_KEYS = sizeof(HOTKEY_KEYS) / sizeof(HOTKEY_KEYS[0]);
 
+SRWLOCK g_hotkeys_file_lock = SRWLOCK_INIT;  // For Get- and SetHotkeyValue: the user interface and the monitoring thread
 std::map<std::string, std::string> g_hotkeys_cache;
 bool g_hotkeys_loaded = false;
 
@@ -197,7 +205,7 @@ bool LoadHotkeysFile() {
         }
     }
 
-    std::ifstream file(display_commander::utils::Utf8ToFilesystemPath(path));
+    std::ifstream file = display_commander::utils::OpenTextFile(display_commander::utils::Utf8ToFilesystemPath(path));
     if (!file.is_open()) {
         g_hotkeys_loaded = true;
         std::error_code ec;
@@ -271,6 +279,7 @@ bool SaveHotkeysFile() {
 
 bool GetHotkeyValue(const char* key, std::string& value) {
     if (!key) return false;
+    ::utils::SRWLockExclusive lock(g_hotkeys_file_lock);
     if (!g_hotkeys_loaded && !LoadHotkeysFile()) return false;
     auto it = g_hotkeys_cache.find(key);
     if (it == g_hotkeys_cache.end()) return false;
@@ -280,6 +289,7 @@ bool GetHotkeyValue(const char* key, std::string& value) {
 
 void SetHotkeyValue(const char* key, const std::string& value) {
     if (!key) return;
+    ::utils::SRWLockExclusive lock(g_hotkeys_file_lock);
     // Read again before every save (another running game may have changed the file); never save over a file that
     // cannot be read.
     const bool can_save = LoadHotkeysFile();

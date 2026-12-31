@@ -22,9 +22,7 @@ namespace adhd_multi_monitor {
 // Global instance
 AdhdMultiMonitorManager g_adhdManager;
 
-AdhdMultiMonitorManager::AdhdMultiMonitorManager() : initialized_(false), background_window_created_(false) {
-    game_monitor_rect_ = {0, 0, 0, 0};
-}
+AdhdMultiMonitorManager::AdhdMultiMonitorManager() : initialized_(false), background_window_created_(false) {}
 
 AdhdMultiMonitorManager::~AdhdMultiMonitorManager() { Shutdown(); }
 
@@ -34,9 +32,6 @@ bool AdhdMultiMonitorManager::Initialize() {
     // Check if we have a valid game window handle
     HWND game_hwnd = g_last_swapchain_hwnd.load();
     if (game_hwnd == nullptr || !IsWindow(game_hwnd)) return false;
-
-    // Enumerate available monitors
-    EnumerateMonitors();
 
     // Register the single background window class
     WNDCLASSEXW wc = {};
@@ -93,7 +88,7 @@ void AdhdMultiMonitorManager::SetEnabled(bool enabled_for_game_display, bool ena
     PositionBackgroundWindow(game_in_background);
 }
 
-bool AdhdMultiMonitorManager::HasMultipleMonitors() const { return monitor_rects_.size() > 1; }
+bool AdhdMultiMonitorManager::HasMultipleMonitors() const { return GetSystemMetrics(SM_CMONITORS) > 1; }
 
 bool AdhdMultiMonitorManager::CreateBackgroundWindow() {
     if (background_window_created_) return true;
@@ -132,6 +127,8 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
     const HANDLE stop = pump_stop_event_;
     if (!stop) return;
     CALL_GUARD_NO_TS();
+    RECT shaped_rect = {};
+    RECT shaped_hole = {};
 
     while (true) {
         CALL_GUARD_NO_TS();
@@ -139,11 +136,13 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
         // Read position request and apply on this thread so the window is owned here and receives messages.
         bool show = false;
         RECT rect = {};
+        RECT hole = {};
         HWND owner = nullptr;
         {
             utils::SRWLockExclusive lock(position_request_lock_);
             show = position_request_show_;
             rect = position_request_rect_;
+            hole = position_request_hole_;
             owner = position_request_owner_;
         }
 
@@ -161,6 +160,7 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
                     WS_EX_TOOLWINDOW | WS_EX_LAYERED, BACKGROUND_WINDOW_CLASS, BACKGROUND_WINDOW_TITLE, WS_POPUP, 0, 0,
                     1, 1, nullptr, nullptr, hInstance, this);
                 background_hwnd_.store(hwnd);
+                shaped_rect = {};
                 if (hwnd) {
                     SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
@@ -173,6 +173,16 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
             if (hwnd) {
                 int width = rect.right - rect.left;
                 int height = rect.bottom - rect.top;
+                if (EqualRect(&rect, &shaped_rect) == FALSE || EqualRect(&hole, &shaped_hole) == FALSE) {
+                    shaped_rect = rect;
+                    shaped_hole = hole;
+                    HRGN region = CreateRectRgn(0, 0, width, height);
+                    HRGN cut = CreateRectRgn(hole.left - rect.left, hole.top - rect.top, hole.right - rect.left,
+                                             hole.bottom - rect.top);
+                    CombineRgn(region, region, cut, RGN_DIFF);
+                    DeleteObject(cut);
+                    SetWindowRgn(hwnd, region, TRUE);  // Windows owns the region from here on
+                }
                 display_commanderhooks::SetWindowPos_Direct(hwnd, owner, rect.left, rect.top, width,
                                                              height, SWP_NOACTIVATE);
                 ShowWindow_Direct(hwnd, SW_SHOW);
@@ -203,25 +213,23 @@ void AdhdMultiMonitorManager::PositionBackgroundWindow(bool game_in_background) 
     bool other = enabled_for_other_displays_.load();
     bool game_display = enabled_for_game_display_.load();
 
-    RECT rect_to_cover = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN};
+    // The monitor that contains the game window
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromWindow(game_hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return;
+
+    RECT rect_to_cover = {};
+    RECT hole = {};
     bool show = !game_in_background;
     if (show && other) {
-        // All displays: bounding rect of all monitors
-        if (monitor_rects_.empty()) return;
-        for (const RECT& r : monitor_rects_) {
-            rect_to_cover.left = (std::min)(rect_to_cover.left, r.left);
-            rect_to_cover.top = (std::min)(rect_to_cover.top, r.top);
-            rect_to_cover.right = (std::max)(rect_to_cover.right, r.right);
-            rect_to_cover.bottom = (std::max)(rect_to_cover.bottom, r.bottom);
-        }
+        // The whole desktop, except the game's monitor unless that is wanted too
+        rect_to_cover.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        rect_to_cover.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        rect_to_cover.right = rect_to_cover.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        rect_to_cover.bottom = rect_to_cover.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if (!game_display) hole = mi.rcMonitor;
     } else if (show && game_display) {
-        // Game display only: rect of the monitor that contains the game window.
         // Do not show the background window if the game already covers the full screen (fullscreen game).
-        HMONITOR mon = MonitorFromWindow(game_hwnd, MONITOR_DEFAULTTONEAREST);
-        if (!mon) return;
-        MONITORINFO mi = {};
-        mi.cbSize = sizeof(mi);
-        if (!GetMonitorInfoW(mon, &mi)) return;
         RECT game_rect = {};
         if (GetWindowRect(game_hwnd, &game_rect)) {
             RECT inter = {};
@@ -251,35 +259,9 @@ void AdhdMultiMonitorManager::PositionBackgroundWindow(bool game_in_background) 
         utils::SRWLockExclusive lock(position_request_lock_);
         position_request_show_ = show;
         position_request_rect_ = rect_to_cover;
+        position_request_hole_ = hole;
         position_request_owner_ = game_hwnd;
     }
-}
-
-void AdhdMultiMonitorManager::GetBackgroundWindowDebugInfo(HWND* out_hwnd, RECT* out_rect, bool* out_is_visible) const {
-    HWND h = background_hwnd_.load();
-    if (out_hwnd) *out_hwnd = h;
-    if (!h) {
-        if (out_rect) *out_rect = {0, 0, 0, 0};
-        if (out_is_visible) *out_is_visible = false;
-        return;
-    }
-    if (out_rect) {
-        if (!GetWindowRect(h, out_rect)) *out_rect = {0, 0, 0, 0};
-    }
-    if (out_is_visible) *out_is_visible = (IsWindowVisible(h) != FALSE);
-}
-
-void AdhdMultiMonitorManager::EnumerateMonitors() {
-    monitor_rects_.clear();
-
-    EnumDisplayMonitors(
-        nullptr, nullptr,
-        [](HMONITOR hMonitor, HDC hdc, LPRECT lprcMonitor, LPARAM lParam) -> BOOL {
-            auto* manager = reinterpret_cast<AdhdMultiMonitorManager*>(lParam);
-            manager->monitor_rects_.push_back(*lprcMonitor);
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(this));
 }
 
 LRESULT CALLBACK AdhdMultiMonitorManager::BackgroundWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {

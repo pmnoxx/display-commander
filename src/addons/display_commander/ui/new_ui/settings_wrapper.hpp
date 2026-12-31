@@ -8,6 +8,8 @@ struct IImGuiWrapper;
 
 struct ImVec4;
 
+#include <Windows.h>
+
 #include <atomic>
 #include <functional>
 #include <reshade_imgui.hpp>
@@ -289,8 +291,7 @@ class ComboSettingEnum : public SettingBase {
     /** Returns current value as the enum type. Use for type-safe comparisons; validate range when loading from config. */
     EnumType GetEnumValue() const { return static_cast<EnumType>(value_); }
     void SetValue(EnumType value) { SetValue(static_cast<int>(value)); }
-    // Returns effective default (game default override if any, else constructor default). Used for reset and tooltip.
-    int GetDefaultValue() const;
+    int GetDefaultValue() const { return default_value_; }
     const std::vector<const char*>& GetLabels() const { return labels_; }
 
    private:
@@ -421,7 +422,7 @@ class FixedIntArraySetting : public SettingBase {
     int max_;
 };
 
-// String setting wrapper
+// String setting wrapper. The user interface, the monitoring thread and the game's threads use these at the same time.
 class StringSetting : public SettingBase {
    public:
     StringSetting(const std::string& key, const std::string& default_value,
@@ -432,10 +433,11 @@ class StringSetting : public SettingBase {
     std::string GetValueAsString() const override;
 
     // Get/set values
-    const std::string& GetValue() const { return value_; }
+    std::string GetValue() const;
     void SetValue(const std::string& value);
 
    private:
+    mutable SRWLOCK lock_ = SRWLOCK_INIT;  // For value_
     std::string value_;
     std::string default_value_;
 };

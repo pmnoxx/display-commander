@@ -52,13 +52,13 @@ void DisplayCommanderConfigManager::CompleteFlushLocked(uint64_t generation) {
     if (generation > completed_generation_) {
         completed_generation_ = generation;
     }
-    WakeConditionVariable(&writer_cv_);
+    WakeAllConditionVariable(&writer_cv_);
 }
 
 bool DisplayCommanderConfigManager::WriteTextAndReport(const std::string& text, const char* reason) {
     EnsureConfigFileExists();
     const std::filesystem::path path = display_commander::utils::Utf8ToFilesystemPath(config_path_);
-    const bool ok = display_commander::utils::WriteTextFileReplace(path, text, "Config");
+    const bool ok = !file_unreadable_ && display_commander::utils::WriteTextFileReplace(path, text, "Config");
     if (ok) {
         g_config_save_failure_path.store(nullptr);
         if (reason != nullptr && reason[0] != '\0') {
@@ -69,10 +69,10 @@ bool DisplayCommanderConfigManager::WriteTextAndReport(const std::string& text, 
     } else {
         g_config_save_failure_path.store(std::make_shared<const std::string>(config_path_));
         if (reason != nullptr && reason[0] != '\0') {
-            LogError("DisplayCommanderConfigManager: Failed to save config to %s (reason: %s)", config_path_.c_str(),
-                     reason);
+            LogErrorThrottled(10, "DisplayCommanderConfigManager: Failed to save config to %s (reason: %s)",
+                              config_path_.c_str(), reason);
         } else {
-            LogError("DisplayCommanderConfigManager: Failed to save config to %s", config_path_.c_str());
+            LogErrorThrottled(10, "DisplayCommanderConfigManager: Failed to save config to %s", config_path_.c_str());
         }
     }
     return ok;
@@ -122,14 +122,13 @@ void DisplayCommanderConfigManager::RequestFlushAndWait(FlushKind kind, const ch
             flush_reason_ = latest_reason_;
         }
         generation = ++flush_generation_;
-        WakeConditionVariable(&writer_cv_);
+        WakeAllConditionVariable(&writer_cv_);
     }
 
     ::utils::SRWLockExclusive lock(config_mutex_);
     while (completed_generation_ < generation) {
-        if (!writer_started_ && flush_request_ == FlushKind::None) {
-            completed_generation_ = generation;
-            break;
+        if (!writer_started_) {
+            break;  // the flush at exit has ended the writer: nobody would answer
         }
         SleepConditionVariableSRW(&writer_cv_, &config_mutex_, INFINITE, 0);
     }
@@ -204,7 +203,7 @@ void DisplayCommanderConfigManager::WriterLoop() {
                 }
             } else if (writer_stop_) {
                 writer_started_ = false;
-                WakeConditionVariable(&writer_cv_);
+                WakeAllConditionVariable(&writer_cv_);
                 return;
             } else {
                 if (freeze_requested_ && !has_pending_ && SerializeLiveIniLocked(pending_text_)) {
@@ -236,7 +235,7 @@ void DisplayCommanderConfigManager::WriterLoop() {
                 if (stop_after) {
                     writer_stop_ = true;
                     writer_started_ = false;
-                    WakeConditionVariable(&writer_cv_);
+                    WakeAllConditionVariable(&writer_cv_);
                     return;
                 }
             }
@@ -293,7 +292,7 @@ void DisplayCommanderConfigManager::SaveConfig(const char* reason) {
     } else {
         dirty_after_ = true;
     }
-    WakeConditionVariable(&writer_cv_);
+    WakeAllConditionVariable(&writer_cv_);
 }
 
 void DisplayCommanderConfigManager::FlushConfig(const char* reason) {
@@ -305,7 +304,23 @@ void DisplayCommanderConfigManager::FlushConfigOnOverlayClose() {
 }
 
 void DisplayCommanderConfigManager::FlushConfigOnExit() {
-    RequestFlushAndWait(FlushKind::Exit, "process exit");
+    {
+        ::utils::SRWLockExclusive lock(config_mutex_);
+        if (!writer_started_) {
+            return;  // No setting was changed. And no thread can be started any more: that would crash the game
+        }
+    }
+    if (WaitForSingleObject(writer_thread_.native_handle(), 0) == WAIT_OBJECT_0) {
+        // Windows ends all other threads before it unloads the DLLs of a process: do the writer's last work here.
+        {
+            ::utils::SRWLockExclusive lock(config_mutex_);
+            flush_request_ = FlushKind::Exit;
+            flush_reason_ = "process exit";
+        }
+        WriterLoop();
+    } else {
+        RequestFlushAndWait(FlushKind::Exit, "process exit");
+    }
     if (writer_thread_.joinable()) {
         writer_thread_.join();
     }

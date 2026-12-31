@@ -120,6 +120,8 @@ void check_is_background() {
         if (!settings::g_advancedTabSettings.suppress_window_changes.GetValue()
             && (mode == WindowMode::kFullscreen || mode == WindowMode::kAspectRatio)) {
             ApplyWindowChange(hwnd, "continuous_monitoring_auto_fix");
+        } else if (mode == WindowMode::kNoChanges) {
+            RestoreGameWindow(hwnd);
         }
     }
 }

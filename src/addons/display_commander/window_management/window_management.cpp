@@ -11,6 +11,7 @@
 #include "../display/display_cache.hpp"
 
 #include <sstream>
+#include <utility>
 
 // Forward declaration
 void ComputeDesiredSize(int display_width, int display_height, int& out_w, int& out_h);
@@ -169,6 +170,34 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
     }
 }
 
+namespace {
+
+// The window as the game had made it, before the first change to it. Monitoring thread only.
+struct GameWindow {
+    HWND hwnd = nullptr;
+    LONG_PTR style = 0;
+    LONG_PTR ex_style = 0;
+    LONG_PTR changed_style = 0;
+    RECT rect = {};
+};
+GameWindow g_game_window;
+
+}  // namespace
+
+void RestoreGameWindow(HWND hwnd) {
+    if (g_game_window.hwnd == nullptr || display_commanderhooks::IsIconic_direct(hwnd)) return;
+    const GameWindow was = std::exchange(g_game_window, {});
+    // Another style by now: the game itself has changed its window meanwhile, to fullscreen for example.
+    if (was.hwnd != hwnd || GetWindowLongPtrW(hwnd, GWL_STYLE) != was.changed_style) return;
+    ScopedPhysicalDpi physical;
+    SetWindowLongPtrW(hwnd, GWL_STYLE, was.style);
+    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, was.ex_style);
+    SetWindowPos(hwnd, nullptr, was.rect.left, was.rect.top, was.rect.right - was.rect.left,
+                 was.rect.bottom - was.rect.top, SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    LogInfo("Window mode \"No changes\": window put back to %ldx%ld at (%ld, %ld)", was.rect.right - was.rect.left,
+            was.rect.bottom - was.rect.top, was.rect.left, was.rect.top);
+}
+
 // Second function: Apply the calculated window changes
 void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
     if (hwnd == nullptr) {
@@ -209,6 +238,12 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
         if (s.show_cmd == SW_SHOWMAXIMIZED) {
             ShowWindow(hwnd, SW_RESTORE);
             return;
+        }
+
+        if (s.style_changed || g_game_window.hwnd != hwnd) {
+            // The game may set its style again later; its place is only right before the first change.
+            const RECT rect = g_game_window.hwnd == hwnd ? g_game_window.rect : s.wr_current;
+            g_game_window = {hwnd, s.current_style, s.current_ex_style, s.new_style, rect};
         }
 
         if (s.style_changed) {

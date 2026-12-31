@@ -698,30 +698,9 @@ void OnProcessAttach(HMODULE h_module) {
 
         LogBootDllMainStage("PROCESS_ATTACH: before FinishAddonRegistration");
         if (!FinishAddonRegistration(h_module, nullptr, false)) {
-            LogBootDllMainStage("PROCESS_ATTACH: FinishAddonRegistration failed (return TRUE)");
-            CheckReShadeVersionCompatibility();
-            {
-                char msg[512];
-                snprintf(msg, sizeof(msg), "g_module handle: 0x%p", g_hmodule);
-                reshade::log::message(reshade::log::level::info, msg);
-            }
-            HMODULE modules[1024];
-            DWORD num_modules_bytes = 0;
-            if (K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &num_modules_bytes) != 0) {
-                DWORD num_modules = (std::min<DWORD>)(num_modules_bytes / sizeof(HMODULE),
-                                                      static_cast<DWORD>(sizeof(modules) / sizeof(HMODULE)));
-                for (DWORD i = 0; i < num_modules; i++) {
-                    char msg[512];
-                    wchar_t module_name[MAX_PATH];
-                    if (GetModuleFileNameW(modules[i], module_name, MAX_PATH) > 0) {
-                        snprintf(msg, sizeof(msg), "Module %lu: 0x%p %ls", i, modules[i], module_name);
-                    } else {
-                        snprintf(msg, sizeof(msg), "Module %lu: 0x%p (failed to get name)", i, modules[i]);
-                    }
-                    reshade::log::message(reshade::log::level::info, msg);
-                }
-            }
-            reason = "ReShade register addon failed";
+            LogBootDllMainStage("PROCESS_ATTACH: ReShade did not accept Display Commander: it is switched off in ReShade, "
+                                "already loaded from another file, or ReShade is too old");
+            WarnIfReShadeIsTooOld();
             return;
         }
         LogBootDllMainStage("PROCESS_ATTACH: after FinishAddonRegistration");

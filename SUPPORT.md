@@ -2,7 +2,7 @@
 
 ## ReShade Version
 
-Display Commander works with the stable ReShade 6.6.2 release (with add-on support) from [reshade.me](https://reshade.me).
+Display Commander works with ReShade 6.6.2 or newer (with add-on support) from [reshade.me](https://reshade.me).
 
 ## Getting Help
 
@@ -34,7 +34,7 @@ To help us help you more effectively, please include:
 
 1. **Version Information**:
    - Display Commander version
-   - **ReShade version (must be 6.6.2)**
+   - **ReShade version (6.6.2 or newer)**
    - Game name and version
    - Windows version
 
@@ -57,7 +57,7 @@ To help us help you more effectively, please include:
 ## Common Issues
 
 ### Installation Problems
-- **Ensure you have ReShade 6.6.2 with add-on support installed**
+- **Ensure you have ReShade 6.6.2 or newer with add-on support installed**
 - Check that the addon files are in the correct directory
 - Verify game compatibility
 

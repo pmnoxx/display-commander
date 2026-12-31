@@ -46,6 +46,7 @@
 - [bugfix] [ui] **Controller settings** - They are saved at once, also when the game crashes later, and so are the boxes under "Modules". "Default Input Method" is used for new entries. Default shortcuts that you have changed survive switching them off and on. The Home button also opens Display Commander without "Hold Mode".
 - [bugfix] [ui] **Sound bars on the OSD** - The box "Overlay" beside "Enable Audio" shows the volume bars on the OSD. It did nothing before. Of two audio devices with the same name, both can be chosen.
 - [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
+- [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

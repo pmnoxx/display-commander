@@ -862,7 +862,7 @@ void MergeReShadeAddonInfo(std::vector<AddonInfo>& addons) {
     // We can't directly access reshade::addon_loaded_info from here as it's in ReShade's namespace
     // So we'll infer loaded status from whether the file exists and is not disabled
     for (auto& addon : addons) {
-        if (std::filesystem::exists(addon.file_path) && addon.is_enabled) {
+        if (std::filesystem::exists(display_commander::utils::Utf8ToFilesystemPath(addon.file_path)) && addon.is_enabled) {
             // Check if the module is loaded by trying to get its handle
             // This is a heuristic - the addon might be loaded by ReShade
             addon.is_loaded = true;  // Optimistic assumption
@@ -1150,7 +1150,7 @@ void DrawAddonsHeader(display_commander::ui::IImGuiWrapper& imgui) {
                     imgui.TableNextColumn();
                     std::string folder_button_id = "Folder##" + std::to_string(i);
                     if (imgui.Button(folder_button_id.c_str())) {
-                        std::filesystem::path addon_path(addon.file_path);
+                        const std::filesystem::path addon_path = display_commander::utils::Utf8ToFilesystemPath(addon.file_path);
                         std::filesystem::path folder_path = addon_path.parent_path();
 
                         if (std::filesystem::exists(folder_path)) {
@@ -1360,13 +1360,12 @@ void DrawReshadeDllHeader(display_commander::ui::IImGuiWrapper& imgui) {
                 imgui.TextColored(ui::colors::TEXT_DEFAULT, "Currently loaded ReShade modules:");
                 imgui.Indent();
                 for (const auto& [module_path, version] : loaded_reshade) {
-                    std::filesystem::path path_obj(module_path);
+                    const std::filesystem::path path_obj = display_commander::utils::Utf8ToFilesystemPath(module_path);
                     std::string module_name = display_commander::utils::FilesystemPathToUtf8(path_obj.filename());
                     imgui.TextColored(ui::colors::TEXT_DEFAULT, ICON_FK_OK " %s (v%s)", module_name.c_str(),
                                       version.c_str());
                     if (imgui.IsItemHovered()) {
-                        std::filesystem::path module_path_obj(module_path);
-                        imgui.SetTooltipEx("%s", GetPathRelativeToDocuments(module_path_obj).c_str());
+                        imgui.SetTooltipEx("%s", GetPathRelativeToDocuments(path_obj).c_str());
                     }
                 }
                 imgui.Unindent();

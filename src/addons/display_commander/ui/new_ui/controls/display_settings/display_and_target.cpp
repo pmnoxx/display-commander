@@ -129,7 +129,8 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
 
         // Target Display dropdown (left-aligned with Render resolution / VRAM; flat frame — similar to DC folder buttons)
         std::vector<const char*> monitor_c_labels;
-        monitor_c_labels.reserve(display_info.size());
+        monitor_c_labels.reserve(display_info.size() + 1);
+        monitor_c_labels.push_back("Automatic: the display the game is on");
         for (const auto& info : display_info) {
             monitor_c_labels.push_back(info.display_label.c_str());
         }
@@ -154,12 +155,17 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
         imgui.SetNextItemWidth(600.f);  // combo_ctrl_w);
 
         static bool s_target_display_changed = false;
-        if (imgui.Combo("##TargetDisplay", &selected_index, monitor_c_labels.data(),
+        // A picked display that is switched off is shown as automatic, that is what it does.
+        int combo_index = !chosen_id.empty() && selected != display_info.end() && selected->extended_device_id == chosen_id
+                              ? selected_index + 1
+                              : 0;
+        if (imgui.Combo("##TargetDisplay", &combo_index, monitor_c_labels.data(),
                         static_cast<int>(monitor_c_labels.size()))) {
-            if (selected_index >= 0 && selected_index < static_cast<int>(display_info.size())) {
+            if (combo_index >= 0 && combo_index <= static_cast<int>(display_info.size())) {
                 s_target_display_changed = true;
                 // Store extended device ID so Win+Left/Right and window management use the same value.
-                std::string new_device_id = display_info[selected_index].extended_device_id;
+                const std::string new_device_id =
+                    combo_index == 0 ? std::string() : display_info[combo_index - 1].extended_device_id;
                 settings::g_mainTabSettings.selected_extended_display_device_id.SetValue(new_device_id);
                 settings::g_mainTabSettings.target_extended_display_device_id.SetValue(new_device_id);
 
@@ -177,8 +183,9 @@ void DrawDisplaySettings_DisplayAndTarget(display_commander::ui::IImGuiWrapper& 
         //ImGui::PopStyleVar(2);
         if (target_display_combo_hovered || target_display_label_hovered) {
             std::string tooltip_text =
-                "Choose which monitor to apply size/pos to. The monitor corresponding to the "
-                "game window is automatically selected.";
+                "The display for the window mode, resolution, refresh rate and HDR.\n"
+                "Automatic: the one the game is on, also after you move the game (Win+Shift+Arrow).\n"
+                "A display that you pick keeps the game: it goes back there when it is moved.";
             for (const auto& info : display_info) {
                 if (info.monitor_handle == game_monitor) tooltip_text += "\n\nGame window is on: " + info.display_label;
             }

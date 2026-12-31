@@ -34,6 +34,7 @@
 - [bugfix] **Controller** - "Block gamepad" also stops the vibration, and works with the Controller module switched off. "Swap A/B Buttons" had no effect in games that read the controller in an older way. "Suppress Windows Gaming Input" hides only controllers from the game, no longer other parts of Windows. The vibration test always ends after 10 seconds, "Test Both Motors" really tests both, and unticking "Enable XInput Hooks" works at once.
 - [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
 - [bugfix] [ui] **"Animation error" on the OSD** - It started with up to 1000 ms after it was switched on and took a long time to come down. It is right from the start now.
+- [bugfix] **Moving the game to another display** - In borderless fullscreen, a game that you move to another display, for example with Win+Shift+Right, now stays there. "Target Display" is "Automatic: the display the game is on" until you choose one. If you had chosen a display in an older version, choose it again.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

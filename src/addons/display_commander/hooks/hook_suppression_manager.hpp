@@ -8,7 +8,6 @@ namespace display_commanderhooks {
 enum class HookType {
     DXGI_FACTORY,
     DXGI_SWAPCHAIN,
-    SL_PROXY_DXGI_SWAPCHAIN,
     XINPUT,
     STREAMLINE,
     NGX,

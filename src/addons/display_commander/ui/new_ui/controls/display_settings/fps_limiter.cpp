@@ -704,22 +704,6 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
 
         const bool show_custom_options = ::IsNativeFramePacingInSync() && (preset == FpsLimiterPreset::kCustom);
         if (show_custom_options) {
-            auto use_reflex_markers_as_fps_limiter = settings::g_mainTabSettings.use_reflex_markers_as_fps_limiter.GetValue();
-            if (use_reflex_markers_as_fps_limiter) imgui.BeginDisabled();
-            {
-                if (CheckboxSetting(settings::g_mainTabSettings.use_streamline_proxy_fps_limiter,
-                                    "Use Streamline proxy for FPS limiter", imgui)) {
-                    LogInfo("Use Streamline proxy for FPS limiter %s",
-                            settings::g_mainTabSettings.use_streamline_proxy_fps_limiter.GetValue() ? "enabled"
-                                                                                                    : "disabled");
-                }
-                if (imgui.IsItemHovered()) {
-                    imgui.SetTooltipEx(
-                        "When enabled, FPS limiter runs on the Streamline proxy swap chain (Present/Present1).\n"
-                        "Use when the game presents through Streamline's proxy (e.g. DLSS-G).");
-                }
-            }
-            if (use_reflex_markers_as_fps_limiter) imgui.EndDisabled();
             if (CheckboxSetting(settings::g_mainTabSettings.use_reflex_markers_as_fps_limiter,
                                 "Use Reflex Latency Markers as fps limiter", imgui)) {
                 LogInfo("Use Reflex markers as FPS limiter %s",

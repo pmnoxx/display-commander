@@ -313,7 +313,6 @@ std::string HookSuppressionManager::GetHookTypeName(HookType hookType) {
     switch (hookType) {
         case HookType::DXGI_FACTORY:            return "DXGI Factory";
         case HookType::DXGI_SWAPCHAIN:          return "DXGI Swapchain";
-        case HookType::SL_PROXY_DXGI_SWAPCHAIN: return "SL Proxy DXGI Swapchain";
         case HookType::XINPUT:                  return "XInput";
         case HookType::STREAMLINE:              return "Streamline";
         case HookType::NGX:                     return "NGX";

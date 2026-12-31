@@ -27,7 +27,6 @@ class HookSuppressionSettings {
     // Hook suppression settings
     BoolSetting suppress_dxgi_factory_hooks;
     BoolSetting suppress_dxgi_swapchain_hooks;
-    BoolSetting suppress_sl_proxy_dxgi_swapchain_hooks;
     BoolSetting suppress_xinput_hooks;
     BoolSetting suppress_streamline_hooks;
     BoolSetting suppress_ngx_hooks;

@@ -63,8 +63,6 @@ class MainTabSettings {
     ui::new_ui::ComboSetting reflex_fps_limiter_max_queued_frames;
     /** FPS limiter preset when game has native Reflex. See FpsLimiterPreset in globals.hpp. */
     ui::new_ui::ComboSettingEnum<FpsLimiterPreset> native_reflex_fps_preset;
-    /** When IsNativeFramePacingInSync: use Streamline proxy swap chain Present/Present1 for FPS limiter. */
-    ui::new_ui::BoolSetting use_streamline_proxy_fps_limiter;
     ui::new_ui::BoolSetting native_pacing_sim_start_only;
     ui::new_ui::BoolSetting delay_present_start_after_sim_enabled;
     ui::new_ui::FloatSetting delay_present_start_frames;
@@ -208,7 +206,6 @@ class MainTabSettings {
 struct NativeReflexPresetOverrides {
     bool use_reflex_markers_as_fps_limiter;
     int reflex_fps_limiter_max_queued_frames;
-    bool use_streamline_proxy_fps_limiter;
     bool native_pacing_sim_start_only;
     bool delay_present_start_after_sim_enabled;
     bool safe_mode_fps_limiter;

@@ -12,6 +12,7 @@
 #include "modules/module_registry.hpp"
 #include "nvapi/reflex_manager.hpp"
 #include "performance_types.hpp"
+#include "process_exit_hooks.hpp"
 #include "reshade_api_device.hpp"
 #include "settings/advanced_tab_settings.hpp"
 #include "settings/experimental_tab_settings.hpp"
@@ -287,6 +288,8 @@ void DoInitializationWithHwnd(HWND hwnd) {
         LogInfo("[DoInit] already initialized, returning");
         return;  // Already initialized
     }
+
+    process_exit_hooks::InstallUnhandledExceptionFilter();
 
     // Initialize display cache
     LogInfo("[DoInitializationWithHwnd] before display_cache::Initialize");

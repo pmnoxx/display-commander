@@ -4,7 +4,6 @@
 #include <array>
 #include <sstream>
 #include "../../globals.hpp"
-#include "../../process_exit_hooks.hpp"  // For UnhandledExceptionHandler
 #include "../../settings/advanced_tab_settings.hpp"
 #include "../../settings/experimental_tab_settings.hpp"  // For g_experimentalTabSettings
 #include "../../settings/main_tab_settings.hpp"
@@ -127,7 +126,6 @@ ReleaseCapture_pfn ReleaseCapture_Original = nullptr;
 MapVirtualKey_pfn MapVirtualKey_Original = nullptr;
 MapVirtualKeyEx_pfn MapVirtualKeyEx_Original = nullptr;
 DisplayConfigGetDeviceInfo_pfn DisplayConfigGetDeviceInfo_Original = nullptr;
-SetUnhandledExceptionFilter_pfn SetUnhandledExceptionFilter_Original = nullptr;
 IsDebuggerPresent_pfn IsDebuggerPresent_Original = nullptr;
 
 // Hook state
@@ -227,7 +225,6 @@ constexpr std::array<HookInfo, HOOK_COUNT> g_hook_info = {{
     {"SleepEx", DllGroup::KERNEL32, HOOK_SleepEx},
     {"WaitForSingleObject", DllGroup::KERNEL32, HOOK_WaitForSingleObject},
     {"WaitForMultipleObjects", DllGroup::KERNEL32, HOOK_WaitForMultipleObjects},
-    {"SetUnhandledExceptionFilter", DllGroup::KERNEL32, HOOK_SetUnhandledExceptionFilter},
     {"IsDebuggerPresent", DllGroup::KERNEL32, HOOK_IsDebuggerPresent},
     {"SetThreadExecutionState", DllGroup::KERNEL32, HOOK_SetThreadExecutionState},
 
@@ -2018,39 +2015,6 @@ LONG WINAPI DisplayConfigGetDeviceInfo_Detour(DISPLAYCONFIG_DEVICE_INFO_HEADER* 
     return result;
 }
 
-LPTOP_LEVEL_EXCEPTION_FILTER WINAPI
-SetUnhandledExceptionFilter_Detour(LPTOP_LEVEL_EXCEPTION_FILTER lpTopLevelExceptionFilter) {
-    CALL_GUARD_NO_TS();
-    // Track total calls
-    g_hook_stats[HOOK_SetUnhandledExceptionFilter].increment_total();
-
-    // Remember the handler passed by the game (if it's not our own handler)
-    auto prev = process_exit_hooks::g_last_detour_handler.load();
-    if (lpTopLevelExceptionFilter != process_exit_hooks::UnhandledExceptionHandler) {
-        process_exit_hooks::g_last_detour_handler.store(lpTopLevelExceptionFilter);
-    }
-    g_hook_stats[HOOK_SetUnhandledExceptionFilter].increment_unsuppressed();
-    return prev;
-    /*
-
-    if (true) {
-        return prev;
-    }
-
-    // Spoof: Always install our own exception handler instead of the one passed by the game
-    // We ignore the parameter and force our handler
-    // Call the original function but with our own handler instead of the game's handler
-    LPTOP_LEVEL_EXCEPTION_FILTER result =
-        SetUnhandledExceptionFilter_Original
-            ? SetUnhandledExceptionFilter_Original(process_exit_hooks::UnhandledExceptionHandler)
-            :  // Force our handler
-            SetUnhandledExceptionFilter(process_exit_hooks::UnhandledExceptionHandler);
-
-    // All calls are suppressed by overriding the argument.
-
-    return result;*/
-}
-
 BOOL WINAPI IsDebuggerPresent_Detour() {
     CALL_GUARD_NO_TS();
     // Track total calls
@@ -2298,12 +2262,6 @@ bool InstallWindowsMessageHooks() {
         LogError("Failed to create and enable DisplayConfigGetDeviceInfo hook");
     }
 
-    // Hook SetUnhandledExceptionFilter
-    if (!CreateAndEnableHook(SetUnhandledExceptionFilter, SetUnhandledExceptionFilter_Detour,
-                             (LPVOID*)&SetUnhandledExceptionFilter_Original, "SetUnhandledExceptionFilter")) {
-        LogError("Failed to create and enable SetUnhandledExceptionFilter hook");
-    }
-
     // Hook IsDebuggerPresent
     if (!CreateAndEnableHook(IsDebuggerPresent, IsDebuggerPresent_Detour, (LPVOID*)&IsDebuggerPresent_Original,
                              "IsDebuggerPresent")) {
@@ -2407,7 +2365,6 @@ void UninstallWindowsMessageHooks() {
     MapVirtualKey_Original = nullptr;
     MapVirtualKeyEx_Original = nullptr;
     DisplayConfigGetDeviceInfo_Original = nullptr;
-    SetUnhandledExceptionFilter_Original = nullptr;
     IsDebuggerPresent_Original = nullptr;
 
     g_message_hooks_installed.store(false);

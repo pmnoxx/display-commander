@@ -2,10 +2,8 @@
 #include "kernel_exit_hooks.hpp"
 #include "../../exit_handler.hpp"
 #include "../../globals.hpp"
-#include "../../nvapi/nvapi_init.hpp"
 #include "../../utils/general_utils.hpp"
 #include "../../utils/logging.hpp"
-#include "../../utils/stack_trace.hpp"
 #include "../../utils/string_utils.hpp"
 #include "../../utils/timing.hpp"
 #include "../hook_suppression_manager.hpp"
@@ -30,55 +28,18 @@ TerminateProcess_pfn TerminateProcess_Original = nullptr;
 // Hook state
 static std::atomic<bool> g_process_exit_hooks_installed{false};
 
-// Log caller module (captured early in detour), mode/state data, caller frame (stack frame 1), and full stack trace
-static void LogExitCallerAndStackTrace(const char* exit_api_name, HMODULE caller_mod) {
-    nvapi::EnsureNvApiInitialized();
+// Who ended the process and how long after the last frame.
+static void LogExitCaller(const char* exit_api_name, HMODULE caller_mod) {
+    wchar_t module_path[MAX_PATH] = {};
     if (caller_mod != nullptr) {
-        wchar_t module_path[MAX_PATH] = {};
-        if (GetModuleFileNameW(caller_mod, module_path, MAX_PATH) != 0) {
-            LogInfo("%s caller module: %ls", exit_api_name, module_path);
-            // Always land on the game-folder boot log too (survives if the queued logger never drained).
-            AppendDisplayCommanderBootLog(std::string("[Exit] ") + exit_api_name + " caller: "
-                                          + display_commander::utils::WideToUtf8(module_path));
-        } else {
-            LogInfo("%s caller module: 0x%p (path unavailable)", exit_api_name, static_cast<void*>(caller_mod));
-            AppendDisplayCommanderBootLog(std::string("[Exit] ") + exit_api_name + " caller: (path unavailable)");
-        }
+        GetModuleFileNameW(caller_mod, module_path, MAX_PATH);
     }
-    // Mode/state data (same idea as crash report and stuck detection)
-    uint64_t frame_id = g_global_frame_id.load(std::memory_order_acquire);
-    LONGLONG last_updated_ns = g_global_frame_id_last_updated_ns.load(std::memory_order_acquire);
-    const char* monitoring_section = g_continuous_monitoring_section.load(std::memory_order_acquire);
-    const char* ui_section = g_rendering_ui_section.load(std::memory_order_acquire);
-    std::string last_updated_str = "never";
-    if (last_updated_ns != 0) {
-        double ago_s = static_cast<double>(utils::get_real_time_ns() - last_updated_ns) / 1e9;
-        last_updated_str = std::to_string(ago_s) + "s ago";
-    }
-    LogInfo("%s g_global_frame_id=%llu last_updated=%s", exit_api_name, static_cast<unsigned long long>(frame_id),
-            last_updated_str.c_str());
-    LogInfo("%s g_continuous_monitoring_section: %s", exit_api_name,
-            monitoring_section != nullptr ? monitoring_section : "(null)");
-    LogInfo("%s g_rendering_ui_section: %s", exit_api_name, ui_section != nullptr ? ui_section : "(null)");
-
-    auto trace = stack_trace::GenerateStackTrace();
-    const bool trace_unavailable = trace.empty()
-                                   || (trace.size() == 1
-                                       && (trace[0].find("cannot generate") != std::string::npos
-                                           || trace[0].find("not available") != std::string::npos));
-    if (trace_unavailable) {
-        LogInfo("%s: stack trace unavailable (caller module logged above if present)", exit_api_name);
-        return;
-    }
-    LogInfo("%s caller: %s", exit_api_name, (trace.size() >= 2 ? trace[1] : trace[0]).c_str());
-    LogInfo("=== %s STACK TRACE ===", exit_api_name);
-    std::string trace_str;
-    for (size_t i = 0; i < trace.size(); ++i) {
-        if (i != 0) trace_str += '\n';
-        trace_str += trace[i];
-    }
-    exit_handler::WriteMultiLineToDebugLog(trace_str, "(no frames)");
-    LogInfo("=== END %s STACK TRACE ===", exit_api_name);
+    const LONGLONG last_frame_ns = g_global_frame_id_last_updated_ns.load(std::memory_order_acquire);
+    LogInfo("%s caller module: %s, last frame: %s", exit_api_name,
+            module_path[0] != L'\0' ? display_commander::utils::WideToUtf8(module_path).c_str() : "(unknown)",
+            last_frame_ns == 0
+                ? "never"
+                : (std::to_string((utils::get_real_time_ns() - last_frame_ns) / utils::NS_TO_MS) + " ms ago").c_str());
 }
 
 // Best-effort process image path for logging (uses hProcess if provided, else opens by pid)
@@ -100,7 +61,7 @@ static void GetProcessImagePathForLog(HANDLE hProcess, DWORD pid, wchar_t* out_b
 // Hooked ExitProcess function
 void WINAPI ExitProcess_Detour(UINT uExitCode) {
     HMODULE caller_mod = GetCallingDLL();  // capture as early as possible (before any other calls)
-    LogExitCallerAndStackTrace("ExitProcess", caller_mod);
+    LogExitCaller("ExitProcess", caller_mod);
 
     exit_handler::OnHandleExit(exit_handler::ExitSource::PROCESS_EXIT_HOOK,
                                "ExitProcess called with exit code: " + std::to_string(uExitCode));
@@ -126,7 +87,7 @@ BOOL WINAPI TerminateProcess_Detour(HANDLE hProcess, UINT uExitCode) {
             "TerminateProcess: target is current process (current_pid == target_pid == %lu), triggering exit handler; "
             "image: %ls",
             static_cast<unsigned long>(current_pid), image_path[0] ? image_path : L"(unknown)");
-        LogExitCallerAndStackTrace("TerminateProcess", caller_mod);
+        LogExitCaller("TerminateProcess", caller_mod);
         exit_handler::OnHandleExit(exit_handler::ExitSource::PROCESS_TERMINATE_HOOK,
                                    "TerminateProcess called with exit code: " + std::to_string(uExitCode));
     } else {

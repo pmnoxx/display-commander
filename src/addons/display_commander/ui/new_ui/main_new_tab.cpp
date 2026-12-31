@@ -59,6 +59,7 @@ EXTERN_C const GUID IID_IDirect3DDevice9 = {
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <sstream>
@@ -619,6 +620,28 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
     }
 }
 
+// A button that opens a file or folder in the program Windows has for it.
+static void DrawOpenButton(display_commander::ui::IImGuiWrapper& imgui, const char* label, const char* tooltip,
+                           const std::filesystem::path& path) {
+    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
+    if (imgui.Button(label)) {
+        std::thread([path]() {
+            const std::string name = display_commander::utils::FilesystemPathToUtf8(path);
+            LogInfo("Opening %s", name.c_str());
+            const HINSTANCE result = ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOW);
+            if (reinterpret_cast<intptr_t>(result) <= 32) {
+                LogError("Failed to open %s: error %d", name.c_str(),
+                         static_cast<int>(reinterpret_cast<intptr_t>(result)));
+            }
+        }).detach();
+    }
+    imgui.PopStyleColor();
+    if (imgui.IsItemHovered()) {
+        imgui.SetTooltipEx("%s\nFull path: %s", tooltip,
+                           display_commander::utils::FilesystemPathToUtf8(path).c_str());
+    }
+}
+
 void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
     (void)imgui;
     CALL_GUARD_NO_TS();
@@ -663,261 +686,29 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
 
     imgui.SameLine();
 
-    // Open Game Folder Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FOLDER_OPEN " Open Game Folder")) {
-        std::thread([]() {
-            LogDebug("Open Game Folder button pressed (bg thread)");
+    DrawOpenButton(imgui, ICON_FK_FOLDER_OPEN " Open Game Folder", "Open the game's installation folder.",
+                   std::filesystem::path(GetCurrentProcessPathW()).parent_path());
 
-            // Get current process executable path
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            const size_t path_length = process_path.size();
-
-            if (path_length == 0) {
-                LogError("Failed to get current process path for folder opening");
-                return;
-            }
-
-            // Get the parent directory of the executable
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-
-            if (last_slash == std::string::npos) {
-                LogError("Invalid process path format: %s", full_path.c_str());
-                return;
-            }
-
-            std::string game_folder = full_path.substr(0, last_slash);
-            LogInfo("Opening game folder: %s", game_folder.c_str());
-
-            // Open the folder in Windows Explorer
-            HINSTANCE result =
-                ShellExecuteW(nullptr, L"explore", display_commander::utils::Utf8ToWide(game_folder).c_str(), nullptr,
-                              nullptr, SW_SHOW);
-
-            if (reinterpret_cast<intptr_t>(result) <= 32) {
-                LogError("Failed to open game folder: %s (Error: %ld)", game_folder.c_str(),
-                         reinterpret_cast<intptr_t>(result));
-            } else {
-                LogInfo("Successfully opened game folder: %s", game_folder.c_str());
-            }
-        }).detach();
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Open the game's installation folder in Windows Explorer.");
-    }
-
+    const std::filesystem::path config_path = display_commander::utils::Utf8ToFilesystemPath(
+        display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath());
     imgui.SameLine();
-
-    // Open DisplayCommander.ini (config) Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FILE " Config")) {
-        std::string config_path =
-            display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath();
-        if (!config_path.empty()) {
-            std::thread([config_path]() {
-                LogDebug("Open DisplayCommander.toml button pressed (bg thread)");
-                LogInfo("Opening DisplayCommander.ini: %s", config_path.c_str());
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(config_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open DisplayCommander.ini: %s (Error: %ld)", config_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened DisplayCommander.ini: %s", config_path.c_str());
-                }
-            }).detach();
-        }
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        std::string config_path =
-            display_commander::config::DisplayCommanderConfigManager::GetInstance().GetConfigPath();
-        if (!config_path.empty()) {
-            imgui.SetTooltipEx("Open DisplayCommander config in the default text editor.\nFull path: %s",
-                               config_path.c_str());
-        } else {
-            imgui.SetTooltipEx("Open DisplayCommander.ini (config path not available).");
-        }
-    }
-
+    DrawOpenButton(imgui, ICON_FK_FILE " Config", "Open the settings of Display Commander in the default text editor.",
+                   config_path);
     imgui.SameLine();
+    DrawOpenButton(imgui, ICON_FK_FILE " Log", "Open DisplayCommander.log in the default text editor.",
+                   config_path.parent_path() / L"DisplayCommander.log");
 
-    // Open DisplayCommander.log Button
-    imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-    if (imgui.Button(ICON_FK_FILE " Log")) {
-        std::thread([]() {
-            LogDebug("Open DisplayCommander.log button pressed (bg thread)");
-
-            // Get current process executable path
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            const size_t path_length = process_path.size();
-
-            if (path_length == 0) {
-                LogError("Failed to get current process path for log file opening");
-                return;
-            }
-
-            // Get the parent directory of the executable
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-
-            if (last_slash == std::string::npos) {
-                LogError("Invalid process path format: %s", full_path.c_str());
-                return;
-            }
-
-            std::string log_path = full_path.substr(0, last_slash) + "\\DisplayCommander.log";
-            LogInfo("Opening DisplayCommander.log: %s", log_path.c_str());
-
-            // Open the log file with default text editor
-            HINSTANCE result = ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(),
-                                             nullptr, nullptr, SW_SHOW);
-
-            if (reinterpret_cast<intptr_t>(result) <= 32) {
-                LogError("Failed to open DisplayCommander.log: %s (Error: %ld)", log_path.c_str(),
-                         reinterpret_cast<intptr_t>(result));
-            } else {
-                LogInfo("Successfully opened DisplayCommander.log: %s", log_path.c_str());
-            }
-        }).detach();
-    }
-    imgui.PopStyleColor();
-    if (imgui.IsItemHovered()) {
-        const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-        if (!process_path.empty()) {
-            std::string full_path(process_path);
-            size_t last_slash = full_path.find_last_of("\\/");
-            if (last_slash != std::string::npos) {
-                std::string log_path = full_path.substr(0, last_slash) + "\\DisplayCommander.log";
-                imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.\nFull path: %s",
-                                   log_path.c_str());
-            } else {
-                imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.");
-            }
-        } else {
-            imgui.SetTooltipEx("Open DisplayCommander.log in the default text editor.");
-        }
-    }
-
-    if ((g_reshade_module != nullptr)) {
+    if (g_reshade_module != nullptr) {
+        char reshade_folder[MAX_PATH * 4] = {};
+        size_t size = sizeof(reshade_folder);
+        reshade::get_reshade_base_path(reshade_folder, &size);
+        const std::filesystem::path folder = display_commander::utils::Utf8ToFilesystemPath(reshade_folder);
         imgui.SameLine();
-
-        // Open reshade.log Button
-        imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-        if (imgui.Button(ICON_FK_FILE " reshade.log")) {
-            std::thread([]() {
-                LogDebug("Open reshade.log button pressed (bg thread)");
-
-                // Get current process executable path
-                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-                const size_t path_length = process_path.size();
-
-                if (path_length == 0) {
-                    LogError("Failed to get current process path for log file opening");
-                    return;
-                }
-
-                // Get the parent directory of the executable
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-
-                if (last_slash == std::string::npos) {
-                    LogError("Invalid process path format: %s", full_path.c_str());
-                    return;
-                }
-
-                std::string log_path = full_path.substr(0, last_slash) + "\\reshade.log";
-                LogInfo("Opening reshade.log: %s", log_path.c_str());
-
-                // Open the log file with default text editor
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(log_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open reshade.log: %s (Error: %ld)", log_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened reshade.log: %s", log_path.c_str());
-                }
-            }).detach();
-        }
-        imgui.PopStyleColor();
-        if (imgui.IsItemHovered()) {
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            if (!process_path.empty()) {
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-                if (last_slash != std::string::npos) {
-                    std::string log_path = full_path.substr(0, last_slash) + "\\reshade.log";
-                    imgui.SetTooltipEx("Open reshade.log in the default text editor.\nFull path: %s", log_path.c_str());
-                } else {
-                    imgui.SetTooltipEx("Open reshade.log in the default text editor.");
-                }
-            } else {
-                imgui.SetTooltipEx("Open reshade.log in the default text editor.");
-            }
-        }
-
+        DrawOpenButton(imgui, ICON_FK_FILE " reshade.log", "Open the log of ReShade in the default text editor.",
+                       folder / L"ReShade.log");
         imgui.SameLine();
-
-        // Open reshade.ini Button
-        imgui.PushStyleColor(ImGuiCol_Text, ui::colors::ICON_ACTION);
-        if (imgui.Button(ICON_FK_FILE " reshade.ini")) {
-            std::thread([]() {
-                LogDebug("Open reshade.ini button pressed (bg thread)");
-
-                const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-                const size_t path_length = process_path.size();
-
-                if (path_length == 0) {
-                    LogError("Failed to get current process path for reshade.ini opening");
-                    return;
-                }
-
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-
-                if (last_slash == std::string::npos) {
-                    LogError("Invalid process path format: %s", full_path.c_str());
-                    return;
-                }
-
-                std::string ini_path = full_path.substr(0, last_slash) + "\\reshade.ini";
-                LogInfo("Opening reshade.ini: %s", ini_path.c_str());
-
-                HINSTANCE result =
-                    ShellExecuteW(nullptr, L"open", display_commander::utils::Utf8ToWide(ini_path).c_str(), nullptr,
-                                  nullptr, SW_SHOW);
-
-                if (reinterpret_cast<intptr_t>(result) <= 32) {
-                    LogError("Failed to open reshade.ini: %s (Error: %ld)", ini_path.c_str(),
-                             reinterpret_cast<intptr_t>(result));
-                } else {
-                    LogInfo("Successfully opened reshade.ini: %s", ini_path.c_str());
-                }
-            }).detach();
-        }
-        imgui.PopStyleColor();
-        if (imgui.IsItemHovered()) {
-            const std::string process_path = display_commander::utils::WideToUtf8(GetCurrentProcessPathW());
-            if (!process_path.empty()) {
-                std::string full_path(process_path);
-                size_t last_slash = full_path.find_last_of("\\/");
-                if (last_slash != std::string::npos) {
-                    std::string ini_path = full_path.substr(0, last_slash) + "\\reshade.ini";
-                    imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.\nFull path: %s",
-                                       ini_path.c_str());
-                } else {
-                    imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.");
-                }
-            } else {
-                imgui.SetTooltipEx("Open reshade.ini (ReShade config) in the default text editor.");
-            }
-        }
+        DrawOpenButton(imgui, ICON_FK_FILE " reshade.ini", "Open the settings of ReShade in the default text editor.",
+                       folder / L"ReShade.ini");
     }
 
     imgui.EndGroup();

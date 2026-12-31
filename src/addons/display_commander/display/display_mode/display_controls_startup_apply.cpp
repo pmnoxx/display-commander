@@ -23,11 +23,6 @@ std::atomic<bool> g_startup_hdr_handled{false};
 
 }  // namespace
 
-void ResetSavedModeStartupApply() {
-    g_startup_mode_handled.store(false, std::memory_order_release);
-    g_startup_hdr_handled.store(false, std::memory_order_release);
-}
-
 bool IsSavedStartupApplyPending() {
     if (IsGameClosing()) {
         return false;
@@ -40,15 +35,8 @@ void TryApplySavedModeOnStartup() {
     if (g_startup_mode_handled.load(std::memory_order_acquire) || IsGameClosing()) {
         return;
     }
-    const bool user_changed = g_settings.resolution_changed.GetValue()
-                              || g_settings.refresh_rate_changed.GetValue();
-    if (!user_changed) {
-        g_startup_mode_handled.store(true, std::memory_order_release);
-        return;
-    }
-    const int width = g_settings.resolution_w.GetValue();
-    const int height = g_settings.resolution_h.GetValue();
-    if (width <= 0 || height <= 0) {
+    const DisplayPick pick = ReadPick();
+    if (!pick.resolution_changed && !pick.refresh_rate_changed) {
         g_startup_mode_handled.store(true, std::memory_order_release);
         return;
     }
@@ -65,22 +53,9 @@ void TryApplySavedModeOnStartup() {
     if (!g_startup_mode_handled.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return;
     }
-    const int refresh_num_setting = g_settings.refresh_num.GetValue();
-    const int refresh_den_setting = g_settings.refresh_den.GetValue();
-    const uint32_t refresh_num = refresh_num_setting > 0 ? static_cast<uint32_t>(refresh_num_setting) : 0;
-    const uint32_t refresh_den = refresh_den_setting > 0 ? static_cast<uint32_t>(refresh_den_setting) : 0;
-    const bool size_diff =
-        static_cast<int>(before.dmPelsWidth) != width || static_cast<int>(before.dmPelsHeight) != height;
-    bool refresh_diff = false;
-    if (refresh_num > 0 && refresh_den > 0) {
-        const DWORD hz =
-            static_cast<DWORD>(std::lround(static_cast<double>(refresh_num) / static_cast<double>(refresh_den)));
-        refresh_diff = before.dmDisplayFrequency != hz;
-    }
-    if (!size_diff && !refresh_diff) {
-        // Already showing the saved mode: still own it, so the game's own mode changes keep it.
-        SetOwnedMode(active->gdi_name, before.dmPelsWidth, before.dmPelsHeight,
-                     refresh_num > 0 && refresh_den > 0 ? before.dmDisplayFrequency : 0);
+    const int width = pick.resolution_changed ? pick.width : static_cast<int>(before.dmPelsWidth);
+    const int height = pick.resolution_changed ? pick.height : static_cast<int>(before.dmPelsHeight);
+    if (width <= 0 || height <= 0) {
         return;
     }
     const bool with_refresh = pick.refresh_rate_changed && pick.refresh_num > 0 && pick.refresh_den > 0;

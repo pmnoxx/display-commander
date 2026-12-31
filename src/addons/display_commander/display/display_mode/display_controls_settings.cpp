@@ -15,4 +15,24 @@ void DisplayControlsSettings::LoadAll() {
     hdr.Load();
 }
 
+DisplayPick ReadPick() {
+    return {g_settings.resolution_w.GetValue(),
+            g_settings.resolution_h.GetValue(),
+            static_cast<uint32_t>(g_settings.refresh_num.GetValue()),
+            static_cast<uint32_t>(g_settings.refresh_den.GetValue()),
+            g_settings.resolution_changed.GetValue(),
+            g_settings.refresh_rate_changed.GetValue(),
+            g_settings.hdr.GetEnumValue()};
+}
+
+void SavePick(const DisplayPick& pick) {
+    g_settings.resolution_w.SetValue(pick.width);
+    g_settings.resolution_h.SetValue(pick.height);
+    g_settings.refresh_num.SetValue(static_cast<int>(pick.refresh_num));
+    g_settings.refresh_den.SetValue(static_cast<int>(pick.refresh_den));
+    g_settings.resolution_changed.SetValue(pick.resolution_changed);
+    g_settings.refresh_rate_changed.SetValue(pick.refresh_rate_changed);
+    g_settings.hdr.SetValue(pick.hdr);
+}
+
 }  // namespace modules::display_controls

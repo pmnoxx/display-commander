@@ -174,7 +174,7 @@ void RunCommand(const Command& command) {
                 .SetValue(false);
             if (!g_settings.resolution_changed.GetValue()
                 && !g_settings.refresh_rate_changed.GetValue()) {
-                ClearOwnedMode();  // nothing picked: the game's own mode changes go through again
+                SetOwnedMode({});  // nothing picked: the game's own mode changes go through again
             }
             return;
         }

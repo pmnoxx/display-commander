@@ -6,13 +6,11 @@
 
 namespace modules::display_controls {
 
-// Applies the stored resolution and refresh when the user has changed display, resolution, or refresh at least once.
-// Retries until a display mode can be read.
+// Applies the picked resolution and refresh rate; what is on "Default" stays as it is. Retries until a display mode can
+// be read.
 void TryApplySavedModeOnStartup();
-// Applies a saved Force On / Force Off when the active display's start state is the other way, and marks the display
-// applied so exit restores it. Retries until HDR can be read.
+// Applies a saved Force On / Force Off. Retries until HDR can be read.
 void TryApplySavedHdrOnStartup();
-void ResetSavedModeStartupApply();
 // True while the saved mode or saved HDR startup apply has not run yet.
 bool IsSavedStartupApplyPending();
 

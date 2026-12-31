@@ -145,7 +145,10 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
                 "- Home + D-Pad Down: Decrease Volume\n"
                 "- Home + Right Shoulder: Mute/Unmute Audio\n"
                 "- Home + Menu: Toggle OSD\n"
-                "- Home + View: Take Screenshot\n\n"
+                "- Home + View: Take Screenshot\n"
+                "- Home alone: Show or hide Display Commander\n"
+                "- Home + Right Stick click: Increase the volume of Windows\n"
+                "- Home + Left Stick click: Decrease the volume of Windows\n\n"
                 "These chords are added to the input remapping system and can be customized.");
         }
 

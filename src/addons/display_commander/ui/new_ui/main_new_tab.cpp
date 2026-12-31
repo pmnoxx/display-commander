@@ -10,6 +10,7 @@
 #include "../../hooks/loadlibrary_hooks.hpp"
 #include "../../hooks/nvidia/nvapi_hooks.hpp"
 #include "../../hooks/present_traffic_tracking.hpp"
+#include "../../hooks/system/display_settings_hooks.hpp"
 #include "../../hooks/vulkan/nvlowlatencyvk_hooks.hpp"
 #include "../../hooks/vulkan/vulkan_loader_hooks.hpp"
 #include "../../hooks/windows_hooks/api_hooks.hpp"
@@ -635,7 +636,7 @@ void DrawWindowControlButtons(display_commander::ui::IImGuiWrapper& imgui) {
         HWND hwnd = g_last_swapchain_hwnd.load();
         std::thread([hwnd]() {
             LogDebug("Minimize Window button pressed (bg thread)");
-            ShowWindow(hwnd, SW_MINIMIZE);
+            ShowWindow_Direct(hwnd, SW_MINIMIZE);  // Prevent Minimize is not meant for this button
         }).detach();
     }
     imgui.PopStyleColor();

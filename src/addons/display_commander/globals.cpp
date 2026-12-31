@@ -209,7 +209,7 @@ std::atomic<uint8_t> g_chosen_fps_limiter_site{kFpsLimiterChosenUnset};
 
 namespace {
 // Priority order: reflex_marker, Vulkan reflex paths, dxgi_swapchain1, dxgi_swapchain,
-// dxgi_swapchain1_streamline_proxy, dxgi_swapchain_streamline_proxy, dx9_present, ...
+// dx9_present, ...
 constexpr std::array<FpsLimiterCallSite, kFpsLimiterCallSiteCount> kFpsLimiterPriorityOrder = {
     FpsLimiterCallSite::reflex_marker,
     FpsLimiterCallSite::reflex_marker_vk_nvll,
@@ -218,8 +218,6 @@ constexpr std::array<FpsLimiterCallSite, kFpsLimiterCallSiteCount> kFpsLimiterPr
     FpsLimiterCallSite::vk_queue_present_khr,
     FpsLimiterCallSite::dxgi_swapchain1,
     FpsLimiterCallSite::dxgi_swapchain,
-    FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy,
-    FpsLimiterCallSite::dxgi_swapchain_streamline_proxy,
     FpsLimiterCallSite::dx9_present,
     FpsLimiterCallSite::dx9_presentex,
     FpsLimiterCallSite::opengl_swapbuffers,
@@ -247,8 +245,6 @@ const char* FpsLimiterSiteName(FpsLimiterCallSite site) {
         case FpsLimiterCallSite::reflex_marker_pclstats_etw:       return "reflex_marker_pclstats_etw";
         case FpsLimiterCallSite::dxgi_swapchain1:                  return "dxgi_swapchain1";
         case FpsLimiterCallSite::dxgi_swapchain:                   return "dxgi_swapchain";
-        case FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy: return "dxgi_swapchain1_streamline_proxy";
-        case FpsLimiterCallSite::dxgi_swapchain_streamline_proxy:  return "dxgi_swapchain_streamline_proxy";
         case FpsLimiterCallSite::dx9_present:                      return "dx9_present";
         case FpsLimiterCallSite::dx9_presentex:                    return "dx9_presentex";
         case FpsLimiterCallSite::opengl_swapbuffers:               return "opengl_swapbuffers";
@@ -268,8 +264,6 @@ const char* FpsLimiterSiteDisplayName(FpsLimiterCallSite site) {
         case FpsLimiterCallSite::reflex_marker_pclstats_etw:       return "PCLStats (ETW) marker";
         case FpsLimiterCallSite::dxgi_swapchain1:                  return "DXGI 1.x swapchain Present";
         case FpsLimiterCallSite::dxgi_swapchain:                   return "DXGI swapchain Present";
-        case FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy: return "Streamline DXGI 1.x proxy";
-        case FpsLimiterCallSite::dxgi_swapchain_streamline_proxy:  return "Streamline DXGI proxy";
         case FpsLimiterCallSite::dx9_present:                      return "Direct3D 9 Present";
         case FpsLimiterCallSite::dx9_presentex:                    return "Direct3D 9 PresentEx";
         case FpsLimiterCallSite::opengl_swapbuffers:               return "OpenGL SwapBuffers";
@@ -288,9 +282,8 @@ FpsLimiterCallSite GetChosenFrameTimeLocation() {
     }
     const FpsLimiterCallSite site = static_cast<FpsLimiterCallSite>(chosen);
     if (site == FpsLimiterCallSite::dxgi_swapchain1 || site == FpsLimiterCallSite::dxgi_swapchain
-        || site == FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy
-        || site == FpsLimiterCallSite::dxgi_swapchain_streamline_proxy || site == FpsLimiterCallSite::dx9_present
-        || site == FpsLimiterCallSite::dx9_presentex || site == FpsLimiterCallSite::opengl_swapbuffers
+        || site == FpsLimiterCallSite::dx9_present || site == FpsLimiterCallSite::dx9_presentex
+        || site == FpsLimiterCallSite::opengl_swapbuffers
         || site == FpsLimiterCallSite::ddraw_flip || site == FpsLimiterCallSite::reshade_addon_event
         || site == FpsLimiterCallSite::vk_queue_present_khr) {
         return site;
@@ -306,11 +299,6 @@ void ChooseFpsLimiter(uint64_t timestamp_ns, FpsLimiterCallSite caller_enum) {
              || site == FpsLimiterCallSite::reflex_marker_vk_loader
              || site == FpsLimiterCallSite::reflex_marker_pclstats_etw)
             && !GetEffectiveUseReflexMarkersAsFpsLimiter()) {
-            continue;
-        }
-        if ((site == FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy
-             || site == FpsLimiterCallSite::dxgi_swapchain_streamline_proxy)
-            && !GetEffectiveUseStreamlineProxyFpsLimiter()) {
             continue;
         }
         if (GetEffectiveSafeModeFpsLimiter() && s_fps_limiter_mode.load() == FpsLimiterMode::kOnPresentSync
@@ -428,16 +416,6 @@ int GetEffectiveReflexFpsLimiterMaxQueuedFrames() {
         return out.reflex_fps_limiter_max_queued_frames;
     }
     return settings::g_mainTabSettings.reflex_fps_limiter_max_queued_frames.GetValue();
-}
-
-bool GetEffectiveUseStreamlineProxyFpsLimiter() {
-    if (UsePresetOverrides()) {
-        settings::NativeReflexPresetOverrides out{};
-        settings::GetNativeReflexPresetOverrides(
-            static_cast<FpsLimiterPreset>(settings::g_mainTabSettings.native_reflex_fps_preset.GetValue()), out);
-        return out.use_streamline_proxy_fps_limiter;
-    }
-    return settings::g_mainTabSettings.use_streamline_proxy_fps_limiter.GetValue();
 }
 
 bool GetEffectiveNativePacingSimStartOnly() {

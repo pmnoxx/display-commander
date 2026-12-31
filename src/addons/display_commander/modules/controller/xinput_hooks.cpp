@@ -376,9 +376,6 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
 
             // Button remapping, Home chords and "Block Gamepad Input When Home Button Pressed"
             display_commander::input_remapping::process_gamepad_input_for_remapping(dwUserIndex, pState);
-
-            // Process autofire
-            display_commander::widgets::xinput_widget::ProcessAutofire(dwUserIndex, pState);
         }
 
         if (blocked || (shared_state && shared_state->test_gamepad_suppression.load())) {

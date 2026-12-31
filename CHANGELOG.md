@@ -31,6 +31,11 @@
 - [bugfix] [ui] **Buttons on the Main tab** - "Log" opens the right file, and "Minimize Window" works in games that run in a window. "Apply Changes" and the OSD row "Sim Start to Present Latency" are gone: the button did nothing, and the row showed something else.
 - [bugfix] **FPS limit 1% off** - On PCs where Windows uses another clock ("useplatformclock") the FPS limiter and the FPS counter were a little wrong.
 - [bugfix] [compatibility] **Settings of ReShade** - Display Commander changed ReShade's screenshot folder and update check back at every start, and could cut off long lists of shader folders. It leaves them alone now.
+- [ui] **Autofire is gone** - The "Autofire Settings" in the Controller tab have been removed.
+- [ui] **"Use Streamline proxy for FPS limiter" is gone** - This option for the FPS limiter preset "Custom" never had an effect.
+- [bugfix] **Default shortcuts with the Home button** - "Enable Default Gamepad Chords" was ticked, but the shortcuts only worked with "Enable Gamepad Remapping" ticked too. They work by themselves now: Home shows and hides Display Commander, Home + Menu the OSD, Home + View takes a screenshot. Untick "Enable Default Gamepad Chords" in the Controller tab if you do not want them.
+- [bugfix] [compatibility] **Switching off groups of hooks** - In the section [DisplayCommander.HookSuppression] of DisplayCommander.ini, "WindowsMessageHooks=1" did nothing. It works now. "ApiHooks", "DxgiFactoryHooks", "TimeslowdownHooks", "DebugOutputHooks" and "SlProxyDxgiSwapchainHooks" never had an effect and are gone; the other switches stay as they are.
+- [bugfix] [ui] **Editing controller buttons** - A default shortcut that you deleted came back at the next start. "Edit" ignored "Enabled", and with another button it left the old entry in the list. Changing the list during the game could crash it.
 - [bugfix] **Controller** - "Block gamepad" also stops the vibration, and works with the Controller module switched off. "Swap A/B Buttons" had no effect in games that read the controller in an older way. "Suppress Windows Gaming Input" hides only controllers from the game, no longer other parts of Windows. The vibration test always ends after 10 seconds, "Test Both Motors" really tests both, and unticking "Enable XInput Hooks" works at once.
 
 ## v1.25.0

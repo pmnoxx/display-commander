@@ -45,7 +45,7 @@ class RemappingWidget {
     int selected_controller_ = 0;
     bool show_add_remap_dialog_ = false;
     bool show_edit_remap_dialog_ = false;
-    int editing_remap_index_ = -1;
+    WORD editing_button_ = 0;
 
     // Add/Edit dialog state
     struct RemapDialogState {
@@ -77,6 +77,7 @@ class RemappingWidget {
     WORD GetGamepadButtonFromIndex(int index) const;
     int GetKeyboardVkFromIndex(int index) const;
     void ResetDialogState();
+    input_remapping::ButtonRemap GetRemapFromDialog() const;
     void LoadRemapToDialog(const input_remapping::ButtonRemap& remap);
 
     // Settings management

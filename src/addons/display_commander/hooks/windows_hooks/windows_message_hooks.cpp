@@ -132,7 +132,7 @@ IsDebuggerPresent_pfn IsDebuggerPresent_Original = nullptr;
 static std::atomic<bool> g_message_hooks_installed{false};
 
 // Cursor position tracking (similar to Reshade)
-static POINT s_last_cursor_position = {};
+POINT s_last_cursor_position = {};
 static RECT s_last_clip_cursor = {};
 // The clip this instance has in force right now: set when we apply one (ClipCursorToGameWindow, RestoreClipCursor)
 // or pass the game's call through; cleared when we release it. Empty = we own no clip.
@@ -2034,8 +2034,10 @@ bool InstallWindowsMessageHooks() {
     }
 
     // Check if Windows message hooks should be suppressed
-    if (display_commanderhooks::HookSuppressionManager::GetInstance().ShouldSuppressHook(
-            display_commanderhooks::HookType::WINDOW_API)) {
+    // WindowApiHooks=1 always switched these off too: settings that made a game work keep working.
+    auto& switches = display_commanderhooks::HookSuppressionManager::GetInstance();
+    const bool with_window_api = switches.ShouldSuppressHook(display_commanderhooks::HookType::WINDOW_API);
+    if (switches.ShouldSuppressHook(display_commanderhooks::HookType::WINDOWS_MESSAGE) || with_window_api) {
         LogInfo("Windows message hooks installation suppressed by user setting");
         return false;
     }
@@ -2267,7 +2269,7 @@ bool InstallWindowsMessageHooks() {
 
     // Mark Windows message hooks as installed
     display_commanderhooks::HookSuppressionManager::GetInstance().MarkHookInstalled(
-        display_commanderhooks::HookType::WINDOW_API);
+        display_commanderhooks::HookType::WINDOWS_MESSAGE);
 
     return true;
 }

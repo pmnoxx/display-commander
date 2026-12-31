@@ -62,7 +62,6 @@ MainTabSettings::MainTabSettings()
                                 "Custom (configure manually)",
                                 "Low latency mode - experimental",},
                                "DisplayCommander"),
-      use_streamline_proxy_fps_limiter("FpsLimiter.StreamlineProxyEnabled", false, "DisplayCommander"),
       native_pacing_sim_start_only("FpsLimiter.NativePacingSimStartOnly", false, "DisplayCommander"),
       delay_present_start_after_sim_enabled("FpsLimiter.DelayPresentStartAfterSimEnabled", false, "DisplayCommander"),
       delay_present_start_frames("FpsLimiter.DelayPresentStartFrames", 1.0f, 0.0f, 3.0f, "DisplayCommander"),
@@ -182,7 +181,6 @@ MainTabSettings::MainTabSettings()
         &use_reflex_markers_as_fps_limiter,
         &reflex_fps_limiter_max_queued_frames,
         &native_reflex_fps_preset,
-        &use_streamline_proxy_fps_limiter,
         &native_pacing_sim_start_only,
         &delay_present_start_after_sim_enabled,
         &delay_present_start_frames,
@@ -270,7 +268,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kLowLatencyNativePacing:
             out.use_reflex_markers_as_fps_limiter = true;
             out.reflex_fps_limiter_max_queued_frames = 0;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = true;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;
@@ -279,7 +276,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kDCPaceLockQ1:
             out.use_reflex_markers_as_fps_limiter = true;
             out.reflex_fps_limiter_max_queued_frames = 1;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = false;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;
@@ -288,7 +284,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kDCPaceLockQ2:
             out.use_reflex_markers_as_fps_limiter = true;
             out.reflex_fps_limiter_max_queued_frames = 2;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = false;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;
@@ -297,7 +292,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kDCPaceLockQ3:
             out.use_reflex_markers_as_fps_limiter = true;
             out.reflex_fps_limiter_max_queued_frames = 3;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = false;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;
@@ -306,7 +300,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kPaceGenerated:
             out.use_reflex_markers_as_fps_limiter = false;
             out.reflex_fps_limiter_max_queued_frames = 0;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = false;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;
@@ -315,7 +308,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kPaceGeneratedSafe:
             out.use_reflex_markers_as_fps_limiter = false;
             out.reflex_fps_limiter_max_queued_frames = 0;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = false;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = true;
@@ -327,7 +319,6 @@ void GetNativeReflexPresetOverrides(FpsLimiterPreset preset, NativeReflexPresetO
         case FpsLimiterPreset::kLowLatencyNativePacingV2:
             out.use_reflex_markers_as_fps_limiter = true;
             out.reflex_fps_limiter_max_queued_frames = 0;
-            out.use_streamline_proxy_fps_limiter = false;
             out.native_pacing_sim_start_only = true;
             out.delay_present_start_after_sim_enabled = false;
             out.safe_mode_fps_limiter = false;

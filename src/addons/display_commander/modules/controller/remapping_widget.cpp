@@ -99,7 +99,8 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
         imgui.SameLine();
         imgui.TextDisabled("(?)");
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("When enabled, gamepad buttons will be mapped to keyboard inputs");
+            imgui.SetTooltipEx("Turns your own remappings below on or off.\n"
+                               "The default gamepad chords have their own switch and work without this one.");
         }
 
         // Block gamepad input to game when home button is pressed
@@ -147,7 +148,7 @@ void RemappingWidget::DrawRemappingSettings(display_commander::ui::IImGuiWrapper
         }
 
         // Show statistics
-        const auto& remappings = remapper.get_remappings();
+        const auto remappings = remapper.get_remappings();
         imgui.Text("Active Remappings: %zu", remappings.size());
 
         // Quick actions
@@ -207,7 +208,7 @@ void RemappingWidget::DrawRemappingList(display_commander::ui::IImGuiWrapper& im
     if (imgui.CollapsingHeader("Current Remappings", 0)) {
         imgui.Indent();
         auto& remapper = input_remapping::InputRemapper::get_instance();
-        const auto& remappings = remapper.get_remappings();
+        const auto remappings = remapper.get_remappings();
 
         if (remappings.empty()) {
             imgui.TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "No remappings configured");
@@ -229,7 +230,7 @@ void RemappingWidget::DrawRemappingList(display_commander::ui::IImGuiWrapper& im
                 imgui.TableHeadersRow();
 
                 for (size_t i = 0; i < remappings.size(); ++i) {
-                    DrawRemapEntry(imgui, remappings[i], static_cast<int>(i));
+                    DrawRemapEntry(imgui, *remappings[i], static_cast<int>(i));
                 }
 
                 imgui.EndTable();
@@ -286,10 +287,8 @@ void RemappingWidget::DrawRemapEntry(display_commander::ui::IImGuiWrapper& imgui
     imgui.TableNextColumn();
     bool enabled = remap.enabled;
     if (imgui.Checkbox(("##Enabled" + std::to_string(index)).c_str(), &enabled)) {
-        // No longer a default chord, or the next start would switch it on again.
         auto changed = remap;
         changed.enabled = enabled;
-        changed.is_default_chord = false;
         input_remapping::InputRemapper::get_instance().add_button_remap(changed);
         LogInfo("RemappingWidget::DrawRemapEntry() - Toggled remap %d enabled state", index);
     }
@@ -297,7 +296,7 @@ void RemappingWidget::DrawRemapEntry(display_commander::ui::IImGuiWrapper& imgui
     // Actions
     imgui.TableNextColumn();
     if (imgui.Button(("Edit##" + std::to_string(index)).c_str())) {
-        editing_remap_index_ = index;
+        editing_button_ = remap.gamepad_button;
         LoadRemapToDialog(remap);
         show_edit_remap_dialog_ = true;
     }
@@ -396,34 +395,7 @@ void RemappingWidget::DrawAddRemapDialog(display_commander::ui::IImGuiWrapper& i
 
         // Buttons
         if (imgui.Button("Add")) {
-            // Add the remapping based on type
-            WORD gamepad_button = GetGamepadButtonFromIndex(dialog_state_.selected_gamepad_button);
-            auto& remapper = input_remapping::InputRemapper::get_instance();
-
-            if (dialog_state_.selected_remap_type == 0) {  // Keyboard
-                int keyboard_vk = GetKeyboardVkFromIndex(dialog_state_.selected_keyboard_key);
-                std::string keyboard_name = GetKeyboardKeyName(dialog_state_.selected_keyboard_key);
-                auto input_method =
-                    static_cast<input_remapping::KeyboardInputMethod>(dialog_state_.selected_input_method);
-                input_remapping::ButtonRemap remap(gamepad_button, keyboard_vk, keyboard_name, dialog_state_.enabled,
-                                                   input_method, dialog_state_.hold_mode, dialog_state_.chord_mode);
-                remapper.add_button_remap(remap);
-            } else if (dialog_state_.selected_remap_type == 1) {  // Gamepad
-                WORD target_button = GetGamepadButtonFromIndex(dialog_state_.selected_gamepad_target_button);
-                input_remapping::ButtonRemap remap(gamepad_button, target_button, dialog_state_.enabled,
-                                                   dialog_state_.hold_mode, dialog_state_.chord_mode);
-                remapper.add_button_remap(remap);
-            } else if (dialog_state_.selected_remap_type == 2) {  // Action
-                auto actions = input_remapping::get_available_actions();
-                if (dialog_state_.selected_action >= 0
-                    && dialog_state_.selected_action < static_cast<int>(actions.size())) {
-                    std::string action_name = actions[dialog_state_.selected_action];
-                    input_remapping::ButtonRemap remap(gamepad_button, action_name, dialog_state_.enabled,
-                                                       dialog_state_.hold_mode, dialog_state_.chord_mode);
-                    remapper.add_button_remap(remap);
-                }
-            }
-
+            input_remapping::InputRemapper::get_instance().add_button_remap(GetRemapFromDialog());
             show_add_remap_dialog_ = false;
             ResetDialogState();
             LogInfo("RemappingWidget::DrawAddRemapDialog() - Added new remapping");
@@ -512,33 +484,8 @@ void RemappingWidget::DrawEditRemapDialog(display_commander::ui::IImGuiWrapper& 
         imgui.Separator();
 
         if (imgui.Button("Save")) {
-            // Update the remapping based on type
-            WORD gamepad_button = GetGamepadButtonFromIndex(dialog_state_.selected_gamepad_button);
-            auto& remapper = input_remapping::InputRemapper::get_instance();
-
-            if (dialog_state_.selected_remap_type == 0) {  // Keyboard
-                int keyboard_vk = GetKeyboardVkFromIndex(dialog_state_.selected_keyboard_key);
-                std::string keyboard_name = GetKeyboardKeyName(dialog_state_.selected_keyboard_key);
-                auto input_method =
-                    static_cast<input_remapping::KeyboardInputMethod>(dialog_state_.selected_input_method);
-                remapper.update_remap_keyboard(gamepad_button, keyboard_vk, keyboard_name, input_method,
-                                               dialog_state_.hold_mode, dialog_state_.chord_mode);
-            } else if (dialog_state_.selected_remap_type == 1) {  // Gamepad
-                WORD target_button = GetGamepadButtonFromIndex(dialog_state_.selected_gamepad_target_button);
-                remapper.update_remap_gamepad(gamepad_button, target_button, dialog_state_.hold_mode,
-                                              dialog_state_.chord_mode);
-            } else if (dialog_state_.selected_remap_type == 2) {  // Action
-                auto actions = input_remapping::get_available_actions();
-                if (dialog_state_.selected_action >= 0
-                    && dialog_state_.selected_action < static_cast<int>(actions.size())) {
-                    std::string action_name = actions[dialog_state_.selected_action];
-                    remapper.update_remap_action(gamepad_button, action_name, dialog_state_.hold_mode,
-                                                 dialog_state_.chord_mode);
-                }
-            }
-
+            input_remapping::InputRemapper::get_instance().replace_button_remap(editing_button_, GetRemapFromDialog());
             show_edit_remap_dialog_ = false;
-            editing_remap_index_ = -1;
             ResetDialogState();
             LogInfo("RemappingWidget::DrawEditRemapDialog() - Updated remapping");
         }
@@ -546,7 +493,6 @@ void RemappingWidget::DrawEditRemapDialog(display_commander::ui::IImGuiWrapper& 
         imgui.SameLine();
         if (imgui.Button("Cancel")) {
             show_edit_remap_dialog_ = false;
-            editing_remap_index_ = -1;
             ResetDialogState();
         }
 
@@ -706,6 +652,23 @@ void RemappingWidget::ResetDialogState() {
     dialog_state_.enabled = true;
 }
 
+input_remapping::ButtonRemap RemappingWidget::GetRemapFromDialog() const {
+    const auto& d = dialog_state_;
+    const WORD button = GetGamepadButtonFromIndex(d.selected_gamepad_button);
+    if (d.selected_remap_type == 1) {  // Gamepad
+        return {button, GetGamepadButtonFromIndex(d.selected_gamepad_target_button), d.enabled, d.hold_mode,
+                d.chord_mode};
+    }
+    if (d.selected_remap_type == 2) {  // Action
+        const auto actions = input_remapping::get_available_actions();
+        const size_t action = static_cast<size_t>(d.selected_action);
+        return {button, actions[action < actions.size() ? action : 0], d.enabled, d.hold_mode, d.chord_mode};
+    }
+    return {button, GetKeyboardVkFromIndex(d.selected_keyboard_key), GetKeyboardKeyName(d.selected_keyboard_key),
+            d.enabled, static_cast<input_remapping::KeyboardInputMethod>(d.selected_input_method), d.hold_mode,
+            d.chord_mode};
+}
+
 void RemappingWidget::LoadRemapToDialog(const input_remapping::ButtonRemap& remap) {
     // Set remap type
     dialog_state_.selected_remap_type = static_cast<int>(remap.remap_type);
@@ -774,14 +737,8 @@ void RemappingWidget::SaveSettings() {
 }
 
 void RemappingWidget::ResetTriggerCounters() {
-    auto& remapper = input_remapping::InputRemapper::get_instance();
-    const auto& remappings = remapper.get_remappings();
-
-    // Reset all trigger counts
-    for (const auto& remap : remappings) {
-        input_remapping::ButtonRemap* mutable_remap = const_cast<input_remapping::ButtonRemap*>(&remap);
-        mutable_remap->trigger_count.store(0);
-    }
+    const auto remappings = input_remapping::InputRemapper::get_instance().get_remappings();
+    for (const auto& remap : remappings) remap->trigger_count.store(0);
 
     LogInfo("RemappingWidget::ResetTriggerCounters() - Reset %zu trigger counters", remappings.size());
 }

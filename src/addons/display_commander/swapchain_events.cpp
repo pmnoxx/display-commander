@@ -1640,8 +1640,6 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
     const FpsLimiterCallSite frame_loc = GetChosenFrameTimeLocation();
     // Sites with their own RecordFrameTime call record there; recording here too would count each frame twice.
     if (frame_loc != FpsLimiterCallSite::dxgi_swapchain1 && frame_loc != FpsLimiterCallSite::dxgi_swapchain
-        && frame_loc != FpsLimiterCallSite::dxgi_swapchain1_streamline_proxy
-        && frame_loc != FpsLimiterCallSite::dxgi_swapchain_streamline_proxy
         && frame_loc != FpsLimiterCallSite::opengl_swapbuffers && frame_loc != FpsLimiterCallSite::vk_queue_present_khr
         && frame_loc != FpsLimiterCallSite::dx9_present && frame_loc != FpsLimiterCallSite::dx9_presentex) {
         RecordFrameTime();

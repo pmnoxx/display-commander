@@ -819,12 +819,11 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                             default:                               break;
                         }
                     }
-                    HWND hwnd = rt ? static_cast<HWND>(rt->get_hwnd()) : nullptr;
-                    (void)hwnd;
+                    RECT client{};
+                    if (rt) GetClientRect(static_cast<HWND>(rt->get_hwnd()), &client);
                     char buf[128];
-                    if (index == 0) {
-                        snprintf(buf, sizeof(buf), "%zu: %s", index + 1, api_str);
-                    }
+                    snprintf(buf, sizeof(buf), "%zu: %s, window %ldx%ld", index + 1, api_str, client.right,
+                             client.bottom);
                     labels->emplace_back(buf);
                     return false;  // continue
                 },
@@ -833,7 +832,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
             const char* current_label =
                 (current_index >= 0 && static_cast<size_t>(current_index) < runtime_labels.size())
                     ? runtime_labels[current_index].c_str()
-                    : "Runtime 0 (first)";
+                    : "";
             PushFpsLimiterSliderColumnAlign(imgui, fps_limiter_checkbox_column_gutter, true);
             imgui.SetNextItemWidth(600.f);
             if (imgui.BeginCombo("ReShade runtime", current_label)) {
@@ -852,7 +851,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
             if (imgui.IsItemHovered()) {
                 imgui.SetTooltipEx(
                     "When multiple ReShade runtimes (swapchains) exist, select which one Display Commander uses for "
-                    "input blocking, Reflex, and other features. 0 = first runtime.");
+                    "input blocking, Reflex, and other features. Choose the window that shows the game.");
             }
         }
     }

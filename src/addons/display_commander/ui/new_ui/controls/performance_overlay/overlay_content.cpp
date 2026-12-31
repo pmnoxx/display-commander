@@ -175,6 +175,22 @@ void DrawOverlayGpuMemoryTable(display_commander::ui::IImGuiWrapper& imgui, Over
 double s_ema_jitter_ms = 0.0;
 LONGLONG s_reflex_animation_error_ns = 0;
 
+// The driver keeps its last 64 reports after the game has stopped using Reflex.
+bool HasNewLatencyReports(const NV_LATENCY_RESULT_PARAMS_V1& params) {
+    static uint64_t s_newest_frame_id = 0;
+    static LONGLONG s_newest_ns = 0;
+    uint64_t newest_frame_id = 0;
+    for (const auto& report : params.frameReport) {
+        newest_frame_id = (std::max)(newest_frame_id, static_cast<uint64_t>(report.frameID));
+    }
+    const LONGLONG now_ns = utils::get_now_ns();
+    if (newest_frame_id != s_newest_frame_id) {
+        s_newest_frame_id = newest_frame_id;
+        s_newest_ns = now_ns;
+    }
+    return now_ns - s_newest_ns < utils::SEC_TO_NS;
+}
+
 const char* GetPresentationModelLabel(const reshade::api::device_api api, const uint32_t present_mode) {
     if (api == reshade::api::device_api::d3d9) {
         switch (present_mode) {
@@ -609,7 +625,8 @@ void DrawPerformanceOverlayContent(display_commander::ui::IImGuiWrapper& imgui,
     NV_LATENCY_RESULT_PARAMS_V1 nv_latency_params{};
     bool have_nv_latency_params = false;
     if (need_nvapi_latency_params) {
-        have_nv_latency_params = g_reflexProvider->GetLatencyParamsV1(nv_latency_params);
+        have_nv_latency_params =
+            g_reflexProvider->GetLatencyParamsV1(nv_latency_params) && HasNewLatencyReports(nv_latency_params);
     }
 
     const bool table4_public_any =

@@ -20,7 +20,7 @@ void LogInfo(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogInfo(buffer);
+    display_commander::logger::LogInfo("%s", buffer);
 }
 
 void LogWarn(const char* msg, ...) {
@@ -34,7 +34,7 @@ void LogWarn(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogWarning(buffer);
+    display_commander::logger::LogWarning("%s", buffer);
 }
 
 void LogError(const char* msg, ...) {
@@ -44,7 +44,7 @@ void LogError(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogError(buffer);
+    display_commander::logger::LogError("%s", buffer);
 }
 
 void LogDebug(const char* msg, ...) {
@@ -58,7 +58,7 @@ void LogDebug(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogDebug(buffer);
+    display_commander::logger::LogDebug("%s", buffer);
 }
 
 // Helper function to convert LogLevel to string

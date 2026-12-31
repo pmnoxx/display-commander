@@ -697,7 +697,7 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
 void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index) {
     // Also when it was switched off meanwhile: what went down must come up.
     const auto remap = get_button_remap(gamepad_button);
-    if (remap == nullptr || !remap->hold_mode) return;
+    if (remap == nullptr) return;
 
     // Home mapped to the Display Commander UI toggle: the action runs on Home RELEASE, optionally only if no other button
     // was pressed while Home was held.
@@ -713,6 +713,8 @@ void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index)
         }
         return;
     }
+
+    if (!remap->hold_mode) return;
 
     // A key that went down must come up, also when Home of a chord was let go first.
     if (remap->is_pressed.exchange(false) && remap->remap_type == RemapType::Keyboard

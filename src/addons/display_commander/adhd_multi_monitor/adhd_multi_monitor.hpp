@@ -2,7 +2,6 @@
 
 #include <windows.h>
 #include <atomic>
-#include <optional>
 #include <thread>
 
 namespace adhd_multi_monitor {
@@ -25,9 +24,6 @@ class AdhdMultiMonitorManager {
 
     // Check if multiple monitors are available
     bool HasMultipleMonitors() const;
-
-    // Debug: fill current background window info (hwnd, rect, is_visible). Safe to call from any thread.
-    void GetBackgroundWindowDebugInfo(HWND* out_hwnd, RECT* out_rect, bool* out_is_visible) const;
 
    private:
     // Background window management

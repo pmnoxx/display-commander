@@ -264,33 +264,6 @@ void AdhdMultiMonitorManager::PositionBackgroundWindow(bool game_in_background) 
     }
 }
 
-void AdhdMultiMonitorManager::GetBackgroundWindowDebugInfo(HWND* out_hwnd, RECT* out_rect, bool* out_is_visible) const {
-    HWND h = background_hwnd_.load();
-    if (out_hwnd) *out_hwnd = h;
-    if (!h) {
-        if (out_rect) *out_rect = {0, 0, 0, 0};
-        if (out_is_visible) *out_is_visible = false;
-        return;
-    }
-    if (out_rect) {
-        if (!GetWindowRect(h, out_rect)) *out_rect = {0, 0, 0, 0};
-    }
-    if (out_is_visible) *out_is_visible = (IsWindowVisible(h) != FALSE);
-}
-
-void AdhdMultiMonitorManager::EnumerateMonitors() {
-    monitor_rects_.clear();
-
-    EnumDisplayMonitors(
-        nullptr, nullptr,
-        [](HMONITOR hMonitor, HDC hdc, LPRECT lprcMonitor, LPARAM lParam) -> BOOL {
-            auto* manager = reinterpret_cast<AdhdMultiMonitorManager*>(lParam);
-            manager->monitor_rects_.push_back(*lprcMonitor);
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(this));
-}
-
 LRESULT CALLBACK AdhdMultiMonitorManager::BackgroundWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
         case WM_CREATE: {

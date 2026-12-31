@@ -737,24 +737,9 @@ void DrawAdhdMultiMonitorControls(display_commander::ui::IImGuiWrapper& imgui) {
     }
     imgui.EndGroup();
     if (imgui.IsItemHovered()) {
-        adhd_multi_monitor::BackgroundWindowDebugInfo info = {};
-        adhd_multi_monitor::api::GetBackgroundWindowDebugInfo(&info);
-        char buf[384];
-        int n = std::snprintf(buf, sizeof(buf),
-                              "Black curtain (game display): black window on the game's monitor.\n"
-                              "Black curtain (other displays): covers all other monitors.\n\n"
-                              "Background window: HWND %p, %s\n"
-                              "Position: (%d, %d), Size: %d x %d\n"
-                              "Visible: %s",
-                              info.hwnd, info.not_null ? "not null" : "null", info.left, info.top, info.width,
-                              info.height, info.is_visible ? "yes" : "no");
-        if (n > 0 && n < static_cast<int>(sizeof(buf))) {
-            imgui.SetTooltipEx("%s", buf);
-        } else {
-            imgui.SetTooltipEx(
-                "Black curtain (game display): black window on the game's monitor.\n"
-                "Black curtain (other displays): covers all other monitors.");
-        }
+        imgui.SetTooltipEx(
+            "Black curtain (game display): black window behind the game on the game's monitor.\n"
+            "Black curtain (other displays): covers all other monitors.");
     }
 }
 

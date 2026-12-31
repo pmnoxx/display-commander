@@ -133,8 +133,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Shows a performance monitoring widget in the main ReShade overlay with frame time graph, "
-                "FPS counter, and other performance metrics. Demonstrates reshade_overlay event usage.");
+                "Shows the FPS counter, the frame time graph and whatever else is chosen below on top of the game.");
         }
 
         (void)RadioSettingEnumWrapper(
@@ -338,9 +337,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
             settings::g_mainTabSettings.show_overlay_ram.SetValue(show_overlay_ram);
         }
         if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx(
-                "Shows system RAM in use and this process working set (MiB) on the OSD "
-                "(GlobalMemoryStatusEx, GetProcessMemoryInfo).");
+            imgui.SetTooltipEx("Shows the memory in use by all programs (by this game) / memory of the PC, on the OSD.");
         }
         imgui.NextColumn();
 
@@ -425,15 +422,14 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Controls opacity of the frame time and refresh rate chart backgrounds. 0.0 = fully transparent, "
-                "1.0 = fully opaque. Chart lines remain fully visible.");
+                "Controls opacity of the graph backgrounds. 0.0 = fully transparent, 1.0 = fully opaque. The lines remain "
+                "fully visible.");
         }
         if (SliderFloatSetting(settings::g_mainTabSettings.overlay_graph_scale, "Graph Size Scale", "%.1fx", imgui)) {
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Controls the size of the frame time and refresh rate graphs in the overlay. "
-                "1.0x = default size (300x60px), 4.0x = maximum size (1200x240px).");
+                "Controls the size of the graphs on the OSD. 1.0x = 300x60 pixels, 2.0x (default) = 600x120 pixels.");
         }
         if (SliderFloatSetting(settings::g_mainTabSettings.overlay_graph_max_scale, "Graph Max Value Scale", "%.1fx",
                                imgui)) {
@@ -449,18 +445,14 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Vertical offset of the OSD in the ReShade overlay (pixels from the top). "
-                "0 aligns the window top edge with the top of the overlay area. "
-                "Positive moves down, negative moves up (e.g. to clear other on-screen text).");
+                "Distance of the OSD from the top of the screen, e.g. to keep clear of other text there.");
         }
         if (SliderFloatSetting(settings::g_mainTabSettings.overlay_horizontal_spacing, "Overlay Horizontal Spacing",
                                "%.0f px", imgui)) {
         }
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
-                "Horizontal offset of the OSD in the ReShade overlay (pixels from the left). "
-                "0 aligns the window left edge with the left of the overlay area. "
-                "Positive moves right, negative moves left.");
+                "Distance of the OSD from the left edge of the screen.");
         }
 
         imgui.Separator();

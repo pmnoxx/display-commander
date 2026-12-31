@@ -3,6 +3,7 @@
 #include "controller_tab.hpp"
 
 // Source Code <Display Commander>
+#include "../../settings/advanced_tab_settings.hpp"
 #include "../../utils/logging.hpp"
 #include "input_remapping.hpp"
 #include "remapping_widget.hpp"
@@ -19,6 +20,13 @@
 namespace modules::controller {
 
 namespace {
+// Before the game asks for the first time: that request loads windows.gaming.input.dll.
+void InstallWindowsGamingInputHooksIfWanted() {
+    if (settings::g_advancedTabSettings.suppress_wgi_enabled.GetValue()) {
+        display_commanderhooks::InstallWindowsGamingInputHooks();
+    }
+}
+
 void UninstallWindowsGamingInputHooksForController() {
     display_commanderhooks::UninstallWindowsGamingInputHooks();
     LogInfo("[ControllerModule] Windows.Gaming.Input hooks uninstalled");
@@ -54,10 +62,8 @@ void OnLibraryLoaded(HMODULE h_module, const wchar_t* module_path_lower) {
     if (std::wcsstr(module_path_lower, L"xinput") != nullptr) {
         display_commanderhooks::InstallXInputHooks();
     }
-    if (std::wcsstr(module_path_lower, L"windows.gaming.input.dll") != nullptr) {
-        if (display_commanderhooks::InstallWindowsGamingInputHooks(h_module)) {
-            LogInfo("[ControllerModule] Windows.Gaming.Input hooks installed for loaded module");
-        }
+    if (std::wcsstr(module_path_lower, L"combase.dll") != nullptr) {
+        InstallWindowsGamingInputHooksIfWanted();
     }
 }
 

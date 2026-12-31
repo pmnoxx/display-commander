@@ -253,6 +253,11 @@ bool EnsureCurrentExeHighDpiAware() {
         return true;
     }
 
+    if (has_conflict) {
+        LogInfo("[DpiAppCompat] the user has chosen another DPI scaling, left alone [Path] %s", exe_utf8.c_str());
+        return true;
+    }
+
     HKEY key = nullptr;
     DWORD disposition = 0;
     const LONG create_rc =

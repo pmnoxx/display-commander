@@ -35,6 +35,7 @@
 - [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
 - [bugfix] [ui] **"Animation error" on the OSD** - It started with up to 1000 ms after it was switched on and took a long time to come down. It is right from the start now.
 - [bugfix] **Moving the game to another display** - In borderless fullscreen, a game that you move to another display, for example with Win+Shift+Right, now stays there. "Target Display" is "Automatic: the display the game is on" until you choose one. If you had chosen a display in an older version, choose it again.
+- [bugfix] [compatibility] **"High DPI scaling" of Windows** - Display Commander no longer replaces what you had set there for a game.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

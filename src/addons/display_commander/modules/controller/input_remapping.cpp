@@ -216,9 +216,27 @@ void InputRemapper::add_default_chords() {
 }
 
 void InputRemapper::remove_default_chords() {
+    const auto take_defaults = [this] {
+        utils::SRWLockExclusive lock(_srwlock);
+        std::vector<std::shared_ptr<ButtonRemap>> taken;
+        std::ranges::copy_if(_remappings, std::back_inserter(taken), &ButtonRemap::is_default_chord);
+        std::erase_if(_remappings, [](const auto& remap) { return remap->is_default_chord; });
+        _removed_buttons = 0;  // switched on again, all of them come back
+        return taken;
+    };
+    // Those that the user has changed stay: compared with new ones.
+    const auto old = take_defaults();
+    add_default_chords();
+    const auto factory = take_defaults();
     utils::SRWLockExclusive lock(_srwlock);
-    std::erase_if(_remappings, [](const auto& remap) { return remap->is_default_chord; });
-    _removed_buttons = 0;  // switched on again, all of them come back
+    for (const auto& remap : old) {
+        const bool unchanged = std::ranges::any_of(factory, [&remap](const auto& other) {
+            return other->gamepad_button == remap->gamepad_button && other->remap_type == remap->remap_type
+                   && other->action_name == remap->action_name && other->enabled == remap->enabled
+                   && other->hold_mode == remap->hold_mode && other->chord_mode == remap->chord_mode;
+        });
+        if (!unchanged) store_remap(*remap);
+    }
     save_settings();
 }
 

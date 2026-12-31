@@ -125,6 +125,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
+    }
     if (g_dxgi_present_nested_depth.load() > 0) {
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
     }
@@ -207,6 +211,13 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
+    }
+    if (ShouldActivateFg2Limiter()) {
+        HandleFpsLimiterFg2Pre();
+    }
     CALL_GUARD_NO_TS();
     ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
 

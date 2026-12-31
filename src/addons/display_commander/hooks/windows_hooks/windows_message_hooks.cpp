@@ -480,6 +480,41 @@ static void RewriteWmInputBackgroundToForeground(LPMSG lpMsg) {
     lpMsg->wParam = RIM_INPUT;
 }
 
+// Raw mouse and keyboard input while another program is in front. Some games ask for it (RIDEV_INPUTSINK), and with Continue
+// Rendering they believe that they are in front. ReShade only blocks raw input while the game really is.
+static bool IsBlockedBackgroundRawInput(const MSG* msg) {
+    if (msg->message != WM_INPUT || msg->wParam != RIM_INPUTSINK) return false;
+    const bool block_mouse = ShouldBlockMouseInput();
+    const bool block_keyboard = ShouldBlockKeyboardInput();
+    if (!block_mouse && !block_keyboard) return false;
+    RAWINPUT raw{};
+    UINT size = sizeof(raw);  // fails for other devices that send more
+    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(msg->lParam), RID_INPUT, &raw, &size, sizeof(raw.header)) == UINT(-1)) {
+        return false;
+    }
+    // Releases get through: a key or button held during the switch to the other program would stay down in the game.
+    constexpr USHORT kButtonUp = RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP
+                                 | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP;
+    if (raw.header.dwType == RIM_TYPEMOUSE) return block_mouse && (raw.data.mouse.usButtonFlags & kButtonUp) == 0;
+    if (raw.header.dwType == RIM_TYPEKEYBOARD) return block_keyboard && (raw.data.keyboard.Flags & RI_KEY_BREAK) == 0;
+    return false;
+}
+
+// True when the app must not see this message (DC handled it, exclusive key group, input blocking).
+static bool IsMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
+    if (IsWindowFromCurrentProcess(msg->hwnd)
+        && ProcessWindowMessage(msg->hwnd, msg->message, msg->wParam, msg->lParam)) {
+        return true;
+    }
+    if ((msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN)
+        && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(msg->wParam))) {
+        exclusive_key_groups::MarkKeyDown(static_cast<int>(msg->wParam));
+        return true;
+    }
+    return ShouldSuppressMessage(filter_hwnd, msg->message) || IsBlockedBackgroundRawInput(msg)
+           || GetDebugSuppressAllGetMessage();
+}
+
 // Hooked GetMessageA function
 // Loop until we get a message we do not suppress, so the app never sees suppressed messages.
 BOOL WINAPI GetMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax) {
@@ -493,27 +528,13 @@ BOOL WINAPI GetMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-        RewriteWmInputBackgroundToForeground(lpMsg);
 
         DETOUR_SET_CONTEXT_AT(455, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsWindowFromCurrentProcess(lpMsg->hwnd)
-            && ProcessWindowMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam)) {
-            continue;
-        }
-        if ((lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN)
-            && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(lpMsg->wParam))) {
-            exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
-            continue;
-        }
-        if (ShouldSuppressMessage(hWnd, lpMsg->message)) {
-            continue;
-        }
-        if (GetDebugSuppressAllGetMessage()) {
-            continue;
-        }
+        if (IsMessageSuppressed(hWnd, lpMsg)) continue;
 
         // Deliver this message
+        RewriteWmInputBackgroundToForeground(lpMsg);
         if (lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN) {
             exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
         } else if (lpMsg->message == WM_KEYUP || lpMsg->message == WM_SYSKEYUP) {
@@ -543,27 +564,13 @@ BOOL WINAPI GetMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-        RewriteWmInputBackgroundToForeground(lpMsg);
 
         DETOUR_SET_CONTEXT_AT(519, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsWindowFromCurrentProcess(lpMsg->hwnd)
-            && ProcessWindowMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam)) {
-            continue;
-        }
-        if ((lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN)
-            && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(lpMsg->wParam))) {
-            exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
-            continue;
-        }
-        if (ShouldSuppressMessage(hWnd, lpMsg->message)) {
-            continue;
-        }
-        if (GetDebugSuppressAllGetMessage()) {
-            continue;
-        }
+        if (IsMessageSuppressed(hWnd, lpMsg)) continue;
 
         // Deliver this message
+        RewriteWmInputBackgroundToForeground(lpMsg);
         if (lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN) {
             exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
         } else if (lpMsg->message == WM_KEYUP || lpMsg->message == WM_SYSKEYUP) {
@@ -580,20 +587,6 @@ BOOL WINAPI GetMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT 
     }
 }
 
-// PeekMessage: true when the app must not see this message (DC handled it, exclusive key group, input blocking).
-static bool IsPeekedMessageSuppressed(HWND filter_hwnd, const MSG* msg) {
-    if (IsWindowFromCurrentProcess(msg->hwnd)
-        && ProcessWindowMessage(msg->hwnd, msg->message, msg->wParam, msg->lParam)) {
-        return true;
-    }
-    if ((msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN)
-        && exclusive_key_groups::ShouldSuppressKey(static_cast<int>(msg->wParam))) {
-        exclusive_key_groups::MarkKeyDown(static_cast<int>(msg->wParam));
-        return true;
-    }
-    return ShouldSuppressMessage(filter_hwnd, msg->message) || GetDebugSuppressAllGetMessage();
-}
-
 // Hooked PeekMessageA function
 // Loop until we get a message we do not suppress (or no message), so the app never sees suppressed messages.
 BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax, UINT wRemoveMsg) {
@@ -608,11 +601,10 @@ BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-        RewriteWmInputBackgroundToForeground(lpMsg);
 
         DETOUR_SET_CONTEXT_AT(584, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsPeekedMessageSuppressed(hWnd, lpMsg)) {
+        if (IsMessageSuppressed(hWnd, lpMsg)) {
             // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.
             if ((wRemoveMsg & PM_REMOVE) == 0) {
                 MSG dropped;
@@ -626,6 +618,7 @@ BOOL WINAPI PeekMessageA_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
         }
 
         // Deliver this message
+        RewriteWmInputBackgroundToForeground(lpMsg);
         if (lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN) {
             exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
         } else if (lpMsg->message == WM_KEYUP || lpMsg->message == WM_SYSKEYUP) {
@@ -656,11 +649,10 @@ BOOL WINAPI PeekMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
             return result;
         }
         ApplySpoofGameResolutionInSizeMessages(lpMsg);
-        RewriteWmInputBackgroundToForeground(lpMsg);
 
         DETOUR_SET_CONTEXT_AT(647, "msg=0x%04X hwnd=%p", lpMsg->message, (void*)lpMsg->hwnd);
 
-        if (IsPeekedMessageSuppressed(hWnd, lpMsg)) {
+        if (IsMessageSuppressed(hWnd, lpMsg)) {
             // With PM_NOREMOVE the message stays at the head of the queue: drop it, or the next peek spins on it.
             if ((wRemoveMsg & PM_REMOVE) == 0) {
                 MSG dropped;
@@ -674,6 +666,7 @@ BOOL WINAPI PeekMessageW_Detour(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT
         }
 
         // Deliver this message
+        RewriteWmInputBackgroundToForeground(lpMsg);
         if (lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN) {
             exclusive_key_groups::MarkKeyDown(static_cast<int>(lpMsg->wParam));
         } else if (lpMsg->message == WM_KEYUP || lpMsg->message == WM_SYSKEYUP) {

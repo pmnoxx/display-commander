@@ -4,8 +4,8 @@
 // Libraries <standard C++>
 #include <array>
 #include <atomic>
+#include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 // Libraries <Windows.h>
@@ -72,7 +72,7 @@ struct ButtonRemap {
     bool enabled;                              // Whether this remap is active
     bool hold_mode;                            // If true, holds key/button while button pressed
     bool chord_mode;                           // If true, remapping only works when home button is also pressed
-    bool is_default_chord;                     // If true, this remap was added by default chords feature
+    bool is_default_chord;                     // Added by "Enable Default Gamepad Chords": works with remapping off
     std::atomic<bool> is_pressed{false};       // Current press state
     std::atomic<ULONGLONG> last_press_time{0}; // Last press timestamp
     std::atomic<uint64_t> trigger_count{0};    // Number of times this remapping was triggered
@@ -148,6 +148,8 @@ class InputRemapper {
 
     // Add/remove button remappings
     void add_button_remap(const ButtonRemap &remap, bool save = true);
+    // For the edit dialog: the new one takes the place of the one for old_button.
+    void replace_button_remap(WORD old_button, ButtonRemap remap);
     void remove_button_remap(WORD gamepad_button);
     void clear_all_remaps();
 
@@ -163,36 +165,31 @@ class InputRemapper {
     void set_default_input_method(KeyboardInputMethod method);
     KeyboardInputMethod get_default_input_method() const { return _default_input_method; }
 
-    // Get all current remappings
-    const std::vector<ButtonRemap> &get_remappings() const { return _remappings; }
+    // The entries stay valid when the list changes: the game may read its controller in another thread.
+    std::vector<std::shared_ptr<ButtonRemap>> get_remappings() const;
+    std::shared_ptr<ButtonRemap> get_button_remap(WORD gamepad_button) const;
 
-    // Get remapping for specific button
-    const ButtonRemap *get_button_remap(WORD gamepad_button) const;
-
-    // Update remapping settings
-    void update_remap(WORD gamepad_button, int keyboard_vk, const std::string &keyboard_name,
-                      KeyboardInputMethod method, bool hold_mode, bool chord_mode = false);
-
-    // Update remapping settings (overloaded for different remap types)
-    void update_remap_keyboard(WORD gamepad_button, int keyboard_vk, const std::string &keyboard_name,
-                               KeyboardInputMethod method, bool hold_mode, bool chord_mode = false);
-    void update_remap_gamepad(WORD gamepad_button, WORD target_button, bool hold_mode, bool chord_mode = false);
-    void update_remap_action(WORD gamepad_button, const std::string &action_name, bool hold_mode, bool chord_mode = false);
-
-    // Settings management
-    void load_settings();
-    void save_settings();
 
     // Default chords initialization (generic system)
     void add_default_chords();
     void remove_default_chords();
     void add_default_chord_type(DefaultChordType chord_type);
-    void remove_default_chord_type(DefaultChordType chord_type);
 
     // Get singleton instance
     static InputRemapper &get_instance();
 
   private:
+    // Settings management
+    void load_settings();
+    void save_settings();  // needs _srwlock
+
+    // These need _srwlock.
+    std::vector<std::shared_ptr<ButtonRemap>>::const_iterator find_remap(WORD gamepad_button) const;
+    void store_remap(const ButtonRemap& remap);
+
+    // Remapping is on, or this is one of the default chords, which have their own switch.
+    bool is_active(const ButtonRemap& remap) const;
+
     // Keyboard input methods
     bool send_keyboard_input(const ButtonRemap& remap, bool key_down);
     void release_tapped_keys();
@@ -205,11 +202,7 @@ class InputRemapper {
     std::string get_button_name(WORD button) const;
     HWND get_game_window() const;
 
-    // Trigger counter functions
-    void increment_trigger_count(WORD gamepad_button);
-
     // Button state tracking
-    void update_button_states(DWORD user_index, WORD button_state);
     void handle_button_press(WORD gamepad_button, DWORD user_index, WORD current_button_state);
     void handle_button_release(WORD gamepad_button, DWORD user_index);
 
@@ -226,11 +219,10 @@ class InputRemapper {
     KeyboardInputMethod _default_input_method{KeyboardInputMethod::SendInput};
 
     // Remapping data
-    std::vector<ButtonRemap> _remappings;
-    std::unordered_map<WORD, size_t> _button_to_remap_index;
+    std::vector<std::shared_ptr<ButtonRemap>> _remappings;  // at most one for each button
+    int _removed_buttons{0};  // the user deleted what was on these: they get no default chord at the next start
 
     // Button state tracking for each controller
-    std::array<std::atomic<WORD>, XUSER_MAX_COUNT> _previous_button_states;
     std::array<std::atomic<WORD>, XUSER_MAX_COUNT> _current_button_states;
 
     // Guide solo-press tracking for Display Commander UI toggle

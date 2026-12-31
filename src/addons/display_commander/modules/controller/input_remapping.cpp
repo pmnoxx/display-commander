@@ -17,6 +17,9 @@
 // Libraries <ReShade> / <imgui>
 #include <reshade.hpp>
 
+// Libraries <standard C++>
+#include <algorithm>
+
 namespace display_commander::input_remapping {
 
 // Monotonic time in ms (QPC via utils::get_time_ns; uses QPC original when time-slowdown is active).
@@ -35,7 +38,6 @@ InputRemapper::InputRemapper() {
 
     // Initialize button state tracking
     for (int i = 0; i < XUSER_MAX_COUNT; ++i) {
-        _previous_button_states[i].store(0);
         _current_button_states[i].store(0);
         _guide_solo_candidate[i].store(false);
         _guide_other_button_pressed[i].store(false);
@@ -69,13 +71,11 @@ bool InputRemapper::initialize() {
 void InputRemapper::cleanup() {
     if (!_initialized.load()) return;
 
-    save_settings();
-
     // Not clear_all_remaps(): it would save the empty list over the user's.
     {
         utils::SRWLockExclusive lock(_srwlock);
+        save_settings();
         _remappings.clear();
-        _button_to_remap_index.clear();
     }
 
     _initialized.store(false);
@@ -86,35 +86,30 @@ void InputRemapper::process_gamepad_input(DWORD user_index, XINPUT_STATE* state)
     if (state == nullptr || user_index >= XUSER_MAX_COUNT) return;
 
     const WORD pressed = state->Gamepad.wButtons;
-    const bool enabled = _remapping_enabled.load();
-    if (enabled) {
-        update_button_states(user_index, pressed);
-        const WORD current = _current_button_states[user_index].load();
-        const WORD changed = _previous_button_states[user_index].load() ^ current;
-        for (int i = 0; i < 16; ++i) {
-            const WORD button_mask = 1 << i;
-            if ((changed & button_mask) == 0) continue;
-            if ((current & button_mask) != 0) {
-                handle_button_press(button_mask, user_index, current);
-            } else {
-                handle_button_release(button_mask, user_index);
-            }
+    const WORD changed = _current_button_states[user_index].exchange(pressed) ^ pressed;
+    for (int i = 0; i < 16; ++i) {
+        const WORD button_mask = 1 << i;
+        if ((changed & button_mask) == 0) continue;
+        if ((pressed & button_mask) != 0) {
+            handle_button_press(button_mask, user_index, pressed);
+        } else {
+            handle_button_release(button_mask, user_index);
         }
-        release_tapped_keys();
     }
+    release_tapped_keys();
 
     // Home held: the game gets only the Home button, plus the buttons of chords added below.
     bool blocked = _block_input_on_home_button.load() && (pressed & XINPUT_GAMEPAD_GUIDE) != 0;
-    if (blocked && enabled) {
+    if (blocked) {
         // Home that stands for another button is not a shortcut key.
-        const ButtonRemap* home = get_button_remap(XINPUT_GAMEPAD_GUIDE);
-        blocked = home == nullptr || !home->enabled || home->remap_type != RemapType::Gamepad;
+        const auto home = get_button_remap(XINPUT_GAMEPAD_GUIDE);
+        blocked = home == nullptr || !is_active(*home) || home->remap_type != RemapType::Gamepad;
     }
     if (blocked) {
         state->Gamepad = {};
         state->Gamepad.wButtons = XINPUT_GAMEPAD_GUIDE;
     }
-    if (enabled) apply_gamepad_remapping(pressed, blocked, state);
+    apply_gamepad_remapping(pressed, blocked, state);
 }
 
 void InputRemapper::release_disconnected_gamepad(DWORD user_index) {
@@ -193,72 +188,13 @@ void InputRemapper::add_default_chord_type(DefaultChordType chord_type) {
         default: return;
     }
 
-    // Check if remapping already exists for this button (don't overwrite user settings)
-    auto it = _button_to_remap_index.find(button);
-    if (it == _button_to_remap_index.end()) {
-        // Add new default chord / action
-        ButtonRemap remap(button, action_name, true, hold_mode, chord_mode);
-        remap.is_default_chord = true;
-        _remappings.push_back(remap);
-        _button_to_remap_index[button] = _remappings.size() - 1;
-        save_settings();
-        LogInfo("InputRemapper::add_default_chord_type() - Added default chord: %s", log_name);
-    } else {
-        // Check if existing remap is a default chord
-        size_t idx = it->second;
-        if (idx < _remappings.size() && _remappings[idx].is_default_chord && !_remappings[idx].enabled) {
-            // Re-enable if it was previously a default chord but disabled
-            _remappings[idx].enabled = true;
-            save_settings();
-            LogInfo("InputRemapper::add_default_chord_type() - Re-enabled default chord: %s", log_name);
-        }
-    }
-}
-
-void InputRemapper::remove_default_chord_type(DefaultChordType chord_type) {
-    utils::SRWLockExclusive lock(_srwlock);
-
-    WORD target_button = 0;
-
-    // Map chord type to button
-    switch (chord_type) {
-        case DefaultChordType::VolumeUp:           target_button = XINPUT_GAMEPAD_DPAD_UP; break;
-        case DefaultChordType::VolumeDown:         target_button = XINPUT_GAMEPAD_DPAD_DOWN; break;
-        case DefaultChordType::MuteUnmute:         target_button = XINPUT_GAMEPAD_RIGHT_SHOULDER; break;
-        case DefaultChordType::PerformanceOverlay: target_button = XINPUT_GAMEPAD_START; break;
-        case DefaultChordType::Screenshot:         target_button = XINPUT_GAMEPAD_BACK; break;
-        case DefaultChordType::IncreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_RIGHT; break;
-        case DefaultChordType::DecreaseGameSpeed:  target_button = XINPUT_GAMEPAD_DPAD_LEFT; break;
-        case DefaultChordType::DisplayCommanderUI: target_button = XINPUT_GAMEPAD_GUIDE; break;
-        case DefaultChordType::SystemVolumeUp:     target_button = XINPUT_GAMEPAD_RIGHT_THUMB; break;
-        case DefaultChordType::SystemVolumeDown:   target_button = XINPUT_GAMEPAD_LEFT_THUMB; break;
-        default:                                   return;
-    }
-
-    // Find and remove the default chord for this button
-    auto it = _button_to_remap_index.find(target_button);
-    if (it != _button_to_remap_index.end()) {
-        size_t idx = it->second;
-        if (idx < _remappings.size() && _remappings[idx].is_default_chord) {
-            WORD button = _remappings[idx].gamepad_button;
-
-            // Remove from button index map
-            _button_to_remap_index.erase(button);
-
-            // Remove from remappings vector
-            _remappings.erase(_remappings.begin() + idx);
-
-            // Update indices in button_to_remap_index for all remappings after the removed one
-            for (auto& pair : _button_to_remap_index) {
-                if (pair.second > idx) {
-                    pair.second--;
-                }
-            }
-
-            save_settings();
-            LogInfo("InputRemapper::remove_default_chord_type() - Removed default chord for button 0x%04X", button);
-        }
-    }
+    // Neither over the user's own, nor again after the user deleted it.
+    if (find_remap(button) != _remappings.end() || (_removed_buttons & button) != 0) return;
+    ButtonRemap remap(button, action_name, true, hold_mode, chord_mode);
+    remap.is_default_chord = true;
+    store_remap(remap);
+    save_settings();
+    LogInfo("InputRemapper::add_default_chord_type() - Added default chord: %s", log_name);
 }
 
 void InputRemapper::add_default_chords() {
@@ -280,34 +216,37 @@ void InputRemapper::add_default_chords() {
 }
 
 void InputRemapper::remove_default_chords() {
-    // Remove all default chord types
-    remove_default_chord_type(DefaultChordType::VolumeUp);
-    remove_default_chord_type(DefaultChordType::VolumeDown);
-    remove_default_chord_type(DefaultChordType::MuteUnmute);
-    remove_default_chord_type(DefaultChordType::PerformanceOverlay);
-    remove_default_chord_type(DefaultChordType::Screenshot);
-    remove_default_chord_type(DefaultChordType::DisplayCommanderUI);
-    remove_default_chord_type(DefaultChordType::SystemVolumeUp);
-    remove_default_chord_type(DefaultChordType::SystemVolumeDown);
+    utils::SRWLockExclusive lock(_srwlock);
+    std::erase_if(_remappings, [](const auto& remap) { return remap->is_default_chord; });
+    _removed_buttons = 0;  // switched on again, all of them come back
+    save_settings();
+}
 
-    // Remove experimental game speed chords (only if they exist)
-    remove_default_chord_type(DefaultChordType::IncreaseGameSpeed);
-    remove_default_chord_type(DefaultChordType::DecreaseGameSpeed);
+std::vector<std::shared_ptr<ButtonRemap>>::const_iterator InputRemapper::find_remap(WORD gamepad_button) const {
+    return std::find_if(_remappings.begin(), _remappings.end(),
+                        [gamepad_button](const auto& remap) { return remap->gamepad_button == gamepad_button; });
+}
+
+void InputRemapper::store_remap(const ButtonRemap& remap) {
+    // A new object: another thread may be using the old one.
+    auto stored = std::make_shared<ButtonRemap>(remap);
+    const auto it = find_remap(remap.gamepad_button);
+    if (it != _remappings.end()) {
+        _remappings[it - _remappings.begin()] = std::move(stored);
+    } else {
+        _remappings.push_back(std::move(stored));
+    }
+}
+
+bool InputRemapper::is_active(const ButtonRemap& remap) const {
+    return remap.enabled
+           && (_remapping_enabled.load()
+               || (remap.is_default_chord && settings::g_mainTabSettings.enable_default_chords.GetValue()));
 }
 
 void InputRemapper::add_button_remap(const ButtonRemap& remap, bool save) {
     utils::SRWLockExclusive lock(_srwlock);
-
-    // Check if remap already exists for this button
-    auto it = _button_to_remap_index.find(remap.gamepad_button);
-    if (it != _button_to_remap_index.end()) {
-        // Update existing remap
-        _remappings[it->second] = remap;
-    } else {
-        // Add new remap
-        _remappings.push_back(remap);
-        _button_to_remap_index[remap.gamepad_button] = _remappings.size() - 1;
-    }
+    store_remap(remap);
 
     // Auto-save settings when remappings change
     if (save) save_settings();
@@ -316,22 +255,25 @@ void InputRemapper::add_button_remap(const ButtonRemap& remap, bool save) {
             remap.keyboard_name.c_str());
 }
 
-void InputRemapper::remove_button_remap(WORD gamepad_button) {
+void InputRemapper::replace_button_remap(WORD old_button, ButtonRemap remap) {
     utils::SRWLockExclusive lock(_srwlock);
-
-    auto it = _button_to_remap_index.find(gamepad_button);
-    if (it != _button_to_remap_index.end()) {
-        size_t index = it->second;
-        _remappings.erase(_remappings.begin() + index);
-        _button_to_remap_index.erase(it);
-
-        // Update indices for remaining remaps
-        for (auto& pair : _button_to_remap_index) {
-            if (pair.second > index) {
-                pair.second--;
-            }
+    const auto old = find_remap(old_button);
+    if (old != _remappings.end()) {
+        remap.is_default_chord = (*old)->is_default_chord;
+        if (old_button != remap.gamepad_button) {
+            _remappings.erase(old);
+            _removed_buttons |= old_button;
         }
     }
+    store_remap(remap);
+    save_settings();
+}
+
+void InputRemapper::remove_button_remap(WORD gamepad_button) {
+    utils::SRWLockExclusive lock(_srwlock);
+    const auto it = find_remap(gamepad_button);
+    if (it != _remappings.end()) _remappings.erase(it);
+    _removed_buttons |= gamepad_button;
 
     // Auto-save settings when remappings change
     save_settings();
@@ -342,7 +284,7 @@ void InputRemapper::remove_button_remap(WORD gamepad_button) {
 void InputRemapper::clear_all_remaps() {
     utils::SRWLockExclusive lock(_srwlock);
     _remappings.clear();
-    _button_to_remap_index.clear();
+    _removed_buttons = 0xFFFF;
 
     // Auto-save settings when remappings change
     save_settings();
@@ -372,33 +314,15 @@ void InputRemapper::set_default_input_method(KeyboardInputMethod method) {
     LogInfo("InputRemapper::set_default_input_method() - Set to %s", get_keyboard_input_method_name(method).c_str());
 }
 
-const ButtonRemap* InputRemapper::get_button_remap(WORD gamepad_button) const {
+std::vector<std::shared_ptr<ButtonRemap>> InputRemapper::get_remappings() const {
     utils::SRWLockShared lock(_srwlock);
-    auto it = _button_to_remap_index.find(gamepad_button);
-    return (it != _button_to_remap_index.end()) ? &_remappings[it->second] : nullptr;
+    return _remappings;
 }
 
-void InputRemapper::update_remap(WORD gamepad_button, int keyboard_vk, const std::string& keyboard_name,
-                                 KeyboardInputMethod method, bool hold_mode, bool chord_mode) {
-    ButtonRemap remap(gamepad_button, keyboard_vk, keyboard_name, true, method, hold_mode, chord_mode);
-    add_button_remap(remap);
-}
-
-void InputRemapper::update_remap_keyboard(WORD gamepad_button, int keyboard_vk, const std::string& keyboard_name,
-                                          KeyboardInputMethod method, bool hold_mode, bool chord_mode) {
-    ButtonRemap remap(gamepad_button, keyboard_vk, keyboard_name, true, method, hold_mode, chord_mode);
-    add_button_remap(remap);
-}
-
-void InputRemapper::update_remap_gamepad(WORD gamepad_button, WORD target_button, bool hold_mode, bool chord_mode) {
-    ButtonRemap remap(gamepad_button, target_button, true, hold_mode, chord_mode);
-    add_button_remap(remap);
-}
-
-void InputRemapper::update_remap_action(WORD gamepad_button, const std::string& action_name, bool hold_mode,
-                                        bool chord_mode) {
-    ButtonRemap remap(gamepad_button, action_name, true, hold_mode, chord_mode);
-    add_button_remap(remap);
+std::shared_ptr<ButtonRemap> InputRemapper::get_button_remap(WORD gamepad_button) const {
+    utils::SRWLockShared lock(_srwlock);
+    const auto it = find_remap(gamepad_button);
+    return it != _remappings.end() ? *it : nullptr;
 }
 
 void InputRemapper::load_settings() {
@@ -417,6 +341,8 @@ void InputRemapper::load_settings() {
     int default_method = static_cast<int>(_default_input_method);  // Get current default value
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "DefaultMethod", default_method);
     _default_input_method = static_cast<KeyboardInputMethod>(default_method);
+
+    display_commander::config::get_config_value("DisplayCommander.InputRemapping", "RemovedButtons", _removed_buttons);
 
     // Load remappings count
     int remapping_count;
@@ -513,13 +439,15 @@ void InputRemapper::save_settings() {
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "DefaultMethod",
                                                 static_cast<int>(_default_input_method));
 
+    display_commander::config::set_config_value("DisplayCommander.InputRemapping", "RemovedButtons", _removed_buttons);
+
     // Save remappings count
     display_commander::config::set_config_value("DisplayCommander.InputRemapping", "Count",
                                                 static_cast<int>(_remappings.size()));
 
     // Save each remapping
     for (size_t i = 0; i < _remappings.size(); ++i) {
-        const auto& remap = _remappings[i];
+        const auto& remap = *_remappings[i];
         std::string key_prefix = "Remapping" + std::to_string(i) + ".";
 
         // Save common fields
@@ -627,12 +555,11 @@ void InputRemapper::release_tapped_keys() {
     // Hold Mode off: the key is a short tap, long enough for games that read the key state once per frame.
     constexpr ULONGLONG kTapMs = 50;
     for (int i = 0; i < 16; ++i) {
-        const ButtonRemap* found = get_button_remap(static_cast<WORD>(1 << i));
-        if (found == nullptr || found->hold_mode || found->remap_type != RemapType::Keyboard
-            || !found->is_pressed.load() || GetMonotonicTimeMs() - found->last_press_time.load() < kTapMs) {
+        const auto remap = get_button_remap(static_cast<WORD>(1 << i));
+        if (remap == nullptr || remap->hold_mode || remap->remap_type != RemapType::Keyboard
+            || !remap->is_pressed.load() || GetMonotonicTimeMs() - remap->last_press_time.load() < kTapMs) {
             continue;
         }
-        ButtonRemap* remap = const_cast<ButtonRemap*>(found);
         if (remap->is_pressed.exchange(false) && send_keyboard_input(*remap, false)) {
             LogInfo("InputRemapper::release_tapped_keys() - Released keyboard %s", remap->keyboard_name.c_str());
         }
@@ -665,13 +592,6 @@ HWND InputRemapper::get_game_window() const {
     return game != nullptr && IsWindow(game) ? game : display_commanderhooks::GetForegroundWindow_Direct();
 }
 
-void InputRemapper::update_button_states(DWORD user_index, WORD button_state) {
-    if (user_index >= XUSER_MAX_COUNT) return;
-
-    _previous_button_states[user_index].store(_current_button_states[user_index].load());
-    _current_button_states[user_index].store(button_state);
-}
-
 void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, WORD current_button_state) {
     // If Home-based Display Commander UI solo toggle is pending, any other button press (mapped or not) cancels "solo"
     if (gamepad_button != XINPUT_GAMEPAD_GUIDE && user_index < XUSER_MAX_COUNT) {
@@ -680,8 +600,8 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
         }
     }
 
-    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
-    if (!remap || !remap->enabled) return;
+    const auto remap = get_button_remap(gamepad_button);
+    if (remap == nullptr || !is_active(*remap)) return;
 
     // Special handling for Home button mapped to Display Commander UI toggle:
     // - We want to trigger the action on Home RELEASE, optionally only if no other buttons were pressed.
@@ -747,13 +667,14 @@ void InputRemapper::handle_button_press(WORD gamepad_button, DWORD user_index, W
 
     if (success) {
         // Increment trigger counter
-        increment_trigger_count(gamepad_button);
+        remap->trigger_count.fetch_add(1);
     }
 }
 
 void InputRemapper::handle_button_release(WORD gamepad_button, DWORD user_index) {
-    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
-    if (!remap || !remap->enabled || !remap->hold_mode) return;
+    // Also when it was switched off meanwhile: what went down must come up.
+    const auto remap = get_button_remap(gamepad_button);
+    if (remap == nullptr || !remap->hold_mode) return;
 
     // Home mapped to the Display Commander UI toggle: the action runs on Home RELEASE, optionally only if no other button
     // was pressed while Home was held.
@@ -886,20 +807,14 @@ std::vector<std::string> get_available_keyboard_keys() {
             "Page Down"};
 }
 
-void InputRemapper::increment_trigger_count(WORD gamepad_button) {
-    ButtonRemap* remap = const_cast<ButtonRemap*>(get_button_remap(gamepad_button));
-    if (remap) {
-        remap->trigger_count.fetch_add(1);
-    }
-}
-
 void InputRemapper::apply_gamepad_remapping(WORD pressed, bool chords_only, XINPUT_STATE* state) {
     utils::SRWLockShared lock(_srwlock);
 
     // All remaps work on the buttons as pressed, so A -> B together with B -> A swaps the two.
     WORD targets = 0;
-    for (const auto& remap : _remappings) {
-        if (!remap.enabled || remap.remap_type != RemapType::Gamepad || (pressed & remap.gamepad_button) == 0) continue;
+    for (const auto& entry : _remappings) {
+        const ButtonRemap& remap = *entry;
+        if (!is_active(remap) || remap.remap_type != RemapType::Gamepad || (pressed & remap.gamepad_button) == 0) continue;
         if (remap.chord_mode ? (pressed & XINPUT_GAMEPAD_GUIDE) == 0 : chords_only) continue;
         state->Gamepad.wButtons &= ~remap.gamepad_button;
         targets |= remap.gamepad_target_button;

@@ -553,8 +553,8 @@ void ContinuousMonitoringThread() {
         // Hold shared lock for entire loop body so FreeLibrary_Detour can wait (exclusive) until we sleep again
         utils::SRWLockShared loop_lock(utils::g_continuous_monitoring_loop_lock);
 
-        // When no swapchain window is set (e.g. no-ReShade mode), infer game window from foreground
-        TrySetGameWindowFromForeground();
+        // Without ReShade nobody tells the game window. With it, this could be a start window or an error box.
+        if (g_no_reshade_mode.load()) TrySetGameWindowFromForeground();
 
         // Periodic display cache refresh off the UI thread
         {

@@ -3,6 +3,7 @@
 
 // Source Code <Display Commander>
 #include "backend/audio_backend.hpp"
+#include "backend/wine_sessions.hpp"
 #include "../../globals.hpp"
 #include "ui/ui_colors.hpp"
 #include "ui/ui_scale.hpp"
@@ -74,6 +75,7 @@ void RunAudioUiSamplerThread() {
     LogInfo("[AudioModule] audio UI sampler thread running");
     unsigned tick = 0;
     while (!g_shutdown.load(std::memory_order_acquire)) {
+        GiveDefaultSessionAnId();
         // Only while somebody looks: each round asks the audio service of Windows several times.
         const bool drawn =
             utils::get_now_ns() - g_audio_ui_drawn_ns.load(std::memory_order_relaxed) < utils::SEC_TO_NS;

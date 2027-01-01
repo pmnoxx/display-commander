@@ -18,6 +18,7 @@
 #include "utils/srwlock_wrapper.hpp"
 #include "utils/timing.hpp"
 #include "audio_device_policy.hpp"
+#include "wine_sessions.hpp"
 
 #include <windows.h>
 
@@ -277,7 +278,7 @@ struct ComScope {
     ComScope& operator=(const ComScope&) = delete;
 };
 
-// Calls use(session, process id) for the audio sessions on all output devices, as a game may play on another one than the
+// Calls use(session, process id, manager) for the audio sessions on all output devices, as a game may play on another one than the
 // default device, until use returns false.
 template <typename F>
 void ForEachAudioSession(F&& use) {
@@ -308,7 +309,7 @@ void ForEachAudioSession(F&& use) {
                 || FAILED(session->GetProcessId(&pid))) {
                 continue;
             }
-            if (!use(session.Get(), pid)) return;
+            if (!use(session.Get(), pid, manager.Get())) return;
         }
     }
 }
@@ -316,10 +317,16 @@ void ForEachAudioSession(F&& use) {
 // The same for the sessions of this game, with the interface T of each.
 template <typename T, typename F>
 void ForEachOwnSession(F&& use) {
-    ForEachAudioSession([&use](IAudioSessionControl2* session, DWORD pid) {
+    ForEachAudioSession([&use](IAudioSessionControl2* session, DWORD pid, IAudioSessionManager2* manager) {
         ComPtr<T> control;
-        return pid != GetCurrentProcessId() || FAILED(session->QueryInterface(IID_PPV_ARGS(&control)))
-               || use(session, control.Get());
+        if (pid != GetCurrentProcessId()) return true;
+        HRESULT result = E_NOINTERFACE;
+        if constexpr (std::is_same_v<T, ISimpleAudioVolume>) {
+            result = modules::audio::GetSessionVolume(manager, session, &control);
+        } else {
+            result = session->QueryInterface(IID_PPV_ARGS(&control));
+        }
+        return FAILED(result) || use(session, control.Get());
     });
 }
 
@@ -394,7 +401,7 @@ bool SetMuteForCurrentProcess(bool mute, bool trigger_notification) {
 
 bool IsOtherAppPlayingAudio() {
     bool playing = false;
-    ForEachAudioSession([&playing](IAudioSessionControl2* session, DWORD pid) {
+    ForEachAudioSession([&playing](IAudioSessionControl2* session, DWORD pid, IAudioSessionManager2*) {
         AudioSessionState state{};
         ComPtr<ISimpleAudioVolume> simple_volume;
         float volume = 0.0f;

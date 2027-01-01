@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.28.2
+- [new feature] [ui] **Autofire is back** - "Autofire Settings" in the Controller tab works as before 1.28.0, with the settings you had.
+- [new feature] [ui] **Release notes** - A button in the section "Support" opens the most important changes of each version in your browser.
+- [new feature] [compatibility] **Linux: Game Volume and Mute** - They work with Wine, about a second after the game has opened its sound. Not tested with Steam's Proton yet. System Volume still has no effect there.
+- [bugfix] **FPS limit in games with incomplete Reflex support** - The limit did nothing in games that tell Reflex when a picture is shown, but not when a frame begins.
+- [bugfix] **Stuck at a few FPS after a low limit** - With frame generation and a limit of about 10 to 20 FPS, for example in the background, the game could stay at 5 to 10 FPS for a long time after the limit was raised or the game was in front again. Such low limits are also met exactly now.
+- [bugfix] **FPS limit with FSR or XeSS frame generation at low FPS** - Below 60 shown FPS the limit was exceeded for a moment every second.
+- [bugfix] **Blocked mouse or keyboard** - With only the mouse blocked, double clicks and mouse buttons still reached some games. With only the keyboard blocked, some games lost the mouse buttons. Movement that came together with a released button got through.
+- [bugfix] **Possible crashes** - When Windows reports an error while a game reads the mouse, or while the displays are listed.
+- [bugfix] [ui] **Latency on the OSD** - It could show a huge number for a moment in games that do not send every Reflex marker.
+
 ## v1.28.1
 - [bugfix] [performance] **Games start faster** - Display Commander made every start of a game about one second longer.
 

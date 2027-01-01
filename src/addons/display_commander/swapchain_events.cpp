@@ -1221,10 +1221,11 @@ bool ShouldActivateFg2Limiter() {
     if (!GetEffectiveFpsLimiterFg2Enabled()) {
         return false;
     }
-  //  if (!s_fps_limiter_enabled.load(std::memory_order_relaxed)
-  //      || s_fps_limiter_mode.load(std::memory_order_relaxed) != FpsLimiterMode::kOnPresentSync) {
-  //      return false;
-  //  }
+    // With Reflex as the limiter the driver spaces the generated frames; waiting here too works against it.
+    if (!s_fps_limiter_enabled.load(std::memory_order_relaxed)
+        || s_fps_limiter_mode.load(std::memory_order_relaxed) != FpsLimiterMode::kOnPresentSync) {
+        return false;
+    }
     // Restrict FG2 to the real-frame pacing presets.
 //    if (settings::g_mainTabSettings.native_reflex_fps_preset.GetValue()
  //       > static_cast<int>(FpsLimiterPreset::kDCPaceLockQ3)) {

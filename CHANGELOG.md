@@ -4,6 +4,7 @@
 - [bugfix] [ui] **Typing a number into a slider** - After Ctrl+click, each typed digit counted at once: on the way to 144 the game ran at 14 FPS. The number now counts with Enter or when you leave the field, and Escape keeps the old one.
 - [bugfix] **Mouse lock with two games open** - A game in the background could free the mouse that was locked in the game in front.
 - [bugfix] **Lock to window** - The mouse is locked again within a second when another program has freed it.
+- [bugfix] **Pace generated frames** - It no longer works against NVIDIA Reflex when Reflex is the FPS limiter; the option is hidden then.
 
 ## v1.28.3
 - [bugfix] **Possible crashes and hangs** - Six rare ones: when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.

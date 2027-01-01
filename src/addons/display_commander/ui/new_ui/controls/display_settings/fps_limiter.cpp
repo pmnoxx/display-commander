@@ -440,11 +440,8 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
 
     DrawDisplaySettings_FpsLimiterAdvanced(imgui, fps_limiter_checkbox_column_gutter);
     {
-        const DLSSGSummaryLite fg2_lite = GetDLSSGSummaryLite();
-        const bool fg2_dlss_g = fg2_lite.fg_mode >= 2;
-        const bool fg2_ui_ok = fps_limit_enabled && current_item == static_cast<int>(FpsLimiterMode::kOnPresentSync);
         const auto current_preset = static_cast<FpsLimiterPreset>(settings::g_mainTabSettings.native_reflex_fps_preset.GetValue());
-        {
+        if (current_item == static_cast<int>(FpsLimiterMode::kOnPresentSync)) {
             // imgui.Spacing();
 
             // kCustom

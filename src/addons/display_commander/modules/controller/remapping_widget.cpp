@@ -277,7 +277,7 @@ void RemappingWidget::DrawRemapEntry(display_commander::ui::IImGuiWrapper& imgui
 
     // Hold Mode
     imgui.TableNextColumn();
-    imgui.Text("%s", remap.hold_mode ? "Yes" : "No");
+    imgui.Text("%s", remap.remap_type != input_remapping::RemapType::Keyboard ? "-" : remap.hold_mode ? "Yes" : "No");
 
     // Chord Mode
     imgui.TableNextColumn();
@@ -375,12 +375,14 @@ void RemappingWidget::DrawAddRemapDialog(display_commander::ui::IImGuiWrapper& i
             }
         }
 
-        // Hold Mode
-        imgui.Checkbox("Hold Mode", &dialog_state_.hold_mode);
-        imgui.SameLine();
-        imgui.TextDisabled("(?)");
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("If enabled, the target will be held down while the gamepad button is pressed");
+        // Hold Mode: a button is always held, an action happens once
+        if (dialog_state_.selected_remap_type == 0) {
+            imgui.Checkbox("Hold Mode", &dialog_state_.hold_mode);
+            imgui.SameLine();
+            imgui.TextDisabled("(?)");
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx("If enabled, the key is held down while the gamepad button is pressed");
+            }
         }
 
         // Chord Mode
@@ -466,12 +468,14 @@ void RemappingWidget::DrawEditRemapDialog(display_commander::ui::IImGuiWrapper& 
                          static_cast<int>(actions_cstr.size()));
         }
 
-        // Hold Mode
-        imgui.Checkbox("Hold Mode", &dialog_state_.hold_mode);
-        imgui.SameLine();
-        imgui.TextDisabled("(?)");
-        if (imgui.IsItemHovered()) {
-            imgui.SetTooltipEx("If enabled, the target will be held down while the gamepad button is pressed");
+        // Hold Mode: a button is always held, an action happens once
+        if (dialog_state_.selected_remap_type == 0) {
+            imgui.Checkbox("Hold Mode", &dialog_state_.hold_mode);
+            imgui.SameLine();
+            imgui.TextDisabled("(?)");
+            if (imgui.IsItemHovered()) {
+                imgui.SetTooltipEx("If enabled, the key is held down while the gamepad button is pressed");
+            }
         }
 
         // Chord Mode

@@ -1023,8 +1023,9 @@ BOOL WINAPI ClipCursor_Detour(const RECT* lpRect) {
         return TRUE;
     }
     // With Continue Rendering the game believes it still has focus and keeps clipping (Styx). The rectangle is remembered
-    // above and applied on focus regain (ApplyCursorLock).
-    if (lpRect != nullptr && !GameOwnsRealForeground()) {
+    // above and applied on focus regain (ApplyCursorLock). When it frees the cursor, only its own clip goes: Windows has
+    // one for all programs.
+    if (!GameOwnsRealForeground()) {
         ReleaseOwnedClipCursor();
         return TRUE;
     }

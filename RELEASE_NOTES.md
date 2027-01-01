@@ -2,6 +2,13 @@
 
 What matters most in each version. Every change is in the [changelog](CHANGELOG.md).
 
+## v1.28.3
+- **Fewer rare crashes and hangs.**
+- **Resolution, refresh rate and HDR** no longer go to the wrong monitor, and go back after the game in more cases.
+- **Black curtain** covers the taskbars of the other displays, and goes away with the window of the game.
+- **Games with "launcher" in their name** work with Display Commander.
+- **DLSS override** works in more games.
+
 ## v1.28.2
 - **Autofire is back** in the Controller tab, with your old settings.
 - **Linux**: Game Volume and Mute work with Wine (not tested with Proton yet).

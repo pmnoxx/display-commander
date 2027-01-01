@@ -183,7 +183,13 @@ void AdhdMultiMonitorManager::MessagePumpThreadFunc() {
                     DeleteObject(cut);
                     SetWindowRgn(hwnd, region, TRUE);  // Windows owns the region from here on
                 }
-                display_commanderhooks::SetWindowPos_Direct(hwnd, owner, rect.left, rect.top, width,
+                // Without the game's display in it: on top of everything, also of the taskbars there. Else right behind the game.
+                const bool topmost = IsRectEmpty(&hole) == FALSE;
+                if (!topmost && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) {
+                    display_commanderhooks::SetWindowPos_Direct(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                                                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+                display_commanderhooks::SetWindowPos_Direct(hwnd, topmost ? HWND_TOPMOST : owner, rect.left, rect.top, width,
                                                              height, SWP_NOACTIVATE);
                 ShowWindow_Direct(hwnd, SW_SHOWNA);  // SW_SHOW would take the focus from the game
             }

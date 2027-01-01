@@ -135,6 +135,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
             } else if (selected_res <= static_cast<int>(modes.size())) {
                 Command command;
                 command.kind = CommandKind::ApplyResolution;
+                command.display_id = state->display_id;
                 command.width = modes[static_cast<size_t>(selected_res - 1)].res.width;
                 command.height = modes[static_cast<size_t>(selected_res - 1)].res.height;
                 QueueCommand(command);
@@ -164,6 +165,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
                     const RefreshEntry& e = refreshes[static_cast<size_t>(selected_refresh - 1)];
                     Command command;
                     command.kind = CommandKind::ApplyRefresh;
+                    command.display_id = state->display_id;
                     command.width = shown->res.width;
                     command.height = shown->res.height;
                     command.refresh_num = e.numerator;
@@ -185,6 +187,7 @@ void DrawDisplayModeControls(display_commander::ui::IImGuiWrapper& imgui) {
         if (imgui.Combo("HDR (Windows)", &hdr_value, hdr_labels, 3)) {
             Command command;
             command.kind = CommandKind::ApplyHdr;
+            command.display_id = state->display_id;
             command.hdr = static_cast<HdrMode>(hdr_value);
             QueueCommand(command);
         }

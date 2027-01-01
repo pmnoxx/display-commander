@@ -55,6 +55,7 @@ struct Command {
     uint32_t refresh_num = 0;
     uint32_t refresh_den = 0;
     HdrMode hdr = HdrMode::Default;
+    std::string display_id;  // the display whose choices the user saw
 };
 
 void StartQueryWorker();

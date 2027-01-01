@@ -206,6 +206,10 @@ void RunCommand(const Command& command) {
         LogWarn("[display_controls] no active display; change dropped");
         return;
     }
+    if (command.display_id != active->extended_id) {
+        LogInfo("[display_controls] the game moved to another display; change dropped");
+        return;
+    }
 
     if (GetPendingConfirm().active && GetPendingConfirm().device != active->gdi_name) {
         CancelPendingConfirm();  // an unaccepted change on another display

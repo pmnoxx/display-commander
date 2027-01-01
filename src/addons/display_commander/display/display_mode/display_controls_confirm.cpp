@@ -53,18 +53,24 @@ void CancelPendingConfirm() {
         return;
     }
     if (g_pending.mode_changed) {
-        win32_direct::ChangeDisplaySettingsExW(g_pending.device.c_str(), &g_pending.revert_mode, nullptr, 0, nullptr);
+        const LONG result = win32_direct::ChangeDisplaySettingsExW(g_pending.device.c_str(), &g_pending.revert_mode,
+                                                                   nullptr, 0, nullptr);
         displays::RequestRefresh();
         // Spec: Game mode changes. Owned again only when a mode was owned before, else the game's own mode changes go
         // through again.
         SetOwnedMode(g_pending.revert_owned);
-        if (g_pending.mode_restore_new) {
+        if (result != DISP_CHANGE_SUCCESSFUL) {
+            LogWarn("[display_controls] the old mode could not be set (%ld); tried again at the exit", result);
+        } else if (g_pending.mode_restore_new) {
             EndModeRestore();
         }
     }
     if (g_pending.hdr_changed) {
-        SetWindowsHdr(g_pending.device, g_pending.revert_hdr_enabled);
-        SetHdrRestore(g_pending.device, g_pending.revert_hdr_restore);
+        if (SetWindowsHdr(g_pending.device, g_pending.revert_hdr_enabled)) {
+            SetHdrRestore(g_pending.device, g_pending.revert_hdr_restore);
+        } else {
+            LogWarn("[display_controls] the old HDR setting could not be set; tried again at the exit");
+        }
     }
     g_pending = {};
     LogInfo("[display_controls] display change cancelled / timed out");

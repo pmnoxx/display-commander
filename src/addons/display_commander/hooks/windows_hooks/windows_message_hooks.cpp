@@ -970,6 +970,14 @@ void ReleaseOwnedClipCursor() {
     ReleaseSRWLockExclusive(&s_clip_lock);
 }
 
+// Lock to window: no clip is in force any more, another program freed the cursor. A clip of somebody else stays.
+bool IsWindowClipLost(const RECT& client) {
+    const RECT screen = VirtualScreenRect();
+    RECT now{}, wanted{};
+    return GetClipCursor(&now) && SameRect(now, screen) && IntersectRect(&wanted, &client, &screen)
+           && !SameRect(wanted, screen);
+}
+
 // Function to clip cursor to game window rectangle
 void ClipCursorToGameWindow() {
     CALL_GUARD_NO_TS();

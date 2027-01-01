@@ -216,6 +216,7 @@ BOOL ClipCursor_Direct(const RECT* lpRect);
 void RestoreClipCursor();
 void ReleaseOwnedClipCursor();
 void ClipCursorToGameWindow();
+bool IsWindowClipLost(const RECT& client);
 // ReShade overlay open state, set from the reshade_open_overlay event.
 void SetReShadeOverlayOpen(bool open);
 bool IsReShadeOverlayOpen();

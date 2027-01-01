@@ -261,11 +261,19 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
         }
         return;
     }
-    // Lock to window follows the client area when the window moves or resizes (Win+arrow, the window layout).
+    // Lock to window follows the client area when the window moves or resizes (Win+arrow, the window layout), and comes
+    // back when another program freed the cursor (twice a second; not while ReShade itself frees it to block input).
     static RECT s_locked_client{};
+    static LONGLONG s_clip_checked_ns = 0;
+    const LONGLONG now_ns = utils::get_now_ns();
+    const bool check_clip = now_ns - s_clip_checked_ns > utils::SEC_TO_NS / 2;
+    if (check_clip) s_clip_checked_ns = now_ns;
     WINDOWINFO info{sizeof(info)};
     if (!ui_open && settings::g_mainTabSettings.clip_cursor_enabled.GetValue() && GetWindowInfo(hwnd, &info)
-        && !EqualRect(&info.rcClient, &s_locked_client)) {
+        && (!EqualRect(&info.rcClient, &s_locked_client)
+            || (check_clip && !display_commanderhooks::ShouldBlockMouseInput()
+                && !display_commanderhooks::ShouldBlockKeyboardInput()
+                && display_commanderhooks::IsWindowClipLost(info.rcClient)))) {
         s_locked_client = info.rcClient;
         display_commanderhooks::ApplyCursorLock(false);
     }

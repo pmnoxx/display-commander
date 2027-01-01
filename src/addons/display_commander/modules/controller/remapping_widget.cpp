@@ -194,6 +194,7 @@ void RemappingWidget::DrawInputMethodSlider(display_commander::ui::IImGuiWrapper
         imgui.Text("Default Input Method:");
         if (imgui.SliderInt("##InputMethod", &current_method, 0, methods.size() - 1,
                              methods[current_method].c_str())) {
+            current_method = (std::clamp)(current_method, 0, static_cast<int>(methods.size()) - 1);  // Ctrl+click: any number
             remapper.set_default_input_method(static_cast<input_remapping::KeyboardInputMethod>(current_method));
             LogInfo("RemappingWidget::DrawInputMethodSlider() - Set input method to %s",
                     methods[current_method].c_str());

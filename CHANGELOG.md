@@ -6,6 +6,7 @@
 - [bugfix] **Lock to window** - The mouse is locked again within a second when another program has freed it.
 - [bugfix] **Pace generated frames** - It no longer works against NVIDIA Reflex when Reflex is the FPS limiter; the option is hidden then.
 - [bugfix] **Log file** - It no longer fills up in games that change the frame generation factor all the time.
+- [bugfix] **FPS limit in menus with frame generation** - In some games only half of the set FPS could be reached while the game had paused frame generation.
 
 ## v1.28.3
 - [bugfix] **Possible crashes and hangs** - Six rare ones: when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.

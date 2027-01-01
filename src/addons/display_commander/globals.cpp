@@ -1222,7 +1222,10 @@ DLSSGSummaryLite GetDLSSGSummaryLite() {
     g_ngx_parameters.get_as_int("DLSSG.Mode", dllssg_mode);
     g_ngx_parameters.get_as_int("DLSSG.EnableInterp", enable_interp);
 
-    bool is_fg_enabled = enable_interp == 1 && (dllssg_mode != -1 ? dllssg_mode >= 1 : true);
+    // On, but nothing generated for a second: some games only stop asking for frames, in menus for example.
+    const LONGLONG last_generate_ns = g_dlssg_last_generate_ns.load();
+    const bool paused = last_generate_ns != 0 && utils::get_now_ns() - last_generate_ns >= utils::SEC_TO_NS;
+    bool is_fg_enabled = enable_interp == 1 && (dllssg_mode != -1 ? dllssg_mode >= 1 : true) && !paused;
 
     if (is_fg_enabled) {
         unsigned int multi_frame_count;

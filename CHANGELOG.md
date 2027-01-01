@@ -1,8 +1,8 @@
 # Changelog
 
-## v1.27.0
-- [bugfix] [critical] **Crashes at the start and at the end** - Games with DLSS could crash while they were closing, and some DirectX 11 games with DLSS crashed at the start. With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
-- [bugfix] [critical] **Settings got lost** - This happened after the settings file had been changed with some text editors, and when another program was using it while the game started. And after you had answered a game's "Really quit?" with no, nothing was saved any more and the game could freeze.
+## v1.28.0
+- [bugfix] [critical] **Crashes at the start and at the end** - With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
+- [bugfix] [critical] **Settings got lost** - After you had answered a game's "Really quit?" with no, nothing was saved any more and the game could freeze.
 - [bugfix] **Short stutters** - Errors that a game or a mod handles by itself were treated like a crash, each time with a short stutter.
 - [bugfix] [compatibility] **Crash reports** - When a game crashes, its own crash report comes up again, and the log of Display Commander is complete.
 - [bugfix] [ui] **Hotkeys are easier to set** - Click a hotkey in the Hotkeys tab and press the new keys, or press "Edit" and type it. Hotkeys with Ctrl, Shift or Alt are recorded correctly now, and "Cancel" no longer sets the left mouse button. No hotkey acts any more while you type into a text field of ReShade or Display Commander.
@@ -17,7 +17,7 @@
 - [bugfix] **FPS limit with DLSS frame generation** - After a new resolution or a new window, the game could show twice as many frames as the limit allows.
 - [bugfix] **FPS limit with FSR and XeSS frame generation** - In games with NVIDIA Reflex, twice as many frames as the limit were shown. The limit now counts the shown frames, as with DLSS frame generation.
 - [bugfix] **NVIDIA driver settings** - Display Commander created a permanent profile for the game in the settings of the NVIDIA driver, just because its DLSS options were shown. It no longer does.
-- [bugfix] [ui] **DLSS information** - The preset is shown with its name instead of a large number, also the one you chose for all games in the NVIDIA app. DLSS is no longer shown as on after the game switched it off, or as off while it is on. Replacing the DLSS files works in more games.
+- [bugfix] [ui] **DLSS information** - The preset is shown with its name instead of a large number, also the one you chose for all games in the NVIDIA app. DLSS is no longer shown as on after the game switched it off, or as off while it is on.
 - [bugfix] [ui] **FPS limiter section** - The lines about Reflex show what is really running, and there is no red "FAIL" when Reflex is only switched off in the game. The help texts are written for users now, and the preset that is really the default is marked as such.
 - [bugfix] [ui] **The window of Display Commander fits the screen** - It was taller than a 1920x1080 screen, so its end could not be reached. Long warnings and a button at the edge are no longer cut off, and drop-down lists have their reset button again.
 - [bugfix] [ui] **Buttons on the Main tab** - "Log" opens the right file, and "Minimize Window" works in games that run in a window. "Apply Changes" and the OSD row "Sim Start to Present Latency" are gone: the button did nothing, and the row showed something else.
@@ -36,25 +36,36 @@
 - [bugfix] [performance] **DLSS options cost FPS** - On NVIDIA graphics cards the open "DLSS Control" and OSD settings, and the "SR preset" and "RR preset" rows of the OSD, made every frame about 1 ms longer. Now it is about 0.3 ms at most.
 - [bugfix] [ui] **"Animation error" on the OSD** - It started with up to 1000 ms after it was switched on and took a long time to come down. It is right from the start now.
 - [bugfix] **Moving the game to another display** - In borderless fullscreen, a game that you move to another display, for example with Win+Shift+Right, now stays there. "Target Display" is "Automatic: the display the game is on" until you choose one. If you had chosen a display in an older version, choose it again.
-- [bugfix] **Windows that are not the game** - Start pictures, settings windows and error messages of a game keep their size and title bar in the borderless modes, and other windows of the game can be maximized again.
-- [bugfix] [compatibility] **Fullscreen** - Exclusive fullscreen works again in Vulkan games that switch to it themselves, and in games that choose the display for it. The desktop gets its own resolution back after the game ends, and with the chosen display switched off, no other display is changed. Games that ask on which display they are fullscreen always get an answer.
-- [bugfix] [compatibility] **"High DPI scaling" of Windows** - Display Commander no longer replaces what you had set there for a game.
-- [bugfix] **No more wrong question about 4 GB** - Some 32-bit games that were closed normally got the question whether to let them use more memory, as if they had crashed.
-- [bugfix] **FPS limit was half as high** - In games that check in every frame whether their window can be seen, the limit was half of what you had set and the FPS counter showed twice as much. The limiter also works in games that used Direct3D 9 before they started with DirectX 11 or 12, and its quick buttons fit the display the game is on.
-- [bugfix] **Screen saver** - "Prevent display sleep & screensaver" also stops the screen saver of Windows while you play with a controller.
+- [bugfix] **Windows that are not the game** - Start pictures, settings windows and error messages of a game keep their size and title bar in the borderless modes.
+- [bugfix] [compatibility] **Fullscreen** - Exclusive fullscreen works again in Vulkan games that switch to it themselves. The desktop gets its own resolution back after the game ends, and with the chosen display switched off, no other display is changed.
+- [bugfix] **FPS limiter** - It also works in games that used Direct3D 9 before they started with DirectX 11 or 12, and its quick buttons fit the display the game is on.
 - [bugfix] **"Block mouse" and "Block keyboard"** - Each one blocks only what it says, also in games that ask for both at once. "Lock cursor to window" holds when a game allows the cursor a larger area.
 - [bugfix] [ui] **Sticks in the Controller tab** - The sliders of one stick no longer change the other one. After centering a stick, it reaches its full range again. Sliders that do nothing with "Circular Processing" are hidden, and with nothing changed the sticks stay exactly as they are.
 - [bugfix] [ui] **Controller settings** - They are saved at once, also when the game crashes later, and so are the boxes under "Modules". "Default Input Method" is used for new entries. Default shortcuts that you have changed survive switching them off and on. The Home button also opens Display Commander without "Hold Mode".
 - [bugfix] [ui] **Sound bars on the OSD** - The box "Overlay" beside "Enable Audio" shows the volume bars on the OSD. It did nothing before. Of two audio devices with the same name, both can be chosen.
-- [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
+- [bugfix] [ui] **Folder buttons** - The buttons for the screenshots folder and the game folder open the right folder in all games.
+- [bugfix] [ui] **"Hold Mode" of controller shortcuts** - It is only shown for keys, for other targets it never did anything.
+- [bugfix] [compatibility] **Games with a start window** - Without ReShade, hotkeys and window modes also work in games that show a start window first.
+- [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
+- [bugfix] [performance] **"Reshade DLL" cost FPS** - The open section no longer lowers the FPS.
+
+## v1.27.0
+- [bugfix] [critical] **Crash with DLSS** - Games with DLSS could crash while they were closing, and some DirectX 11 games with DLSS crashed at the start. With your own DLSS files ("DLSS Override"), a game could crash later, and in games that load DLSS in an older way the files were not used.
+- [bugfix] [critical] **Settings got lost** - This happened after the settings file had been changed with some text editors, and when another program was using it while the game started.
 - [bugfix] [settings] **"Per game folders"** - When you switch it on, every game keeps the settings it had. Games that are installed in a folder with the name "Game" no longer share their settings.
 - [bugfix] [settings] **Comments in settings files** - A comment behind a value in hotkeys.toml, chords.toml or global_overrides.toml does no harm any more.
-- [bugfix] [ui] **Folder buttons** - The buttons for the screenshots folder and the game folder open the right folder in all games.
+- [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
+- [bugfix] **FPS limit was half as high** - In games that check in every frame whether their window can be seen, the limit was half of what you had set and the FPS counter showed twice as much.
+- [bugfix] [compatibility] **Fullscreen with a window mode** - Games that choose a display for fullscreen no longer get an error, and games that ask on which display they are fullscreen always get an answer.
+- [bugfix] **Other windows of the game** - With a window mode, tool windows and other windows of a game can be maximized again.
+- [bugfix] [compatibility] **"High DPI scaling" of Windows** - Display Commander no longer replaces what you had set there for a game.
+- [bugfix] **No more wrong question about 4 GB** - Some 32-bit games that were closed normally got the question whether to let them use more memory, as if they had crashed.
+- [bugfix] **Screen saver** - "Prevent display sleep & screensaver" also stops the screen saver of Windows while you play with a controller.
 - [bugfix] [ui] **"Resolution" on the OSD** - The checkbox in the OSD settings did nothing while "Display Settings" was open.
-- [bugfix] [ui] **"Input Method" and "Hold Mode" of controller shortcuts** - A number typed into the "Input Method" slider could crash the game. "Hold Mode" is only shown for keys, for other targets it never did anything.
-- [bugfix] [compatibility] **Options that did nothing in some games** - Some games load the libraries of Windows or the graphics driver in a way that Display Commander did not notice. Without ReShade, hotkeys and window modes also work in games that show a start window first.
-- [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
-- [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander fill its log or search its lists each time. It no longer does. The open section "Reshade DLL" no longer lowers the FPS.
+- [bugfix] [ui] **"Input Method" of controller shortcuts** - A number typed into this slider, or a wrong one in the settings file, could crash the game.
+- [bugfix] [compatibility] **Options that did nothing in some games** - Some games load the libraries of Windows or the graphics driver in a way that Display Commander did not notice.
+- [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander read files or fill its log each time. It no longer does, also when the settings file cannot be written.
+- [bugfix] **Names with a percent sign** - Such a name of a folder, file or window could garble the log or crash the game.
 
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.

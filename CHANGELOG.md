@@ -1,7 +1,7 @@
 # Changelog
 
 ## v1.27.0
-- [bugfix] [critical] **Crashes at the start and at the end** - Some DirectX 11 games with DLSS crashed at the start. With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
+- [bugfix] [critical] **Crashes at the start and at the end** - Games with DLSS could crash while they were closing, and some DirectX 11 games with DLSS crashed at the start. With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
 - [bugfix] [critical] **Settings got lost** - This happened after the settings file had been changed with some text editors, and when another program was using it while the game started. And after you had answered a game's "Really quit?" with no, nothing was saved any more and the game could freeze.
 - [bugfix] **Short stutters** - Errors that a game or a mod handles by itself were treated like a crash, each time with a short stutter.
 - [bugfix] [compatibility] **Crash reports** - When a game crashes, its own crash report comes up again, and the log of Display Commander is complete.

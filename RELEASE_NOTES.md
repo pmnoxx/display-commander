@@ -2,6 +2,13 @@
 
 What matters most in each version. Every change is in the [changelog](CHANGELOG.md).
 
+## v1.28.2
+- **Autofire is back** in the Controller tab, with your old settings.
+- **Linux**: Game Volume and Mute work with Wine (not tested with Proton yet).
+- **FPS limit** works in more games with Reflex, and is more exact with frame generation at low FPS.
+- **Blocking only the mouse or only the keyboard** no longer lets clicks through or blocks the other one.
+- **Release notes** button in the section "Support".
+
 ## v1.28.1
 - **Games start faster**, by about a second.
 

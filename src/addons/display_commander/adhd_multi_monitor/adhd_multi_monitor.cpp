@@ -68,8 +68,6 @@ void AdhdMultiMonitorManager::SetEnabled(bool enabled_for_game_display, bool ena
         if (!enabled_for_game_display && !enabled_for_other_displays) return;
         if (!Initialize()) return;
     }
-    HWND game_hwnd = g_last_swapchain_hwnd.load();
-    if (!game_hwnd) return;
 
     bool game_in_background = IsAppInBackground();
     static LONGLONG last_changed_ns = 0;
@@ -214,7 +212,6 @@ void AdhdMultiMonitorManager::PositionBackgroundWindow(bool game_in_background) 
     if (!background_window_created_) return;
 
     HWND game_hwnd = g_last_swapchain_hwnd.load();
-    if (!game_hwnd) return;
 
     bool other = enabled_for_other_displays_.load();
     bool game_display = enabled_for_game_display_.load();
@@ -222,7 +219,11 @@ void AdhdMultiMonitorManager::PositionBackgroundWindow(bool game_in_background) 
     // The monitor that contains the game window
     MONITORINFO mi = {};
     mi.cbSize = sizeof(mi);
-    if (!GetMonitorInfoW(MonitorFromWindow(game_hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    if (!IsWindow(game_hwnd) || !GetMonitorInfoW(MonitorFromWindow(game_hwnd, MONITOR_DEFAULTTONEAREST), &mi)) {
+        utils::SRWLockExclusive lock(position_request_lock_);
+        position_request_show_ = false;  // the game's window is gone
+        return;
+    }
 
     RECT rect_to_cover = {};
     RECT hole = {};

@@ -104,6 +104,7 @@ static HRESULT WINAPI RoGetActivationFactory_Detour(HSTRING activatableClassId, 
 
     if (should_suppress) {
         LogInfo("Suppressing WGI factory request: %s %s", class_str.c_str(), iid_str.c_str());
+        if (factory != nullptr) *factory = nullptr;  // as Windows does with every error
         return E_NOTIMPL;
     }
     return RoGetActivationFactory_Original(activatableClassId, iid, factory);

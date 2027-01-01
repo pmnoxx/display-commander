@@ -58,7 +58,7 @@ static std::wstring DeviceNameFromA(LPCSTR device) {
         return {};
     }
     wchar_t wide[64] = {};
-    MultiByteToWideChar(CP_ACP, 0, device, -1, wide, 64);
+    MultiByteToWideChar(CP_ACP, 0, device, -1, wide, 63);  // without the end when the name is too long
     return wide;
 }
 

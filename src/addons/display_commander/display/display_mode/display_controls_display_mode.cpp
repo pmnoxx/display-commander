@@ -109,9 +109,9 @@ std::vector<DxgiRate> ReadDxgiRates(const std::wstring& gdi_name) {
         return rates;
     }
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
-    for (UINT a = 0; factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++a) {
+    for (UINT a = 0; SUCCEEDED(factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf())); ++a) {
         Microsoft::WRL::ComPtr<IDXGIOutput> output;
-        for (UINT o = 0; adapter->EnumOutputs(o, output.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++o) {
+        for (UINT o = 0; SUCCEEDED(adapter->EnumOutputs(o, output.ReleaseAndGetAddressOf())); ++o) {
             DXGI_OUTPUT_DESC desc{};
             if (FAILED(output->GetDesc(&desc)) || _wcsicmp(desc.DeviceName, gdi_name.c_str()) != 0) {
                 continue;

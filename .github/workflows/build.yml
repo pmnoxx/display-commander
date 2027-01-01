@@ -133,7 +133,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -nE 's/.*set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ([0-9]+)\).*/\2/p' src/addons/display_commander/CMakeLists.txt | paste -sd. -)
-          awk -v tag="v$version" '/^## / { on = $2 == tag; next } on' RELEASE_NOTES.md > changes.md
+          # With the notes of the versions before it that were never released.
+          for previous in $(awk -v tag="v$version" '/^## / { if (on) print $2; if ($2 == tag) on = 1 }' RELEASE_NOTES.md); do
+            if gh release view "$previous" > /dev/null 2>&1; then break; fi
+          done
+          awk -v tag="v$version" -v end="$previous" '/^## / { if ($2 == end) exit; if (on) print "\n**Changes in " $2 "**:"; if ($2 == tag) on = 1; next } on && NF' RELEASE_NOTES.md > changes.md
           if [ ! -s changes.md ]; then
             echo "::error::RELEASE_NOTES.md has no entry for v$version"
             exit 1

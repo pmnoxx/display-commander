@@ -1,7 +1,9 @@
 name: Build addons
 
 # A push to main is only built. "Latest" is published
-#   - once a day, if the program has changed since the last time
+#   - when nothing was pushed for 1 day and the program has changed since the last time: every push to main starts the wait again
+#     cut-off: gh variable set RELEASE_PLAN -b "<YYYY-MM-DD> <commit>" releases that commit on that day (UTC), later pushes do not count
+#     no release: gh variable set RELEASE_PLAN -b hold, until gh variable delete RELEASE_PLAN
 #   - right away when the tag "latest" is moved: git push -f origin <commit>:refs/tags/latest
 #     (or with "Run workflow" on the Actions page)
 # A version that has no release yet gets one of its own (vX.Y.Z) at the same time.
@@ -14,7 +16,7 @@ on:
     branches: [ main, master ]
     paths-ignore: [ '**.md', 'docs/**', 'LICENSE', 'THIRD_PARTY_NOTICES.txt' ]
   schedule:
-    - cron: '17 17 * * *'
+    - cron: '17 5,11,17,23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,8 +26,12 @@ jobs:
   check:
     name: Publish?
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       publish: ${{ steps.check.outputs.publish }}
+      commit: ${{ steps.check.outputs.commit }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -35,13 +41,32 @@ jobs:
       - name: Check
         id: check
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PLAN: ${{ vars.RELEASE_PLAN }}
         run: |
           publish=false
+          commit=$GITHUB_SHA
           case "$GITHUB_EVENT_NAME $GITHUB_REF" in
             'push refs/tags/latest' | 'workflow_dispatch refs/heads/main') publish=true ;;
-            schedule*) git diff --quiet refs/tags/latest HEAD -- . ':!*.md' ':!docs' ':!.github' || publish=true ;;
+            schedule*)
+              read -r day planned <<< "$RELEASE_PLAN"
+              if [[ $planned =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$planned" refs/tags/latest; then
+                day=  # That plan is done
+              fi
+              if [ -z "$day" ]; then
+                pushed=$(gh run list --workflow build.yml --branch main --event push --limit 1 --json createdAt --jq '.[0].createdAt')
+                if [ -n "$pushed" ] && (( $(date +%s) - $(date -d "$pushed" +%s) >= 24 * 3600 )); then
+                  git diff --quiet refs/tags/latest HEAD -- . ':!*.md' ':!docs' ':!.github' || publish=true
+                fi
+              # Only from main, and never back to something older than "Latest".
+              elif [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && ! $day > $(date -u +%F) && $planned =~ ^[0-9a-f]{40}$ ]] \
+                && git merge-base --is-ancestor "$planned" HEAD && git merge-base --is-ancestor refs/tags/latest "$planned"; then
+                publish=true
+                commit=$planned
+              fi ;;
           esac
-          echo "publish=$publish" | tee -a "$GITHUB_OUTPUT"
+          printf 'publish=%s\ncommit=%s\n' "$publish" "$commit" | tee -a "$GITHUB_OUTPUT"
 
   build:
     name: Build (${{ matrix.arch }})
@@ -65,6 +90,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.check.outputs.commit }}
           submodules: recursive
 
       # vcvarsall instead of ilammy/msvc-dev-cmd and gha-setup-ninja (Node 20 only); it also puts VS's CMake and Ninja on PATH.
@@ -120,6 +146,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.commit }}
 
       - name: Download build artifacts
         uses: actions/download-artifact@v8
@@ -131,6 +159,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
         run: |
           version=$(sed -nE 's/.*set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ([0-9]+)\).*/\2/p' src/addons/display_commander/CMakeLists.txt | paste -sd. -)
           # With the notes of the versions before it that were never released.
@@ -142,13 +171,13 @@ jobs:
             echo "::error::RELEASE_NOTES.md has no entry for v$version"
             exit 1
           fi
-          printf '\n[All changes](https://github.com/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> changes.md
+          printf '\n[All changes](https://github.com/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_REPOSITORY" "$COMMIT" >> changes.md
           cat > latest.md << EOF
-          Newest build of Display Commander, renewed at most once a day.
+          Newest version of Display Commander.
 
           **Version in binaries**: $version.$GITHUB_RUN_NUMBER
 
-          **Commit**: $GITHUB_SHA
+          **Commit**: $COMMIT
 
           **Files**:
           - \`zzz_display_commander.addon64\` - 64-bit addon
@@ -158,10 +187,10 @@ jobs:
           EOF
           cat changes.md >> latest.md
           if ! gh release view "v$version" > /dev/null 2>&1; then
-            gh release create "v$version" artifacts/* --target "$GITHUB_SHA" --title "v$version" --notes-file changes.md --latest=false
+            gh release create "v$version" artifacts/* --target "$COMMIT" --title "v$version" --notes-file changes.md --latest=false
           fi
           gh release upload latest artifacts/* --clobber
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$COMMIT" -F force=true
           # GitHub shows the date of the first publishing: hide the release for a moment and publish it again.
           gh release edit latest --draft=true
           gh release edit latest --draft=false --latest --title "Latest (v$version)" --notes-file latest.md

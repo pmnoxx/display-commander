@@ -1,6 +1,6 @@
 [submodule "external/minhook"]
 	path = external/minhook
-	url = https://github.com/TsudaKageyu/minhook.git
+	url = https://github.com/pmnoxx/minhook.git
 [submodule "external/nvapi"]
 	path = external/nvapi
 	url = https://github.com/NVIDIA/nvapi

@@ -138,7 +138,7 @@ target_link_libraries(zzz_display_commander PRIVATE setupapi tdh advapi32 user32
 if(EXISTS "${_dc_repo_root}/external/minhook")
   set(MINHOOK_SOURCES
     ${_dc_repo_root}/external/minhook/src/buffer.c
-    ${CMAKE_CURRENT_LIST_DIR}/hooks/minhook_hook.c
+    ${_dc_repo_root}/external/minhook/src/hook.c
     ${_dc_repo_root}/external/minhook/src/trampoline.c
   )
   if(CMAKE_SIZEOF_VOID_P EQUAL 8)

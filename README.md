@@ -6,6 +6,24 @@ Display Commander is a ReShade addon that provides in-game control over display,
 
 **Latest stable release**: [Latest Release](https://github.com/pmnoxx/display-commander/releases) - Compatible with ReShade 6.6.2+
 
+## Installation
+
+**With [RHI](https://github.com/RankFTW/RHI) (easiest):** it installs and updates ReShade and Display Commander for all your games.
+
+1. Download and start [RHI](https://github.com/RankFTW/RHI/releases).
+2. Choose your game in the list.
+3. Under **Components**, click **Install** in the **Display Commander** row. RHI also installs ReShade if the game does not have it yet.
+4. Start the game, press the **Home** key to open ReShade, and choose the **DC** tab.
+
+**By hand:**
+
+1. Install [ReShade](https://reshade.me) **with full add-on support** for your game, version 6.6.2 or newer.
+2. Download `zzz_display_commander.addon64` (64-bit games) or `zzz_display_commander.addon32` (32-bit games) from the [latest release](https://github.com/pmnoxx/display-commander/releases/latest).
+3. Put the file into the folder of the game, next to ReShade's DLL.
+4. Start the game, press **Home** and choose the **DC** tab.
+
+What is new: [release notes](RELEASE_NOTES.md).
+
 ## Features
 
 ### Display & window
@@ -70,7 +88,7 @@ Need help or found a bug? [Create a GitHub issue](https://github.com/pmnoxx/disp
 
 Display Commander is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 
-See [CHANGELOG.md](CHANGELOG.md) for version history.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what is new and [CHANGELOG.md](CHANGELOG.md) for every change.
 
 ---
 

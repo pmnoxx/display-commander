@@ -377,6 +377,7 @@ inline const char* SleepStatusUnavailableReasonToString(SleepStatusUnavailableRe
 
 // Structures
 struct GlobalWindowState {
+    HWND hwnd = nullptr;  // the window all of this is about
     int desired_width = 0;
     int desired_height = 0;
     int target_x = 0;

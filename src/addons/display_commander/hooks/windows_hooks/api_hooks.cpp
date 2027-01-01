@@ -404,7 +404,7 @@ static bool IsWindowAtDisplayCommanderTarget(HWND hWnd) {
     if (hWnd != g_last_swapchain_hwnd.load() || !DisplayCommanderSizesWindow()) return false;
     const auto state = g_window_state.load();
     RECT rect{};
-    return state != nullptr && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
+    return state != nullptr && state->hwnd == hWnd && GetWindowRect(hWnd, &rect) != FALSE && rect.left == state->target_x
            && rect.top == state->target_y && rect.right - rect.left == state->target_w
            && rect.bottom - rect.top == state->target_h;
 }

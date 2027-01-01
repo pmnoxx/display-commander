@@ -17,8 +17,8 @@
 void ComputeDesiredSize(int display_width, int display_height, int& out_w, int& out_h);
 
 // First function: Calculate and update global window state
-void CalculateWindowState(HWND hwnd, const char* reason) {
-    if (hwnd == nullptr) return;
+bool CalculateWindowState(HWND hwnd, const char* reason) {
+    if (hwnd == nullptr) return false;
     ScopedPhysicalDpi physical;  // the display cache is in physical pixels
 
     // First, determine the target monitor using display cache (no
@@ -29,6 +29,7 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
 
     // Build a local snapshot to avoid readers observing partial state
     GlobalWindowState local_state;
+    local_state.hwnd = hwnd;
     local_state.reason = reason;
 
     // Get current styles
@@ -71,11 +72,11 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
     int target_display_index =
         ui::FindMonitorIndexByDeviceId(settings::g_mainTabSettings.selected_extended_display_device_id.GetValue());
     if (target_display_index < 0) {
-        target_display_index = 0;
         const HMONITOR window_monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         for (size_t i = 0; i < display_count; ++i) {
             if ((*displays)[i]->monitor_handle == window_monitor) target_display_index = static_cast<int>(i);
         }
+        if (target_display_index < 0) return false;
     }
 
     // Get current refresh rate from cache
@@ -115,7 +116,7 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
                                static_cast<DWORD>(local_state.new_ex_style))
             == FALSE) {
             LogWarnThrottled(10, "AdjustWindowRectEx failed for CalculateWindowState.");
-            return;
+            return false;
         }
         local_state.target_w = client_rect.right - client_rect.left;
         local_state.target_h = client_rect.bottom - client_rect.top;
@@ -167,7 +168,9 @@ void CalculateWindowState(HWND hwnd, const char* reason) {
 
         // Publish snapshot under a lightweight lock
         g_window_state.store(std::make_shared<GlobalWindowState>(local_state));
+        return true;
     }
+    return false;
 }
 
 namespace {
@@ -233,11 +236,11 @@ void ApplyWindowChange(HWND hwnd, const char* reason, bool force_apply) {
     }
 
     // First calculate the desired window state
-    CalculateWindowState(hwnd, reason);
+    if (!CalculateWindowState(hwnd, reason)) return;
 
     // Copy the calculated state into a local snapshot for consistent use
     auto window_state = g_window_state.load();
-    if (window_state) {
+    if (window_state && window_state->hwnd == hwnd) {
         auto s = *window_state;
 
         if (s.show_cmd == SW_SHOWMAXIMIZED) {

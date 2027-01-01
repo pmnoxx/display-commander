@@ -435,7 +435,9 @@ static sl::Result slDLSSGetOptimalSettings_Detour(const sl::DLSSOptions& options
         }
     }
 
-    const sl::Result result = slDLSSGetOptimalSettings_Original(modified_options, settings);
+    // shortcut: no overrides for a game with a newer, longer struct, our copy would cut it off. Update Streamline's headers then.
+    const bool newer = options.structVersion > sl::DLSSOptions{}.structVersion;
+    const sl::Result result = slDLSSGetOptimalSettings_Original(newer ? options : modified_options, settings);
 
     // Update g_ngx_parameters so DLSS Information tab shows values for Vulkan/Streamline (no NGX path).
     // Not the options: games ask for every mode to fill their menus.
@@ -528,7 +530,8 @@ static sl::Result slDLSSSetOptions_Detour(const sl::ViewportHandle& viewport, co
     // Update g_ngx_parameters so DLSS Information tab shows values for Vulkan/Streamline (no NGX path)
     UpdateNGXParamsFromDLSSOptions(modified_options);
 
-    return slDLSSSetOptions_Original(viewport, applied_any ? modified_options : options);
+    const bool newer = options.structVersion > sl::DLSSOptions{}.structVersion;  // see slDLSSGetOptimalSettings_Detour
+    return slDLSSSetOptions_Original(viewport, applied_any && !newer ? modified_options : options);
 }
 
 // slDLSSGSetOptions detour: observe requested mode/frames-to-generate. "Enabled" is decided by slDLSSGGetState.

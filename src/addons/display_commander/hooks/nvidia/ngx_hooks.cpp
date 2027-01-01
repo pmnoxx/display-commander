@@ -380,8 +380,9 @@ using NVSDK_NGX_D3D11_EvaluateFeature_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11
 
 // ProgressCallback_C: OutShouldCancel is pointer (C ABI)
 typedef void(NVSDK_CONV* PFN_NVSDK_NGX_ProgressCallback_C)(float InCurrentProgress, bool* OutShouldCancel);
-using NVSDK_NGX_D3D11_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device* InDevice);
-using NVSDK_NGX_D3D12_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D12Device* InDevice);
+// NVIDIA's DLL reads a second argument that its header does not have: without it the game crashes when it closes.
+using NVSDK_NGX_D3D11_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device* InDevice, void* second);
+using NVSDK_NGX_D3D12_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D12Device* InDevice, void* second);
 using NVSDK_NGX_D3D11_EvaluateFeature_C_pfn =
     NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11DeviceContext* InDevCtx, const NVSDK_NGX_Handle* InFeatureHandle,
                                   const NVSDK_NGX_Parameter* InParameters, PFN_NVSDK_NGX_ProgressCallback_C InCallback);
@@ -406,7 +407,7 @@ using NVSDK_NGX_VULKAN_Init_with_ProjectID_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(
     const wchar_t* InApplicationDataPath, VkInstance InInstance, VkPhysicalDevice InPD, VkDevice InDevice,
     PFN_vkGetInstanceProcAddr InGIPA, PFN_vkGetDeviceProcAddr InGDPA,
     const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo, NVSDK_NGX_Version InSDKVersion);
-using NVSDK_NGX_VULKAN_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(VkDevice InDevice);
+using NVSDK_NGX_VULKAN_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(VkDevice InDevice, void* second);
 using NVSDK_NGX_VULKAN_GetParameters_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(NVSDK_NGX_Parameter** OutParameters);
 /** D3D11/D3D12/Vulkan GetParameters share this signature (prime vtable after Init without per-API casts at call sites). */
 using NVSDK_NGX_GetParameters_Outlet_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(NVSDK_NGX_Parameter** OutParameters);
@@ -1635,25 +1636,25 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_Detour(ID3D12Graphic
 }
 
 // D3D12 Shutdown1 detour
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d12_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D12_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }
 
 // D3D11 Shutdown1 detour
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d11_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     CleanupNGXHandleTracking();
     if (NVSDK_NGX_D3D11_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }
@@ -1744,13 +1745,13 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Init_with_ProjectID_Detour(
     return NVSDK_NGX_Result_Fail;
 }
 
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.vulkan_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     CleanupNGXHandleTracking();
     if (NVSDK_NGX_VULKAN_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }

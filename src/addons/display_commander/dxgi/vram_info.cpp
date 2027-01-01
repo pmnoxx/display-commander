@@ -12,7 +12,8 @@ namespace dxgi {
 namespace {
 
 SRWLOCK g_vram_adapter_srwlock = SRWLOCK_INIT;
-Microsoft::WRL::ComPtr<IDXGIAdapter3> g_vram_adapter;
+// Never destroyed: released while the process ends, DXGI raises an exception and the game counts as crashed.
+Microsoft::WRL::ComPtr<IDXGIAdapter3>& g_vram_adapter = *new Microsoft::WRL::ComPtr<IDXGIAdapter3>;
 std::atomic<uint64_t> g_game_gpu{0};  // vendor ID in the upper half
 
 // Returns true if adapter was obtained (cached or newly created). Uses shared factory and caches the game's adapter.

@@ -1,7 +1,7 @@
 # Changelog
 
 ## v1.28.0
-- [bugfix] [critical] **Crashes at the start and at the end** - With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed.
+- [bugfix] [critical] **Crashes at the start and at the end** - With Display Commander installed twice, or switched off in ReShade's list of add-ons, a wrong box "ReShade Version Incompatible" came up at every start and the game crashed when it was closed. In rare cases, a game with the video memory shown on the OSD crashed when you closed it.
 - [bugfix] [critical] **Settings got lost** - After you had answered a game's "Really quit?" with no, nothing was saved any more and the game could freeze.
 - [bugfix] [performance] **Frozen at the start on a busy PC** - When something else used the whole processor while a game started, the game could stand still for a minute or longer.
 - [bugfix] **Short stutters** - Errors that a game or a mod handles by itself were treated like a crash, each time with a short stutter.

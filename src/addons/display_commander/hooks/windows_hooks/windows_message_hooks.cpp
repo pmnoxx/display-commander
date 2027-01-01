@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <sstream>
+#include <utility>
 #include "../../globals.hpp"
 #include "../../settings/advanced_tab_settings.hpp"
 #include "../../settings/experimental_tab_settings.hpp"  // For g_experimentalTabSettings
@@ -2424,7 +2425,21 @@ void Update() {
     if (g_last_swapchain_hwnd.load() == nullptr) {
         return;
     }
-    auto first_reshade_runtime = GetSelectedReShadeRuntime();
+    // ReShade's keys are read while the list of runtimes is locked: a runtime in it cannot be destroyed meanwhile.
+    std::array<bool, 256> reshade_down{};
+    if (g_global_frame_id.load() > 500) {
+        std::pair selected{GetSelectedReShadeRuntime(), &reshade_down};
+        EnumerateReShadeRuntimes(
+            [](size_t, reshade::api::effect_runtime* runtime, void* data) {
+                const auto& [wanted, down] = *static_cast<decltype(selected)*>(data);
+                if (runtime != wanted) return false;
+                for (int key = 0; key < 256; ++key) {
+                    if (was_ever_checked[key]) (*down)[key] = runtime->is_key_down(key);
+                }
+                return true;
+            },
+            &selected);
+    }
     // Update keyboard state using GetAsyncKeyState
     for (int vKey = 0; vKey < 256; ++vKey) {
         if (!was_ever_checked[vKey]) {
@@ -2433,9 +2448,7 @@ void Update() {
         // Use the original GetAsyncKeyState to get real keyboard state
         SHORT state = GetAsyncKeyState_Direct(vKey);
         if (g_injected_keys_down[vKey].load(std::memory_order_relaxed)) state |= static_cast<SHORT>(0x8000);
-        if (g_global_frame_id.load() > 500 && first_reshade_runtime != nullptr) {
-            state |= first_reshade_runtime->is_key_down(vKey) ? 0x8000 : 0;
-        }
+        if (reshade_down[vKey]) state |= static_cast<SHORT>(0x8000);
 
         // Check if key is currently down (high-order bit)
         bool is_down = (state & 0x8000) != 0;

@@ -304,6 +304,10 @@ bool ShouldSuppressMessage(HWND hWnd, UINT uMsg) {
             case WM_RBUTTONDOWN:
             case WM_MBUTTONDOWN:
             case WM_XBUTTONDOWN:
+            case WM_LBUTTONDBLCLK:
+            case WM_RBUTTONDBLCLK:
+            case WM_MBUTTONDBLCLK:
+            case WM_XBUTTONDBLCLK:
             case WM_MOUSEMOVE:
             case WM_MOUSEWHEEL:
             case WM_MOUSEHWHEEL:
@@ -792,11 +796,13 @@ BOOL WINAPI GetKeyboardState_Detour(PBYTE lpKeyState) {
         return result;
     }
 
-    // If keyboard input blocking is enabled and we got valid key state data
-    if (result && lpKeyState != nullptr && ShouldBlockKeyboardInput()) {
-        // Clear all key states to simulate no keys being pressed
-        // This effectively blocks keyboard input at the state level
-        memset(lpKeyState, 0, 256);  // 256 bytes for all virtual keys
+    const bool block_keyboard = result && ShouldBlockKeyboardInput();
+    const bool block_mouse = result && ShouldBlockMouseInput();
+    if (block_keyboard || block_mouse) {
+        for (int vk = 0; vk < 256; ++vk) {
+            const bool mouse_button = vk >= VK_LBUTTON && vk <= VK_XBUTTON2 && vk != VK_CANCEL;
+            if (mouse_button ? block_mouse : block_keyboard) lpKeyState[vk] = 0;
+        }
 
         // Log occasionally for debugging
         static std::atomic<int> clear_counter{0};
@@ -1248,6 +1254,15 @@ BOOL WINAPI UnhookWindowsHookEx_Detour(HHOOK hhk) {
     return UnhookWindowsHookEx_Original ? UnhookWindowsHookEx_Original(hhk) : UnhookWindowsHookEx(hhk);
 }
 
+// Only released buttons are left, so that none gets stuck. The same report can have movement and pressed buttons too.
+static void NeutralizeRawMouse(RAWMOUSE& mouse) {
+    const USHORT released = mouse.usButtonFlags
+                            & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP
+                               | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP);
+    mouse = {};
+    mouse.usButtonFlags = released;
+}
+
 // Hooked GetRawInputBuffer function
 UINT WINAPI GetRawInputBuffer_Detour(PRAWINPUT pData, PUINT pcbSize, UINT cbSizeHeader) {
     CALL_GUARD_NO_TS();
@@ -1259,7 +1274,7 @@ UINT WINAPI GetRawInputBuffer_Detour(PRAWINPUT pData, PUINT pcbSize, UINT cbSize
                                              : GetRawInputBuffer(pData, pcbSize, cbSizeHeader);
 
     // If input blocking is enabled and we got data, replace it
-    if (result > 0 && pData != nullptr && pcbSize != nullptr) {
+    if (result > 0 && result != static_cast<UINT>(-1) && pData != nullptr && pcbSize != nullptr) {
         // Replace blocked input data with harmless data
         PRAWINPUT current = pData;
         UINT processed_count = 0;
@@ -1331,24 +1346,7 @@ UINT WINAPI GetRawInputBuffer_Detour(PRAWINPUT pData, PUINT pcbSize, UINT cbSize
                         current->data.keyboard.ExtraInformation = 0;
                     }
                 } else if (current->header.dwType == RIM_TYPEMOUSE) {
-                    // Only block mouse DOWN events, allow UP events to clear stuck buttons
-                    if (current->data.mouse.usButtonFlags
-                        & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP
-                           | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP)) {
-                        // This is a mouse button UP event, don't block it
-                        should_replace = false;
-                    } else {
-                        // This is a mouse DOWN event or movement, block it
-                        current->header.dwType = RIM_TYPEMOUSE;
-                        // Preserve original size - don't modify it
-                        current->data.mouse.usFlags = 0;
-                        current->data.mouse.usButtonFlags = 0;
-                        current->data.mouse.usButtonData = 0;
-                        current->data.mouse.ulRawButtons = 0;
-                        current->data.mouse.lLastX = 0;
-                        current->data.mouse.lLastY = 0;
-                        current->data.mouse.ulExtraInformation = 0;
-                    }
+                    NeutralizeRawMouse(current->data.mouse);
                 }
             }
 
@@ -1541,23 +1539,7 @@ UINT WINAPI GetRawInputData_Detour(HRAWINPUT hRawInput, UINT uiCommand, LPVOID p
                     rawInput->data.keyboard.ExtraInformation = 0;
                 }
             } else if (rawInput->header.dwType == RIM_TYPEMOUSE && (test_block_mouse || ShouldBlockMouseInput())) {
-                // Only block mouse DOWN events, allow UP events to clear stuck buttons
-                if (rawInput->data.mouse.usButtonFlags
-                    & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP
-                       | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP)) {
-                    // This is a mouse button UP event, don't block it - let it pass through
-                } else {
-                    // This is a mouse DOWN event or movement, block it
-                    rawInput->header.dwType = RIM_TYPEMOUSE;
-                    // rawInput->header.dwSize = sizeof(RAWINPUT);
-                    rawInput->data.mouse.usFlags = 0;
-                    rawInput->data.mouse.usButtonFlags = 0;
-                    rawInput->data.mouse.usButtonData = 0;
-                    rawInput->data.mouse.ulRawButtons = 0;
-                    rawInput->data.mouse.lLastX = 0;
-                    rawInput->data.mouse.lLastY = 0;
-                    rawInput->data.mouse.ulExtraInformation = 0;
-                }
+                NeutralizeRawMouse(rawInput->data.mouse);
             } else {
                 g_hook_stats[HOOK_GetRawInputData].increment_unsuppressed();
             }

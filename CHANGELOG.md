@@ -51,6 +51,7 @@
 - [bugfix] [ui] **Folder buttons** - The buttons for the screenshots folder and the game folder open the right folder in all games.
 - [bugfix] [ui] **"Resolution" on the OSD** - The checkbox in the OSD settings did nothing while "Display Settings" was open.
 - [bugfix] [ui] **"Input Method" and "Hold Mode" of controller shortcuts** - A number typed into the "Input Method" slider could crash the game. "Hold Mode" is only shown for keys, for other targets it never did anything.
+- [bugfix] [compatibility] **Options that did nothing in some games** - Some games load the libraries of Windows or the graphics driver in a way that Display Commander did not notice. Without ReShade, hotkeys and window modes also work in games that show a start window first.
 - [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
 - [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander fill its log or search its lists each time. It no longer does. The open section "Reshade DLL" no longer lowers the FPS.
 

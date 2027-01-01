@@ -49,6 +49,7 @@
 - [bugfix] [settings] **"Per game folders"** - When you switch it on, every game keeps the settings it had. Games that are installed in a folder with the name "Game" no longer share their settings.
 - [bugfix] [settings] **Comments in settings files** - A comment behind a value in hotkeys.toml, chords.toml or global_overrides.toml does no harm any more.
 - [bugfix] [ui] **Folder buttons** - The buttons for the screenshots folder and the game folder open the right folder in all games.
+- [bugfix] [ui] **"Resolution" on the OSD** - The checkbox in the OSD settings did nothing while "Display Settings" was open.
 - [bugfix] [compatibility] **Names with letters that are not English** - Folders with such names open, and "Add Folder" for DLSS files creates them with the right name.
 - [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander fill its log or search its lists each time. It no longer does. The open section "Reshade DLL" no longer lowers the FPS.
 

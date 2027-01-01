@@ -64,27 +64,23 @@ std::wstring BuildFullAudioDeviceId(EDataFlow flow, const std::wstring& short_id
     return full;
 }
 
+using Microsoft::WRL::ComPtr;
+
+// COM for one call, on any thread; a thread that uses COM already keeps its mode.
+struct ComScope {
+    const HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ComScope() = default;
+    ~ComScope() {
+        if (SUCCEEDED(result)) CoUninitialize();
+    }
+    ComScope(const ComScope&) = delete;
+    ComScope& operator=(const ComScope&) = delete;
+};
+
 // Get Windows Runtime string functions from combase.dll
 bool GetWindowsRuntimeStringFunctions(WindowsCreateStringReference_pfn& createStringRef,
                                       WindowsDeleteString_pfn& deleteString, WindowsCreateString_pfn& createString,
                                       WindowsGetStringRawBuffer_pfn& getStringRawBuffer) {
-    static bool s_tried = false;
-    static bool s_success = false;
-    static WindowsCreateStringReference_pfn s_createStringRef = nullptr;
-    static WindowsDeleteString_pfn s_deleteString = nullptr;
-    static WindowsCreateString_pfn s_createString = nullptr;
-    static WindowsGetStringRawBuffer_pfn s_getStringRawBuffer = nullptr;
-
-    if (s_tried) {
-        createStringRef = s_createStringRef;
-        deleteString = s_deleteString;
-        createString = s_createString;
-        getStringRawBuffer = s_getStringRawBuffer;
-        return s_success;
-    }
-
-    s_tried = true;
-
     HMODULE combase_module = GetModuleHandleA("combase.dll");
     if (combase_module == nullptr) {
         combase_module = LoadLibraryA("combase.dll");
@@ -94,21 +90,19 @@ bool GetWindowsRuntimeStringFunctions(WindowsCreateStringReference_pfn& createSt
         return false;
     }
 
-    s_createStringRef = reinterpret_cast<WindowsCreateStringReference_pfn>(
+    const auto s_createStringRef = reinterpret_cast<WindowsCreateStringReference_pfn>(
         GetProcAddress(combase_module, "WindowsCreateStringReference"));
-    s_deleteString = reinterpret_cast<WindowsDeleteString_pfn>(GetProcAddress(combase_module, "WindowsDeleteString"));
-    s_createString = reinterpret_cast<WindowsCreateString_pfn>(GetProcAddress(combase_module, "WindowsCreateString"));
-    s_getStringRawBuffer =
+    const auto s_deleteString = reinterpret_cast<WindowsDeleteString_pfn>(GetProcAddress(combase_module, "WindowsDeleteString"));
+    const auto s_createString = reinterpret_cast<WindowsCreateString_pfn>(GetProcAddress(combase_module, "WindowsCreateString"));
+    const auto s_getStringRawBuffer =
         reinterpret_cast<WindowsGetStringRawBuffer_pfn>(GetProcAddress(combase_module, "WindowsGetStringRawBuffer"));
 
     if (s_createStringRef == nullptr || s_deleteString == nullptr || s_createString == nullptr
         || s_getStringRawBuffer == nullptr) {
         LogWarn("AudioPolicyConfig: Failed to load Windows Runtime string functions from combase.dll");
-        s_success = false;
         return false;
     }
 
-    s_success = true;
     createStringRef = s_createStringRef;
     deleteString = s_deleteString;
     createString = s_createString;
@@ -116,16 +110,8 @@ bool GetWindowsRuntimeStringFunctions(WindowsCreateStringReference_pfn& createSt
     return true;
 }
 
-IAudioPolicyConfigFactory* GetAudioPolicyConfigFactory() {
-    static IAudioPolicyConfigFactory* s_factory = nullptr;
-    static bool s_tried = false;
-
-    if (s_tried) {
-        return s_factory;
-    }
-
-    s_tried = true;
-
+// Only inside a ComScope: it must not outlive it.
+ComPtr<IAudioPolicyConfigFactory> GetAudioPolicyConfigFactory() {
     WindowsCreateStringReference_pfn createStringRef = nullptr;
     WindowsDeleteString_pfn deleteString = nullptr;
     WindowsCreateString_pfn createString = nullptr;
@@ -165,13 +151,15 @@ IAudioPolicyConfigFactory* GetAudioPolicyConfigFactory() {
         return nullptr;
     }
 
-    IAudioPolicyConfigFactory* factory = nullptr;
-    hr = ro_get_activation_factory(hClassName, __uuidof(IAudioPolicyConfigFactory), reinterpret_cast<void**>(&factory));
+    ComPtr<IAudioPolicyConfigFactory> factory;
+    hr = ro_get_activation_factory(hClassName, __uuidof(IAudioPolicyConfigFactory),
+                                   reinterpret_cast<void**>(factory.ReleaseAndGetAddressOf()));
     if (FAILED(hr)) {
         // Windows 10 before 21H2: the same methods under another id
         static constexpr IID kOlderFactory = {
             0x2a59116d, 0x6c4f, 0x45e0, {0xa7, 0x4f, 0x70, 0x7e, 0x3f, 0xef, 0x92, 0x58}};
-        hr = ro_get_activation_factory(hClassName, kOlderFactory, reinterpret_cast<void**>(&factory));
+        hr = ro_get_activation_factory(hClassName, kOlderFactory,
+                                       reinterpret_cast<void**>(factory.ReleaseAndGetAddressOf()));
     }
 
     deleteString(hClassName);
@@ -181,13 +169,12 @@ IAudioPolicyConfigFactory* GetAudioPolicyConfigFactory() {
         return nullptr;
     }
 
-    LogInfo("AudioPolicyConfig: Successfully acquired IAudioPolicyConfigFactory");
-    s_factory = factory;
-    return s_factory;
+    return factory;
 }
 
 std::wstring GetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow) {
-    IAudioPolicyConfigFactory* factory = GetAudioPolicyConfigFactory();
+    const ComScope com;
+    const ComPtr<IAudioPolicyConfigFactory> factory = GetAudioPolicyConfigFactory();
     if (factory == nullptr) {
         return std::wstring();
     }
@@ -220,7 +207,8 @@ std::wstring GetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow) {
 }
 
 bool SetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow, const std::wstring& device_id) {
-    IAudioPolicyConfigFactory* factory = GetAudioPolicyConfigFactory();
+    const ComScope com;
+    const ComPtr<IAudioPolicyConfigFactory> factory = GetAudioPolicyConfigFactory();
     if (factory == nullptr) {
         return false;
     }
@@ -264,19 +252,6 @@ bool SetPersistedDefaultEndpointForCurrentProcess(EDataFlow flow, const std::wst
 }  // namespace
 
 namespace {
-
-using Microsoft::WRL::ComPtr;
-
-// COM for one call, on any thread; a thread that uses COM already keeps its mode.
-struct ComScope {
-    const HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    ComScope() = default;
-    ~ComScope() {
-        if (SUCCEEDED(result)) CoUninitialize();
-    }
-    ComScope(const ComScope&) = delete;
-    ComScope& operator=(const ComScope&) = delete;
-};
 
 // Calls use(session, process id, manager) for the audio sessions on all output devices, as a game may play on another one than the
 // default device, until use returns false.

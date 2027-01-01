@@ -6,6 +6,7 @@
 
 // Libraries <Windows>
 #include <audiopolicy.h>
+#include <inspectable.h>
 #include <mmdeviceapi.h>
 #include <roapi.h>
 #include <winstring.h>
@@ -16,16 +17,8 @@
 // to keep the vtable layout compatible.
 interface DECLSPEC_UUID("ab3d4648-e242-459f-b02f-541c70306324") IAudioPolicyConfigFactory;
 
-interface IAudioPolicyConfigFactory {
+interface IAudioPolicyConfigFactory : public IInspectable {
    public:
-    // IInspectable (placeholders)
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__QueryInterface() = 0;
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__AddRef() = 0;
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__Release() = 0;
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__GetIids() = 0;
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__GetRuntimeClassName() = 0;
-    virtual HRESULT STDMETHODCALLTYPE __incomplete__GetTrustLevel() = 0;
-
     // Unused members (placeholder only - keep order/slots)
     virtual HRESULT STDMETHODCALLTYPE __incomplete__add_CtxVolumeChange() = 0;
     virtual HRESULT STDMETHODCALLTYPE __incomplete__remove_CtxVolumeChanged() = 0;

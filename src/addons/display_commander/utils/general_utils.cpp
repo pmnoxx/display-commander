@@ -320,7 +320,7 @@ std::string GetDLLProductNameUtf8(const std::wstring& dllPath) {
     UINT len = 0;
     if (!s_VerQueryValueW(buf.data(), sub_block, &p_block, &len) || !p_block || len < sizeof(wchar_t)) return {};
     const wchar_t* product = static_cast<const wchar_t*>(p_block);
-    size_t max_chars = len / sizeof(wchar_t);
+    size_t max_chars = len;  // texts are counted in characters
     size_t str_len = 0;
     while (str_len < max_chars && product[str_len] != L'\0') ++str_len;
     if (str_len == 0) return {};

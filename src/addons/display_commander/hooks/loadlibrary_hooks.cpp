@@ -140,12 +140,17 @@ static std::wstring ToLowerModuleName(LPCWSTR name) {
     return s;
 }
 
-static std::wstring ToLowerModuleName(LPCSTR name) {
-    if (!name || !*name) return std::wstring();
-    std::string n(name);
-    std::wstring w(n.begin(), n.end());
-    return ToLowerModuleName(w.c_str());
+static std::wstring FileNameToWide(LPCSTR name) {
+    const UINT code_page = AreFileApisANSI() ? CP_ACP : CP_OEMCP;
+    const int size = name != nullptr ? MultiByteToWideChar(code_page, 0, name, -1, nullptr, 0) : 0;
+    if (size <= 1) return {};
+    std::wstring wide(static_cast<size_t>(size), L'\0');
+    MultiByteToWideChar(code_page, 0, name, -1, wide.data(), size);
+    wide.pop_back();  // the terminating 0
+    return wide;
 }
+
+static std::wstring ToLowerModuleName(LPCSTR name) { return ToLowerModuleName(FileNameToWide(name).c_str()); }
 
 static bool IsDlssOverrideDllName(const std::wstring& lowerName) {
     for (const wchar_t* dll : k_dlss_dll_names) {
@@ -345,11 +350,6 @@ std::wstring ExtractModuleName(const std::wstring& fullPath) {
     return path.filename().wstring();
 }
 
-// Hooked LoadLibraryA function
-HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
-    CALL_GUARD_NO_TS();
-    const HMODULE load_caller = GetCallingDLL();
-    const std::string caller_str = GetCallerModulePathForLog(load_caller);
 // The caller gets the error of the failed load, whatever our log and clean-up do after it. To be declared first.
 struct LoadError {
     DWORD error = 0;
@@ -364,10 +364,15 @@ static bool IsOnlyForReading(DWORD flags) {
     return (flags & (LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)) != 0;
 }
 
-    std::string timestamp = GetCurrentTimestamp();
-    std::string dll_name = lpLibFileName ? lpLibFileName : "NULL";
-
+// Hooked LoadLibraryA function
+HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
+    CALL_GUARD_NO_TS();
     LoadError load_error;
+    const HMODULE load_caller = GetCallingDLL();
+    const std::string caller_str = GetCallerModulePathForLog(load_caller);
+    std::string timestamp = GetCurrentTimestamp();
+    std::string dll_name = lpLibFileName ? WideToNarrow(FileNameToWide(lpLibFileName)) : "NULL";
+
     const bool already_loaded = (lpLibFileName && GetModuleHandleA(lpLibFileName) != nullptr);
     if (!already_loaded) {
         LogInfo("[%s] LoadLibraryA called: %s (caller: %s)", timestamp.c_str(), dll_name.c_str(), caller_str.c_str());
@@ -378,8 +383,7 @@ static bool IsOnlyForReading(DWORD flags) {
     bool used_dlss_override = false;
 
     if (lpLibFileName) {
-        std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(FileNameToWide(lpLibFileName));
 
         if (!override_path.empty()) {
             // Check if override file exists
@@ -400,7 +404,7 @@ static bool IsOnlyForReading(DWORD flags) {
                                              : LoadLibraryA(lpLibFileName);
 
     if (result && used_dlss_override) {
-        RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
+        RecordDlssOverrideHandle(FileNameToWide(lpLibFileName), result);
     }
 
     if (result) {
@@ -409,7 +413,7 @@ static bool IsOnlyForReading(DWORD flags) {
                     result, caller_str.c_str());
         }
 
-        std::wstring module_name_wide(dll_name.begin(), dll_name.end());
+        std::wstring module_name_wide = FileNameToWide(lpLibFileName);
         ModuleInfo moduleInfo;
         FillModuleInfoFromHandle(result, module_name_wide, moduleInfo);
         LPVOID base_addr = moduleInfo.baseAddress;
@@ -443,11 +447,11 @@ HMODULE WINAPI LoadLibraryW_Direct(LPCWSTR lpLibFileName) {
 // Hooked LoadLibraryW function
 HMODULE WINAPI LoadLibraryW_Detour(LPCWSTR lpLibFileName) {
     CALL_GUARD_NO_TS();
+    LoadError load_error;
     const HMODULE load_caller = GetCallingDLL();
     const std::string caller_str = GetCallerModulePathForLog(load_caller);
     std::string timestamp = GetCurrentTimestamp();
     std::string dll_name = lpLibFileName ? WideToNarrow(lpLibFileName) : "NULL";
-    LoadError load_error;
 
     const bool already_loaded = (lpLibFileName && GetModuleHandleW(lpLibFileName) != nullptr);
     // Check for DLSS override
@@ -481,7 +485,7 @@ HMODULE WINAPI LoadLibraryW_Detour(LPCWSTR lpLibFileName) {
 
     if (result) {
 
-        std::wstring module_name_wide(dll_name.begin(), dll_name.end());
+        std::wstring module_name_wide = lpLibFileName;
         ModuleInfo moduleInfo;
         FillModuleInfoFromHandle(result, module_name_wide, moduleInfo);
         LPVOID base_addr = moduleInfo.baseAddress;
@@ -507,15 +511,15 @@ HMODULE WINAPI LoadLibraryW_Detour(LPCWSTR lpLibFileName) {
 // Hooked LoadLibraryExA function
 HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD dwFlags) {
     CALL_GUARD_NO_TS();
-    const HMODULE load_caller = GetCallingDLL();
-    const std::string caller_str = GetCallerModulePathForLog(load_caller);
-    std::string timestamp = GetCurrentTimestamp();
-    std::string dll_name = lpLibFileName ? lpLibFileName : "NULL";
     if (IsOnlyForReading(dwFlags)) {
         return LoadLibraryExA_Original ? LoadLibraryExA_Original(lpLibFileName, hFile, dwFlags)
                                        : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
     }
     LoadError load_error;
+    const HMODULE load_caller = GetCallingDLL();
+    const std::string caller_str = GetCallerModulePathForLog(load_caller);
+    std::string timestamp = GetCurrentTimestamp();
+    std::string dll_name = lpLibFileName ? WideToNarrow(FileNameToWide(lpLibFileName)) : "NULL";
 
 
     // Check for DLSS override
@@ -523,8 +527,7 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     bool used_dlss_override_exa = false;
 
     if (lpLibFileName) {
-        std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(FileNameToWide(lpLibFileName));
 
         if (!override_path.empty()) {
             // Check if override file exists
@@ -546,22 +549,14 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
                                                : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
 
     if (result && used_dlss_override_exa) {
-        RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
+        RecordDlssOverrideHandle(FileNameToWide(lpLibFileName), result);
     }
 
     if (result) {
         LogInfo("[%s] LoadLibraryExA success: %s -> HMODULE: 0x%p (caller: %s)", timestamp.c_str(), dll_name.c_str(),
                 result, caller_str.c_str());
 
-        std::wstring wideModuleName;
-        if (lpLibFileName) {
-            int wideLen = MultiByteToWideChar(CP_ACP, 0, lpLibFileName, -1, nullptr, 0);
-            if (wideLen > 0) {
-                wideModuleName.resize(wideLen - 1);
-                MultiByteToWideChar(CP_ACP, 0, lpLibFileName, -1, &wideModuleName[0], wideLen);
-            }
-        }
-        std::wstring module_name_wide = wideModuleName.empty() ? L"Unknown" : wideModuleName;
+        std::wstring module_name_wide = FileNameToWide(lpLibFileName);
         ModuleInfo moduleInfo;
         FillModuleInfoFromHandle(result, module_name_wide, moduleInfo);
         LPVOID base_addr = moduleInfo.baseAddress;
@@ -582,16 +577,16 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     }
 
     return result;
-    if (IsOnlyForReading(dwFlags)) {
-        return LoadLibraryExW_Original ? LoadLibraryExW_Original(lpLibFileName, hFile, dwFlags)
-                                       : LoadLibraryExW(lpLibFileName, hFile, dwFlags);
-    }
-    LoadError load_error;
 }
 
 // Hooked LoadLibraryExW function
 HMODULE WINAPI LoadLibraryExW_Detour(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags) {
     CALL_GUARD_NO_TS();
+    if (IsOnlyForReading(dwFlags)) {
+        return LoadLibraryExW_Original ? LoadLibraryExW_Original(lpLibFileName, hFile, dwFlags)
+                                       : LoadLibraryExW(lpLibFileName, hFile, dwFlags);
+    }
+    LoadError load_error;
     const HMODULE load_caller = GetCallingDLL();
     const std::string caller_str = GetCallerModulePathForLog(load_caller);
     std::string timestamp = GetCurrentTimestamp();
@@ -851,6 +846,10 @@ BOOL WINAPI FreeLibrary_Detour(HMODULE hLibModule) {
             Sleep(10);
             waited = TryAcquireSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock) != FALSE;
         }
+        // unregister_addon automatically unregisters all events and overlays registered by this addon
+        reshade::unregister_addon(hLibModule);
+        g_reshade_module.store(nullptr);
+        if (waited) ReleaseSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock);
         LogInfo("[FreeLibrary] ReShade unloaded Display Commander (0x%p)", hLibModule);
 
         return TRUE;
@@ -872,10 +871,6 @@ VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode
         LogInfo(
             "FreeLibraryAndExitThread: ReShade unloading Display Commander (0x%p) - unregistering addon and "
             "overlays first",
-        // unregister_addon automatically unregisters all events and overlays registered by this addon
-        reshade::unregister_addon(hLibModule);
-        g_reshade_module.store(nullptr);
-        if (waited) ReleaseSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock);
             hLibModule);
         // unregister_addon automatically unregisters all events and overlays registered by this addon
         reshade::unregister_addon(hLibModule);

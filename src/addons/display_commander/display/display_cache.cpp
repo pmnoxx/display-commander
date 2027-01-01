@@ -218,6 +218,7 @@ bool DisplayCache::Refresh() {
         // Add to snapshot
         new_displays.push_back(std::move(display_info));
     }
+    if (new_displays.empty()) return false;
     first_time_log = false;
 
     // Atomically swap the new displays data

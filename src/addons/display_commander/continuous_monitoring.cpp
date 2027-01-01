@@ -536,6 +536,7 @@ void ContinuousMonitoringThread() {
 
     auto start_time = utils::get_now_ns();
     LONGLONG last_cache_refresh_ns = start_time;
+    bool retry_cache_refresh = false;  // the last one failed, e.g. while a display was being unplugged
     LONGLONG last_60fps_update_ns = start_time;
     LONGLONG last_1s_update_ns = start_time;
 
@@ -564,11 +565,11 @@ void ContinuousMonitoringThread() {
             // Windows tells the game's window when a display changes; otherwise only while our settings can be seen.
             const bool displays_changed = display_commanderhooks::g_displays_changed.exchange(false);
             if (displays_changed
-                || (display_commanderhooks::ReShadeControlsCursor()
+                || ((retry_cache_refresh || display_commanderhooks::ReShadeControlsCursor())
                     && now_ns - last_cache_refresh_ns >= kMonitorDisplayCacheIntervalSec * utils::SEC_TO_NS)) {
                 g_continuous_monitoring_section.store("display_cache_refresh", std::memory_order_release);
                 if (displays_changed) LogInfo("A display or its mode has changed");
-                display_cache::g_displayCache.Refresh();
+                retry_cache_refresh = !display_cache::g_displayCache.Refresh();
                 last_cache_refresh_ns = now_ns;
             }
             g_continuous_monitoring_section.store("after_cache_refresh", std::memory_order_release);

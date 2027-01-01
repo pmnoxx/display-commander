@@ -618,6 +618,13 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
                 "Not in the list yet? Opens a new idea on GitHub in your browser, filled in with the game, GPU, Windows "
                 "and version info. Others can vote for it. Nothing is sent until you submit it there.");
         }
+        if (imgui.Button(ICON_FK_FILE " Release notes")) {
+            ShellExecuteA(nullptr, "open", "https://github.com/pmnoxx/display-commander/blob/main/RELEASE_NOTES.md",
+                          nullptr, nullptr, SW_SHOW);
+        }
+        if (imgui.IsItemHovered()) {
+            imgui.SetTooltipEx("Opens the most important changes of each version on GitHub in your browser.");
+        }
         imgui.Unindent();
     }
 }

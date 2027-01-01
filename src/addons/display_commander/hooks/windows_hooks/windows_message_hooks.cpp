@@ -134,7 +134,7 @@ IsDebuggerPresent_pfn IsDebuggerPresent_Original = nullptr;
 static std::atomic<bool> g_message_hooks_installed{false};
 
 // Cursor position tracking (similar to Reshade)
-static POINT s_last_cursor_position = {};
+POINT s_last_cursor_position = {};
 static RECT s_last_clip_cursor = {};
 // The clip this instance has in force right now: set when we apply one (ClipCursorToGameWindow, RestoreClipCursor)
 // or pass the game's call through; cleared when we release it. Empty = we own no clip.

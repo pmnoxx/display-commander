@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.27.0
+- [bugfix] [critical] **Crash with DLSS** - Games with DLSS could crash while they were closing, and some DirectX 11 games with DLSS crashed at the start. With your own DLSS files ("DLSS Override"), a game could crash later, and in games that load DLSS in an older way the files were not used.
+- [bugfix] [critical] **Settings got lost** - This happened after the settings file had been changed with some text editors, and when another program was using it while the game started.
+- [bugfix] [settings] **"Per game folders"** - When you switch it on, every game keeps the settings it had. Games that are installed in a folder with the name "Game" no longer share their settings.
+- [bugfix] [settings] **Comments in settings files** - A comment behind a value in hotkeys.toml, chords.toml or global_overrides.toml does no harm any more.
+- [bugfix] **Hotkey 1 or 0** - A hotkey that is only the key 1 or 0 is still there after a restart.
+- [bugfix] **FPS limit was half as high** - In games that check in every frame whether their window can be seen, the limit was half of what you had set and the FPS counter showed twice as much.
+- [bugfix] [compatibility] **Fullscreen with a window mode** - Games that choose a display for fullscreen no longer get an error, and games that ask on which display they are fullscreen always get an answer.
+- [bugfix] **Other windows of the game** - With a window mode, tool windows and other windows of a game can be maximized again.
+- [bugfix] [compatibility] **"High DPI scaling" of Windows** - Display Commander no longer replaces what you had set there for a game.
+- [bugfix] **No more wrong question about 4 GB** - Some 32-bit games that were closed normally got the question whether to let them use more memory, as if they had crashed.
+- [bugfix] **Screen saver** - "Prevent display sleep & screensaver" also stops the screen saver of Windows while you play with a controller.
+- [bugfix] [ui] **"Resolution" on the OSD** - The checkbox in the OSD settings did nothing while "Display Settings" was open.
+- [bugfix] [ui] **"Input Method" of controller shortcuts** - A number typed into this slider, or a wrong one in the settings file, could crash the game.
+- [bugfix] [compatibility] **Options that did nothing in some games** - Some games load the libraries of Windows or the graphics driver in a way that Display Commander did not notice.
+- [bugfix] [performance] **Short stutters** - Some games ask Windows for the same thing again and again, which made Display Commander read files or fill its log each time. It no longer does, also when the settings file cannot be written.
+- [bugfix] **Names with a percent sign** - Such a name of a folder, file or window could garble the log or crash the game.
+
 ## v1.26.0
 - [new feature] [ui] **Stuttering on the OSD** - The OSD can show how much of the last 5 seconds went into frames that took much longer than the others (2.5 times the average), like "Stuttering" in CapFrameX: tick "Stuttering %" in the OSD settings on the Main tab. 0% is smooth.
 - [bugfix] [ui] **"Late frames" on the OSD was wrong** - With some settings of the FPS limiter it showed 100% although the game easily kept up with the limit, and it showed 0% when the graphics card was late. It now counts the frames that came more than 10% later than the limit asks for, from the same frame times as the graph.

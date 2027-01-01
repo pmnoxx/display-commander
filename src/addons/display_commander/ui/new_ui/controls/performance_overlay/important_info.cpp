@@ -191,7 +191,7 @@ static void DrawImportantInfo_OverlayControls(display_commander::ui::IImGuiWrapp
         imgui.NextColumn();
 
         bool show_overlay_resolution = settings::g_mainTabSettings.show_overlay_resolution.GetValue();
-        if (imgui.Checkbox("Resolution", &show_overlay_resolution)) {
+        if (imgui.Checkbox("Resolution##osd", &show_overlay_resolution)) {
             settings::g_mainTabSettings.show_overlay_resolution.SetValue(show_overlay_resolution);
         }
         if (imgui.IsItemHovered()) {

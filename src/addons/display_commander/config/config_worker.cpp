@@ -58,7 +58,7 @@ void DisplayCommanderConfigManager::CompleteFlushLocked(uint64_t generation) {
 bool DisplayCommanderConfigManager::WriteTextAndReport(const std::string& text, const char* reason) {
     EnsureConfigFileExists();
     const std::filesystem::path path = display_commander::utils::Utf8ToFilesystemPath(config_path_);
-    const bool ok = display_commander::utils::WriteTextFileReplace(path, text, "Config");
+    const bool ok = !file_unreadable_ && display_commander::utils::WriteTextFileReplace(path, text, "Config");
     if (ok) {
         g_config_save_failure_path.store(nullptr);
         if (reason != nullptr && reason[0] != '\0') {
@@ -69,10 +69,10 @@ bool DisplayCommanderConfigManager::WriteTextAndReport(const std::string& text, 
     } else {
         g_config_save_failure_path.store(std::make_shared<const std::string>(config_path_));
         if (reason != nullptr && reason[0] != '\0') {
-            LogError("DisplayCommanderConfigManager: Failed to save config to %s (reason: %s)", config_path_.c_str(),
-                     reason);
+            LogErrorThrottled(10, "DisplayCommanderConfigManager: Failed to save config to %s (reason: %s)",
+                              config_path_.c_str(), reason);
         } else {
-            LogError("DisplayCommanderConfigManager: Failed to save config to %s", config_path_.c_str());
+            LogErrorThrottled(10, "DisplayCommanderConfigManager: Failed to save config to %s", config_path_.c_str());
         }
     }
     return ok;

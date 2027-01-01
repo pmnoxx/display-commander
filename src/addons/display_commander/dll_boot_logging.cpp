@@ -10,6 +10,7 @@
 // Libraries <standard C++>
 #include <cstdio>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -93,6 +94,18 @@ void LogForeignProxyScanAtBoot() {
     }
 }
 
+// A game without settings in its folder of "per game folders": those it had before, from the first folder that has some.
+static void CopyOldConfig(const std::filesystem::path& to, std::initializer_list<std::filesystem::path> from) {
+    std::error_code ec;
+    if (std::filesystem::exists(to / L"DisplayCommander.ini", ec)) return;
+    for (const std::filesystem::path& folder : from) {
+        if (!std::filesystem::is_regular_file(folder / L"DisplayCommander.ini", ec)) continue;
+        std::filesystem::create_directories(to, ec);
+        std::filesystem::copy_file(folder / L"DisplayCommander.ini", to / L"DisplayCommander.ini", ec);
+        return;
+    }
+}
+
 void ChooseAndSetDcConfigPath(HMODULE h_module) {
     std::wstring config_path_w;
     WCHAR module_path[MAX_PATH] = {};
@@ -118,6 +131,7 @@ void ChooseAndSetDcConfigPath(HMODULE h_module) {
                     game_name = L"Game";
                 }
                 config_path_w = (base / L"Games" / game_name).wstring();
+                CopyOldConfig(config_path_w, {base / L"Games" / GetGameFolderFromProcess().filename(), GetGameFolderFromProcess()});
             }
         }
         if (config_path_w.empty() &&

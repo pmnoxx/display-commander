@@ -133,11 +133,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -nE 's/.*set\(DISPLAY_COMMANDER_VERSION_(MAJOR|MINOR|PATCH) ([0-9]+)\).*/\2/p' src/addons/display_commander/CMakeLists.txt | paste -sd. -)
-          awk -v tag="v$version" '/^## / { on = $2 == tag; next } on' CHANGELOG.md > changes.md
+          awk -v tag="v$version" '/^## / { on = $2 == tag; next } on' RELEASE_NOTES.md > changes.md
           if [ ! -s changes.md ]; then
-            echo "::error::CHANGELOG.md has no entry for v$version"
+            echo "::error::RELEASE_NOTES.md has no entry for v$version"
             exit 1
           fi
+          printf '\n[All changes](https://github.com/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> changes.md
           cat > latest.md << EOF
           Newest build of Display Commander, renewed at most once a day.
 

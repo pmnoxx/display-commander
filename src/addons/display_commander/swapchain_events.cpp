@@ -405,7 +405,7 @@ void HandleOnPresentEnd() {
 // Frame generation that tells us nothing (FSR, XeSS): shown frames per frame of the game, counted.
 static std::atomic<uint32_t> g_shown_frames{0};
 static std::atomic<int> g_measured_fg_mode{kDlssGFgModeOff};
-static std::atomic<LONGLONG> g_measured_fg_mode_ns{0};
+static std::atomic<LONGLONG> g_measured_fg_mode_ns{0};  // last frame of the game
 
 int GetMeasuredFgMode() {
     // Without new frames of the game (no Reflex markers in menus, for example) the last result says nothing.
@@ -417,6 +417,11 @@ static void MeasureFgMode(LONGLONG now_ns) {
     constexpr uint32_t kFrames = 30;
     static uint32_t frames = 0;
     static uint32_t shown_before = 0;
+    if (now_ns - g_measured_fg_mode_ns.exchange(now_ns) >= utils::SEC_TO_NS) {  // the game made no frames meanwhile
+        frames = 0;
+        shown_before = g_shown_frames.load();
+        return;
+    }
     if (++frames < kFrames) {
         return;
     }
@@ -429,7 +434,6 @@ static void MeasureFgMode(LONGLONG now_ns) {
     if (std::abs(ratio - static_cast<float>(multiplier)) < 0.15f) {
         g_measured_fg_mode = multiplier >= 2 && multiplier <= 6 ? multiplier : kDlssGFgModeOff;
     }
-    g_measured_fg_mode_ns = now_ns;
 }
 
 void RecordFrameTime() {
@@ -928,10 +932,10 @@ void HandleFpsLimiterPost(bool from_present_detour, bool frame_generation_aware 
         CALL_GUARD(now);
         LONGLONG sleep_until_ns = g_post_sleep_ns.load();
         if (sleep_until_ns > now) {
-            constexpr LONGLONG k_fps_limiter_max_wait_ns = 100 * utils::NS_TO_MS;
+            constexpr LONGLONG k_fps_limiter_max_wait_ns = 1100 * utils::NS_TO_MS;
             if (sleep_until_ns - now > k_fps_limiter_max_wait_ns) {
                 sleep_until_ns = now + k_fps_limiter_max_wait_ns;
-                LogWarn("[FPS limiter] Post-sleep capped at 100 ms (requested wait was longer); timing may be off.");
+                LogWarn("[FPS limiter] Post-sleep capped at 1100 ms (requested wait was longer); timing may be off.");
             }
             utils::wait_until_ns(sleep_until_ns);
             g_onpresent_sync_post_sleep_ns.store(sleep_until_ns - now);
@@ -1366,11 +1370,12 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
                     if (ideal_frame_start_ns - post_sleep_ns > start_time_ns) {
                         // On time - sleep until calculated time (ensures we sleep for pre_sleep_ns)
                         LONGLONG wait_target_ns = ideal_frame_start_ns - post_sleep_ns;
-                        constexpr LONGLONG k_fps_limiter_max_wait_ns = 100 * utils::NS_TO_MS;
+                        constexpr LONGLONG k_fps_limiter_max_wait_ns = 1100 * utils::NS_TO_MS;  // 10 FPS with 6x frame generation: 600 ms
                         if (wait_target_ns - start_time_ns > k_fps_limiter_max_wait_ns) {
                             wait_target_ns = start_time_ns + k_fps_limiter_max_wait_ns;
+                            ideal_frame_start_ns = wait_target_ns + post_sleep_ns;  // or the next ones add up
                             LogWarn(
-                                "[FPS limiter] Pre-sleep capped at 100 ms (requested wait was longer); timing may be "
+                                "[FPS limiter] Pre-sleep capped at 1100 ms (requested wait was longer); timing may be "
                                 "off.");
                         }
                         utils::wait_until_ns(wait_target_ns);

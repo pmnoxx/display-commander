@@ -231,8 +231,8 @@ bool IsFpsLimiterSiteEligible(FpsLimiterCallSite site, uint64_t timestamp_ns) {
     if (last == 0) {
         return false;
     }
-    const uint64_t delta_ns = timestamp_ns - last;
-    return delta_ns <= static_cast<uint64_t>(utils::SEC_TO_NS);
+    // Signed: another thread may have been here after timestamp_ns was taken.
+    return static_cast<int64_t>(timestamp_ns - last) <= utils::SEC_TO_NS;
 }
 
 }  // namespace
@@ -344,22 +344,22 @@ bool IsNativeFramePacingInSync() {
     const uint64_t now_ns = static_cast<uint64_t>(utils::get_now_ns());
     const uint64_t reflex_ts =
         g_fps_limiter_last_timestamp_ns[static_cast<size_t>(FpsLimiterCallSite::reflex_marker)].load();
-    if (reflex_ts != 0 && (now_ns - reflex_ts) <= static_cast<uint64_t>(utils::SEC_TO_NS)) {
+    if (reflex_ts != 0 && static_cast<int64_t>(now_ns - reflex_ts) <= utils::SEC_TO_NS) {
         return true;
     }
     const uint64_t reflex_vk_nvll_ts =
         g_fps_limiter_last_timestamp_ns[static_cast<size_t>(FpsLimiterCallSite::reflex_marker_vk_nvll)].load();
-    if (reflex_vk_nvll_ts != 0 && (now_ns - reflex_vk_nvll_ts) <= static_cast<uint64_t>(utils::SEC_TO_NS)) {
+    if (reflex_vk_nvll_ts != 0 && static_cast<int64_t>(now_ns - reflex_vk_nvll_ts) <= utils::SEC_TO_NS) {
         return true;
     }
     const uint64_t reflex_vk_loader_ts =
         g_fps_limiter_last_timestamp_ns[static_cast<size_t>(FpsLimiterCallSite::reflex_marker_vk_loader)].load();
-    if (reflex_vk_loader_ts != 0 && (now_ns - reflex_vk_loader_ts) <= static_cast<uint64_t>(utils::SEC_TO_NS)) {
+    if (reflex_vk_loader_ts != 0 && static_cast<int64_t>(now_ns - reflex_vk_loader_ts) <= utils::SEC_TO_NS) {
         return true;
     }
     const uint64_t reflex_pclstats_ts =
         g_fps_limiter_last_timestamp_ns[static_cast<size_t>(FpsLimiterCallSite::reflex_marker_pclstats_etw)].load();
-    if (reflex_pclstats_ts != 0 && (now_ns - reflex_pclstats_ts) <= static_cast<uint64_t>(utils::SEC_TO_NS)) {
+    if (reflex_pclstats_ts != 0 && static_cast<int64_t>(now_ns - reflex_pclstats_ts) <= utils::SEC_TO_NS) {
         return true;
     }
     return false;

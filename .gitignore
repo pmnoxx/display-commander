@@ -124,6 +124,7 @@ docs-private
 # ROOT
 !THIRD_PARTY_NOTICES.txt
 !CHANGELOG.md
+!RELEASE_NOTES.md
 !CMakeLists.txt
 !CMakePresets.json
 !README.md

@@ -186,7 +186,6 @@ void RegisterPublicModules() {
         spec.on_uninstall_api_hooks_fn = &controller::OnUninstallApiHooks;
         spec.draw_tab_fn = &controller::DrawTab;
         spec.on_library_loaded_fn = &controller::OnLibraryLoaded;
-        spec.reshade_present_before_fn = &controller::OnReshadePresentBefore;
 
         ModuleEntry entry{};
         entry.descriptor = spec.descriptor;

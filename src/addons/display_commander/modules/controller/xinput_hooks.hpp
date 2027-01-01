@@ -38,17 +38,11 @@ void SetControllerModuleOn(bool on);
 // Once a second: the blocking on the Main tab also works without the Controller module.
 void InstallXInputHooksForBlocking();
 
-// Ensures XInputSetState_Direct is set (for vibration test). Loads an XInput DLL if the game has not loaded one yet.
-void EnsureXInputSetStateForTest();
-
 // True if at least one XInput module has been hooked (e.g. xinput1_3.dll)
 bool IsXInputHooksInstalled();
 
 // Number of game calls to XInputGetState(dwUserIndex=0) seen by the detour (0 = game may use WGI/other API)
 std::uint64_t GetXInputGetStateUserIndexZeroCallCount();
-
-// Last duration (ns) of XInputGetState_Detour_Impl when dwUserIndex=0; 0 if not yet measured
-std::uint64_t GetXInputGetStateUserIndexZeroLastDurationNs();
 
 // Helper: apply stick mapping and center calibration (reads all params from shared_state)
 void ApplyThumbstickProcessing(

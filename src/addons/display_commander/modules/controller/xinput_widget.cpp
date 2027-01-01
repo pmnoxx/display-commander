@@ -29,10 +29,6 @@
 
 namespace display_commander::widgets::xinput_widget {
 
-namespace {
-constexpr uint64_t VIBRATION_TEST_DURATION_NS = 10ULL * 1000000000ULL;  // 10 seconds
-}
-
 // Monotonic time in ms (QPC via utils::get_time_ns; uses QPC original when time-slowdown is active).
 static ULONGLONG GetMonotonicTimeMs() {
     const LONGLONG ns = utils::get_time_ns();
@@ -85,20 +81,6 @@ void XInputWidget::OnDraw(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.CollapsingHeader("Settings", 0)) {
         imgui.Indent();
         DrawSettings(imgui);
-        imgui.Unindent();
-    }
-    imgui.Spacing();
-
-    if (imgui.CollapsingHeader("Event Counters", 0)) {
-        imgui.Indent();
-        DrawEventCounters(imgui);
-        imgui.Unindent();
-    }
-    imgui.Spacing();
-
-    if (imgui.CollapsingHeader("Vibration Test", 0)) {
-        imgui.Indent();
-        DrawVibrationTest(imgui);
         imgui.Unindent();
     }
     imgui.Spacing();
@@ -439,113 +421,6 @@ void XInputWidget::DrawSettings(display_commander::ui::IImGuiWrapper& imgui) {
     if (imgui.IsItemHovered()) {
         imgui.SetTooltipEx("Reset vibration amplification to 100%% (normal)");
     }
-}
-
-void XInputWidget::DrawEventCounters(display_commander::ui::IImGuiWrapper& imgui) {
-    uint64_t total_events = g_shared_state->total_events.load();
-
-    imgui.Text("Total Events: %llu", total_events);
-
-    imgui.Spacing();
-    imgui.Separator();
-    imgui.TextColored(::ui::colors::TEXT_DEFAULT, "XInput Call Rate (Smooth)");
-
-    // Display smooth call rate for XInputGetState
-    uint64_t getstate_update_ns = g_shared_state->xinput_getstate_update_ns.load();
-    if (getstate_update_ns > 0) {
-        double getstate_rate_hz = 1000000000.0 / getstate_update_ns;  // Convert ns to Hz
-        imgui.Text("XInputGetState Rate: %.1f Hz (%.2f ms)", getstate_rate_hz, getstate_update_ns / 1000000.0);
-    } else {
-        imgui.TextColored(::ui::colors::TEXT_DIMMED, "XInputGetState Rate: No data");
-    }
-
-    // Last XInputGetState(0) call duration (only tracked for dwUserIndex == 0)
-    const std::uint64_t getstate0_last_duration_ns =
-        display_commanderhooks::GetXInputGetStateUserIndexZeroLastDurationNs();
-    if (getstate0_last_duration_ns > 0) {
-        imgui.Text("XInputGetState(0) last duration: %.3f ms",
-                   static_cast<double>(getstate0_last_duration_ns) / 1000000.0);
-    }
-
-    // Display smooth call rate for XInputGetStateEx
-    uint64_t getstateex_update_ns = g_shared_state->xinput_getstateex_update_ns.load();
-    if (getstateex_update_ns > 0) {
-        double getstateex_rate_hz = 1000000000.0 / getstateex_update_ns;  // Convert ns to Hz
-        imgui.Text("XInputGetStateEx Rate: %.1f Hz (%.2f ms)", getstateex_rate_hz, getstateex_update_ns / 1000000.0);
-    } else {
-        imgui.TextColored(::ui::colors::TEXT_DIMMED, "XInputGetStateEx Rate: No data");
-    }
-
-    imgui.Spacing();
-    imgui.Separator();
-
-    // Reset button
-    if (imgui.Button("Reset Counters")) {
-        g_shared_state->total_events.store(0);
-        g_shared_state->button_events.store(0);
-        g_shared_state->stick_events.store(0);
-        g_shared_state->trigger_events.store(0);
-        g_shared_state->xinput_getstate_update_ns.store(0);
-        g_shared_state->xinput_getstateex_update_ns.store(0);
-        g_shared_state->last_xinput_call_time_ns.store(0);
-    }
-}
-
-void XInputWidget::DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui) {
-    imgui.Text("Test controller vibration motors:");
-    imgui.Spacing();
-
-    if (const uint64_t start_ns = vibration_test_start_ns_.load(); start_ns != 0) {
-        const float elapsed_s = static_cast<float>(utils::get_now_ns() - start_ns) / 1e9f;
-        const float remaining_s = (std::max)(static_cast<float>(VIBRATION_TEST_DURATION_NS) / 1e9f - elapsed_s, 0.0f);
-        imgui.TextColored(::ui::colors::TEXT_DIMMED, "Stopping in %.1f s (auto-stop)", remaining_s);
-        imgui.Spacing();
-    }
-
-    // Show current controller selection
-    imgui.Text("Testing Controller: %d", selected_controller_);
-    imgui.Spacing();
-
-    // Left motor test
-    if (imgui.Button("Test Left Motor", ImVec2(120, 30))) {
-        TestMotors(65535, 0);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Test the left (low-frequency) vibration motor");
-    }
-
-    imgui.SameLine();
-
-    // Right motor test
-    if (imgui.Button("Test Right Motor", ImVec2(120, 30))) {
-        TestMotors(0, 65535);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Test the right (high-frequency) vibration motor");
-    }
-
-    imgui.Spacing();
-
-    // Stop vibration
-    if (imgui.Button("Stop Vibration", ImVec2(120, 30))) {
-        StopVibration();
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Stop the vibration test");
-    }
-
-    imgui.SameLine();
-
-    // Test both motors
-    if (imgui.Button("Test Both Motors", ImVec2(120, 30))) {
-        TestMotors(65535, 65535);
-    }
-    if (imgui.IsItemHovered()) {
-        imgui.SetTooltipEx("Test both vibration motors simultaneously");
-    }
-
-    imgui.Spacing();
-    imgui.TextColored(::ui::colors::TEXT_DIMMED, "Note: Vibration auto-stops after 10 s, or use Stop to end early.");
 }
 
 void XInputWidget::DrawControllerSelector(display_commander::ui::IImGuiWrapper& imgui) {
@@ -1333,54 +1208,6 @@ void UpdateXInputState(DWORD user_index, const XINPUT_STATE* state) {
     shared_state->controller_connected[user_index] = ControllerState::Connected;
     shared_state->last_packet_numbers[user_index] = state->dwPacketNumber;
     shared_state->last_update_times[user_index] = GetMonotonicTimeMs();
-
-    // Increment event counters
-    shared_state->total_events.fetch_add(1);
-}
-
-void IncrementEventCounter(const std::string& event_type) {
-    auto shared_state = XInputWidget::GetSharedState();
-    if (!shared_state) return;
-
-    if (event_type == "button") {
-        shared_state->button_events.fetch_add(1);
-    } else if (event_type == "stick") {
-        shared_state->stick_events.fetch_add(1);
-    } else if (event_type == "trigger") {
-        shared_state->trigger_events.fetch_add(1);
-    }
-}
-
-// Vibration test functions
-void XInputWidget::TestMotors(WORD left, WORD right) {
-    if (vibration_test_controller_ != selected_controller_) StopVibration();
-
-    display_commanderhooks::EnsureXInputSetStateForTest();
-    XINPUT_VIBRATION vibration = {left, right};
-    const DWORD result = display_commanderhooks::XInputSetState_Detour(selected_controller_, &vibration);
-    if (result != ERROR_SUCCESS) {
-        LogWarn("Vibration test: controller %d does not vibrate, error %lu", selected_controller_, result);
-        return;
-    }
-    vibration_test_controller_ = selected_controller_;
-    vibration_test_start_ns_ = utils::get_now_ns();
-    LogInfo("Vibration test: controller %d, motors %u and %u", selected_controller_, left, right);
-}
-
-void XInputWidget::StopVibration() {
-    if (vibration_test_start_ns_.exchange(0) == 0) return;
-
-    XINPUT_VIBRATION vibration = {};
-    const DWORD result = display_commanderhooks::XInputSetState_Detour(vibration_test_controller_, &vibration);
-    LogInfo("Vibration test: controller %d stopped, result %lu", vibration_test_controller_, result);
-}
-
-void XInputWidget::OnPresent() {
-    if (!g_xinput_widget) return;
-    const uint64_t start_ns = g_xinput_widget->vibration_test_start_ns_.load();
-    if (start_ns != 0 && utils::get_now_ns() - start_ns >= VIBRATION_TEST_DURATION_NS) {
-        g_xinput_widget->StopVibration();
-    }
 }
 
 void XInputWidget::TakeRequestedScreenshot(reshade::api::effect_runtime* runtime) {

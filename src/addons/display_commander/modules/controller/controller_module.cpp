@@ -53,8 +53,6 @@ void OnDisabled() {
 
 void OnUninstallApiHooks() { UninstallWindowsGamingInputHooksForController(); }
 
-void OnReshadePresentBefore() { display_commander::widgets::xinput_widget::XInputWidget::OnPresent(); }
-
 void OnLibraryLoaded(HMODULE h_module, const wchar_t* module_path_lower) {
     if (!modules::IsModuleEnabled("controller") || h_module == nullptr || module_path_lower == nullptr) {
         return;

@@ -47,13 +47,6 @@ struct XInputSharedState {
     std::array<ControllerState, XUSER_MAX_COUNT> controller_connected;
     std::array<DWORD, XUSER_MAX_COUNT> last_packet_numbers;
 
-    // Event counters
-    std::atomic<uint64_t> total_events{0};
-    std::atomic<uint64_t> button_events{0};
-    std::atomic<uint64_t> stick_events{0};
-    std::atomic<uint64_t> trigger_events{0};
-
-
     std::atomic<bool> trigger_screenshot{false};
     std::atomic<bool> ui_overlay_open{false};
 
@@ -145,10 +138,8 @@ struct XInputSharedState {
     // Thread safety
     mutable SRWLOCK state_lock = SRWLOCK_INIT;
 
-    // XInput call timing tracking for smooth rate calculation
+    // Last XInputGetState of the game for controller 0 (debug pipe)
     std::atomic<uint64_t> last_xinput_call_time_ns{0};
-    std::atomic<uint64_t> xinput_getstate_update_ns{0};
-    std::atomic<uint64_t> xinput_getstateex_update_ns{0};
 };
 
 // XInput widget class
@@ -169,9 +160,6 @@ class XInputWidget {
     /** Draw the XInput settings panel if `InitializeXInputWidget` has run; no-op otherwise. */
     static void DrawIfReady(display_commander::ui::IImGuiWrapper& imgui);
 
-    /** Every frame, also with the tab closed: ends the vibration test after 10 s. */
-    static void OnPresent();
-
     /**
      * Takes the screenshot of the shortcut. Called in ReShade's overlay event: the effects are drawn and the overlay
      * is not, as with ReShade's own screenshot key.
@@ -183,16 +171,10 @@ class XInputWidget {
     bool is_initialized_ = false;
     int selected_controller_ = 0;
 
-    // Vibration test: start time in ns (0 = not running) and controller
-    std::atomic<uint64_t> vibration_test_start_ns_{0};
-    int vibration_test_controller_ = 0;
-
     // UI helper functions (all take ImGui wrapper for ReShade/standalone)
     void DrawControllerSelector(display_commander::ui::IImGuiWrapper& imgui);
     void DrawControllerState(display_commander::ui::IImGuiWrapper& imgui);
     void DrawSettings(display_commander::ui::IImGuiWrapper& imgui);
-    void DrawEventCounters(display_commander::ui::IImGuiWrapper& imgui);
-    void DrawVibrationTest(display_commander::ui::IImGuiWrapper& imgui);
     void DrawButtonStates(display_commander::ui::IImGuiWrapper& imgui, const XINPUT_GAMEPAD& gamepad);
     void DrawStickStates(display_commander::ui::IImGuiWrapper& imgui, const XINPUT_GAMEPAD& gamepad);
     void DrawStickStatesExtended(display_commander::ui::IImGuiWrapper& imgui, float left_min_in, float left_max_in,
@@ -209,10 +191,6 @@ class XInputWidget {
     void LoadSettings();
     void SaveSettings();
 
-    // Vibration test functions
-    void TestMotors(WORD left, WORD right);
-    void StopVibration();
-
     // Global shared state
     static std::shared_ptr<XInputSharedState> g_shared_state;
 };
@@ -222,6 +200,5 @@ void InitializeXInputWidget();
 
 // Global functions for hooks to use
 void UpdateXInputState(DWORD user_index, const XINPUT_STATE* state);
-void IncrementEventCounter(const std::string& event_type);
 
 }  // namespace display_commander::widgets::xinput_widget

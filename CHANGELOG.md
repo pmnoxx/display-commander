@@ -24,6 +24,7 @@
 - [bugfix] **FPS limit 1% off** - On PCs where Windows uses another clock ("useplatformclock") the FPS limiter and the FPS counter were a little wrong.
 - [bugfix] [compatibility] **Settings of ReShade** - Display Commander changed ReShade's screenshot folder and update check back at every start, and could cut off long lists of shader folders. It leaves them alone now.
 - [ui] **Autofire is gone** - The "Autofire Settings" in the Controller tab have been removed.
+- [ui] **"Vibration Test" and "Event Counters" are gone** - Both have been removed from the Controller tab. "Vibration Amplification" stays.
 - [ui] **"Use Streamline proxy for FPS limiter" is gone** - This option for the FPS limiter preset "Custom" never had an effect.
 - [bugfix] **Default shortcuts with the Home button** - "Enable Default Gamepad Chords" was ticked, but the shortcuts only worked with "Enable Gamepad Remapping" ticked too. They work by themselves now: Home shows and hides Display Commander, Home + Menu the OSD, Home + View takes a screenshot. Untick "Enable Default Gamepad Chords" in the Controller tab if you do not want them.
 - [bugfix] **Back to "No changes"** - When you set "Window Mode" back to "No changes", the game gets its title bar, size and place back. The window stayed borderless until the next start.

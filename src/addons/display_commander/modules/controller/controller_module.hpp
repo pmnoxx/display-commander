@@ -13,8 +13,6 @@ void OnDisabled();
 void OnUninstallApiHooks();
 /** Re-scan for already-loaded XInput DLLs (e.g. after first HWND / present). No-op if the Controller module is disabled. */
 void OnLibraryLoaded(HMODULE h_module, const wchar_t* module_path_lower);
-/** ReShade present-before path (module registry); runs only when Controller is enabled. */
-void OnReshadePresentBefore();
 void DrawTab(display_commander::ui::IImGuiWrapper& imgui, reshade::api::effect_runtime* runtime);
 
 }  // namespace modules::controller

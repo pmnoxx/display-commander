@@ -23,7 +23,6 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,9 +33,6 @@
 #endif
 
 namespace display_commanderhooks {
-
-// For the vibration test when the game uses no XInput
-static XInputSetState_pfn XInputSetState_Direct = nullptr;
 
 // Hook state
 static std::atomic<bool> g_xinput_hooks_installed{false};
@@ -64,9 +60,6 @@ static std::array<std::atomic<XInputSetState_pfn>, XUSER_MAX_COUNT> g_vibrating 
 // Number of XInputGetState_Detour_Impl calls with dwUserIndex == 0 (game polling controller 0)
 static std::atomic<std::uint64_t> g_getstate_userindex0_calls{0};
 
-// Last XInputGetState_Detour_Impl duration (ns) when dwUserIndex == 0; 0 if not yet measured
-static std::atomic<std::uint64_t> g_getstate_userindex0_last_duration_ns{0};
-
 // xinput9_1_0.dll of Windows asks xinput1_4.dll: only the game's own call counts, or everything would be done twice
 // (A and B swapped back, for example).
 struct XInputCall {
@@ -80,21 +73,6 @@ struct XInputCall {
     XInputCall& operator=(const XInputCall&) = delete;
 };
 thread_local bool XInputCall::s_running = false;
-
-// RAII: on destruction calls lambda with elapsed time in nanoseconds
-struct ScopedDurationReporter {
-    std::uint64_t start_ns;
-    std::function<void(std::uint64_t)> on_exit;
-    explicit ScopedDurationReporter(std::function<void(std::uint64_t)> fn)
-        : start_ns(static_cast<std::uint64_t>(utils::get_now_ns())), on_exit(std::move(fn)) {}
-    ~ScopedDurationReporter() {
-        if (on_exit) {
-            on_exit(static_cast<std::uint64_t>(utils::get_now_ns()) - start_ns);
-        }
-    }
-    ScopedDurationReporter(const ScopedDurationReporter&) = delete;
-    ScopedDurationReporter& operator=(const ScopedDurationReporter&) = delete;
-};
 
 // Forward declarations for per-module detour helpers
 static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_STATE* pState);
@@ -164,38 +142,6 @@ static const std::array<decltype(&XInputSetState_Detour_Module0), 5> xinput_set_
     XInputSetState_Detour_Module0, XInputSetState_Detour_Module1, XInputSetState_Detour_Module2,
     XInputSetState_Detour_Module3, XInputSetState_Detour_Module4,
 };
-
-// Module we may load for vibration test when game has not loaded XInput (never FreeLibrary'd)
-static HMODULE g_xinput_module_for_test = nullptr;
-
-void EnsureXInputSetStateForTest() {
-    if (XInputSetState_Direct != nullptr) {
-        return;
-    }
-    for (const char* module_name : xinput_modules) {
-        HMODULE mod = GetModuleHandleA(module_name);
-        if (mod != nullptr) {
-            FARPROC proc = GetProcAddress(mod, "XInputSetState");
-            if (proc != nullptr) {
-                XInputSetState_Direct = reinterpret_cast<XInputSetState_pfn>(proc);
-                return;
-            }
-        }
-    }
-    for (const char* module_name : xinput_modules) {
-        HMODULE mod = LoadLibraryA(module_name);
-        if (mod != nullptr) {
-            FARPROC proc = GetProcAddress(mod, "XInputSetState");
-            if (proc != nullptr) {
-                g_xinput_module_for_test = mod;
-                XInputSetState_Direct = reinterpret_cast<XInputSetState_pfn>(proc);
-                LogInfo("XInputSetStateForTest: loaded %s for vibration test", module_name);
-                return;
-            }
-            FreeLibrary(mod);
-        }
-    }
-}
 
 // Helper function to apply stick mapping and center calibration (reads params from shared_state)
 void ApplyThumbstickProcessing(
@@ -270,26 +216,12 @@ void ApplyThumbstickProcessing(
 }
 
 // Helper function containing shared logic for XInputGetState and XInputGetStateEx
-static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std::atomic<uint64_t>& update_ns_field,
-                                   const char* error_function_name,
+static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, const char* error_function_name,
                                    const std::function<DWORD(DWORD, XINPUT_STATE*)>& call_original_func) {
     // Note pState may be null if caller wants to check if device is connected
-    // Measure timing for smooth call rate calculation
     auto shared_state = display_commander::widgets::xinput_widget::XInputWidget::GetSharedState();
     if (shared_state && dwUserIndex == 0) {
-        uint64_t current_time_ns = utils::get_now_ns();
-        uint64_t last_call_time = shared_state->last_xinput_call_time_ns.load();
-
-        if (last_call_time > 0) {
-            uint64_t time_since_last_call_ns = current_time_ns - last_call_time;
-            // Only update if time since last call is reasonable (ignore if > 1000ms)
-            if (time_since_last_call_ns < 1 * utils::SEC_TO_NS) {  // 1 second in nanoseconds
-                uint64_t old_update_ns = update_ns_field.load();
-                uint64_t new_update_ns = UpdateRollingAverage(time_since_last_call_ns, old_update_ns);
-                update_ns_field.store(new_update_ns);
-            }
-        }
-        shared_state->last_xinput_call_time_ns.store(current_time_ns);
+        shared_state->last_xinput_call_time_ns.store(utils::get_now_ns());
     }
 
     DWORD result = call_original_func(dwUserIndex, pState);
@@ -418,12 +350,8 @@ static DWORD ProcessXInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState, std:
 // Per-module implementation helpers used by the per-DLL detours.
 // These route calls to the correct original function for the specific xinput DLL.
 static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_STATE* pState) {
-    std::optional<ScopedDurationReporter> getstate0_timer;
     if (dwUserIndex == 0) {
         g_getstate_userindex0_calls.fetch_add(1, std::memory_order_relaxed);
-        getstate0_timer.emplace([](std::uint64_t elapsed_ns) {
-            g_getstate_userindex0_last_duration_ns.store(elapsed_ns, std::memory_order_relaxed);
-        });
     }
     CALL_GUARD(utils::get_now_ns());
     if (pState == nullptr) {
@@ -463,8 +391,7 @@ static DWORD WINAPI XInputGetState_Detour_Impl(size_t module_index, DWORD dwUser
 
     const XInputCall call;
     if (!call.from_game) return call_original(dwUserIndex, pState);
-    return ProcessXInputGetState(dwUserIndex, pState, shared_state->xinput_getstate_update_ns, "GetState",
-                                 call_original);
+    return ProcessXInputGetState(dwUserIndex, pState, "GetState", call_original);
 }
 
 static DWORD WINAPI XInputGetStateEx_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_STATE* pState) {
@@ -497,8 +424,7 @@ static DWORD WINAPI XInputGetStateEx_Detour_Impl(size_t module_index, DWORD dwUs
 
     const XInputCall call;
     if (!call.from_game) return call_original(dwUserIndex, pState);
-    return ProcessXInputGetState(dwUserIndex, pState, shared_state->xinput_getstateex_update_ns, "GetStateEx",
-                                 call_original);
+    return ProcessXInputGetState(dwUserIndex, pState, "GetStateEx", call_original);
 }
 
 static DWORD WINAPI XInputSetState_Detour_Impl(size_t module_index, DWORD dwUserIndex, XINPUT_VIBRATION* pVibration) {
@@ -542,9 +468,6 @@ static DWORD WINAPI XInputSetState_Detour_Impl(size_t module_index, DWORD dwUser
         set_state = original_xinput_set_state_procs[module_index];
     }
     if (set_state == nullptr) {
-        set_state = XInputSetState_Direct;  // e.g. vibration test when no XInput DLL hooked yet
-    }
-    if (set_state == nullptr) {
         return ERROR_DEVICE_NOT_CONNECTED;
     }
 
@@ -561,10 +484,6 @@ DWORD WINAPI XInputSetState_Detour(DWORD dwUserIndex, XINPUT_VIBRATION* pVibrati
 
 std::uint64_t GetXInputGetStateUserIndexZeroCallCount() {
     return g_getstate_userindex0_calls.load(std::memory_order_relaxed);
-}
-
-std::uint64_t GetXInputGetStateUserIndexZeroLastDurationNs() {
-    return g_getstate_userindex0_last_duration_ns.load(std::memory_order_relaxed);
 }
 
 bool IsXInputHooksInstalled() { return g_xinput_hooks_installed.load(std::memory_order_relaxed); }

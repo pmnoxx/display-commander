@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.28.4
+- [bugfix] [ui] **Typing a number into a slider** - After Ctrl+click, each typed digit counted at once: on the way to 144 the game ran at 14 FPS. The number now counts with Enter or when you leave the field, and Escape keeps the old one.
+
 ## v1.28.3
 - [bugfix] **Possible crashes and hangs** - Six rare ones: when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.
 - [bugfix] [ui] **Display settings on the wrong monitor** - A resolution, refresh rate or HDR choice could go to the other monitor when the game moved there just before the click.

@@ -561,11 +561,33 @@ float ResetToDefaultButtonExtent(display_commander::ui::IImGuiWrapper& imgui) {
 
 // Wrapper function implementations
 
+// A number typed in after Ctrl+click counts when the field is left: "144" would be 1 and 14 on the way.
+// Escape keeps the old one. Call it right after the slider; returns whether the value is to be stored now.
+template <typename T>
+static bool TakeTypedNumber(const void* setting, T* value, bool changed, display_commander::ui::IImGuiWrapper& imgui) {
+    static const void* s_typing = nullptr;
+    static T s_typed{};
+    const bool typing = imgui.IsItemActive() && imgui.GetIO().WantTextInput;
+    if (typing) {
+        if (changed) {
+            s_typing = setting;
+            s_typed = *value;
+        }
+        return false;
+    }
+    if (s_typing != setting) return changed;
+    s_typing = nullptr;
+    if (imgui.IsKeyPressed(ImGuiKey_Escape)) return false;
+    if (!changed) *value = s_typed;
+    return true;
+}
+
 bool SliderFloatSetting(FloatSetting& setting, const char* label, const char* format,
                         display_commander::ui::IImGuiWrapper& imgui) {
     imgui.BeginGroup();
     float value = setting.GetValue();
     bool changed = imgui.SliderFloat(label, &value, setting.GetMin(), setting.GetMax(), format);
+    changed = TakeTypedNumber(&setting, &value, changed, imgui);
     if (changed) {
         setting.SetValue(value);
     }
@@ -595,6 +617,7 @@ bool SliderIntSetting(IntSetting& setting, const char* label, const char* format
     imgui.BeginGroup();
     int value = setting.GetValue();
     bool changed = imgui.SliderInt(label, &value, setting.GetMin(), setting.GetMax(), format);
+    changed = TakeTypedNumber(&setting, &value, changed, imgui);
     if (changed) {
         setting.SetValue(value);
     }

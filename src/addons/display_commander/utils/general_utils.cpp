@@ -3,6 +3,7 @@
 #include <MinHook.h>
 #include <ShlObj.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <climits>
 #include <cstdio>
@@ -31,7 +32,7 @@ bool IsReflexAvailable() {
 
 // Version.dll dynamic loading
 namespace {
-HMODULE s_version_dll = nullptr;
+std::atomic<bool> s_version_ready{false};
 
 // Function pointers for version.dll functions
 typedef DWORD(WINAPI* PFN_GetFileVersionInfoSizeW)(LPCWSTR lptstrFilename, LPDWORD lpdwHandle);
@@ -45,37 +46,36 @@ PFN_VerQueryValueW s_VerQueryValueW = nullptr;
 // Load version.dll and get function pointers
 // Always load from System32 to avoid circular dependency when Display Commander is loaded as version.dll
 bool LoadVersionDLL() {
-    if (s_version_dll != nullptr) {
-        return true;  // Already loaded
-    }
+    if (s_version_ready.load(std::memory_order_acquire)) return true;
 
     // Load from System32 to avoid loading ourselves if we're loaded as version.dll
     WCHAR system_path[MAX_PATH];
     GetSystemDirectoryW(system_path, MAX_PATH);
     std::wstring version_path = std::wstring(system_path) + L"\\version.dll";
 
-    s_version_dll = LoadLibraryW(version_path.c_str());
-    if (s_version_dll == nullptr) {
+    const HMODULE version_dll = LoadLibraryW(version_path.c_str());
+    if (version_dll == nullptr) {
         return false;
     }
 
-    // Get function pointers
-    s_GetFileVersionInfoSizeW =
-        reinterpret_cast<PFN_GetFileVersionInfoSizeW>(GetProcAddress(s_version_dll, "GetFileVersionInfoSizeW"));
-    s_GetFileVersionInfoW =
-        reinterpret_cast<PFN_GetFileVersionInfoW>(GetProcAddress(s_version_dll, "GetFileVersionInfoW"));
-    s_VerQueryValueW = reinterpret_cast<PFN_VerQueryValueW>(GetProcAddress(s_version_dll, "VerQueryValueW"));
-
-    // Check if all functions were loaded successfully
-    if (s_GetFileVersionInfoSizeW == nullptr || s_GetFileVersionInfoW == nullptr || s_VerQueryValueW == nullptr) {
-        FreeLibrary(s_version_dll);
-        s_version_dll = nullptr;
-        s_GetFileVersionInfoSizeW = nullptr;
-        s_GetFileVersionInfoW = nullptr;
-        s_VerQueryValueW = nullptr;
+    const auto size_fn =
+        reinterpret_cast<PFN_GetFileVersionInfoSizeW>(GetProcAddress(version_dll, "GetFileVersionInfoSizeW"));
+    const auto info_fn = reinterpret_cast<PFN_GetFileVersionInfoW>(GetProcAddress(version_dll, "GetFileVersionInfoW"));
+    const auto query_fn = reinterpret_cast<PFN_VerQueryValueW>(GetProcAddress(version_dll, "VerQueryValueW"));
+    if (size_fn == nullptr || info_fn == nullptr || query_fn == nullptr) {
+        FreeLibrary(version_dll);
         return false;
     }
 
+    // Several threads can get here at once: nobody may see "ready" before all three are set.
+    static SRWLOCK lock = SRWLOCK_INIT;
+    utils::SRWLockExclusive guard(lock);
+    if (!s_version_ready.load(std::memory_order_relaxed)) {
+        s_GetFileVersionInfoSizeW = size_fn;
+        s_GetFileVersionInfoW = info_fn;
+        s_VerQueryValueW = query_fn;
+        s_version_ready.store(true, std::memory_order_release);
+    }
     return true;
 }
 }  // anonymous namespace

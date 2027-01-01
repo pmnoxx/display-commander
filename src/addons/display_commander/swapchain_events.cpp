@@ -1289,7 +1289,7 @@ void HandleFpsLimiterPre(bool from_present_detour, bool frame_generation_aware =
 
         if (last_target_fps != target_fps) {
             last_target_fps = target_fps;
-            LogInfo("Target FPS: %f, Target FPS Native: %f from wrapper: %s lite.fg_mode: %d", target_fps,
+            LogInfoThrottled(10, "Target FPS: %f, Target FPS Native: %f from wrapper: %s lite.fg_mode: %d", target_fps,
                     target_fps_native, frame_generation_aware ? "true" : "false", ngx_lite_snapshot.fg_mode);
         }
 

@@ -90,8 +90,14 @@ int ProcessReflexMarkerFpsLimiter(FpsLimiterCallSite site, int marker_type, uint
     // Reflex low-latency and sleep from working (e.g. with Streamline).
 
     const int reflex_fps_limiter_max_queued_frames = GetEffectiveReflexFpsLimiterMaxQueuedFrames();
-    const bool native_pacing_sim_start_only = GetEffectiveNativePacingSimStartOnly()
-                                              && reflex_fps_limiter_max_queued_frames == 0;  // game default
+    // Some games send PRESENT_START but never SIMULATION_START: waiting only at the latter would mean no limit at all.
+    static std::atomic<LONGLONG> s_last_simulation_start_ns{-utils::SEC_TO_NS};
+    if (marker_type == marker_types.simulation_start) {
+        s_last_simulation_start_ns.store(utils::get_now_ns(), std::memory_order_relaxed);
+    }
+    const bool native_pacing_sim_start_only =
+        GetEffectiveNativePacingSimStartOnly() && reflex_fps_limiter_max_queued_frames == 0  // game default
+        && utils::get_now_ns() - s_last_simulation_start_ns.load(std::memory_order_relaxed) < utils::SEC_TO_NS;
 
     // Refresh chosen site + reflex timestamp before pacing. For sim-start-only native pacing, PRESENT_START may
     // run after DXGI/ReShade present in the same frame; without this, ReShade/DXGI can win and pace again (~half FPS).

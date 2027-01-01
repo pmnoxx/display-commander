@@ -73,10 +73,11 @@ bool IsAppInBackground() {
     return foreground_pid != current_pid;
 }
 
-// When g_last_swapchain_hwnd is null (e.g. no-ReShade mode, no Present yet), try to set it from the current
+// When g_last_swapchain_hwnd is null or closed (e.g. no-ReShade mode, no Present yet), try to set it from the current
 // foreground window if that window belongs to this process.
 void TrySetGameWindowFromForeground() {
-    if (g_last_swapchain_hwnd.load(std::memory_order_acquire) != nullptr) {
+    // A start picture or launcher window that is closed by now is not the game.
+    if (IsWindow(g_last_swapchain_hwnd.load(std::memory_order_acquire)) != FALSE) {
         return;
     }
     HWND fg = display_commanderhooks::GetForegroundWindow_Direct();

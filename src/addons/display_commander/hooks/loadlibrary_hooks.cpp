@@ -1589,8 +1589,13 @@ static bool ShouldReplaceTrackedDlssBin(const std::string& current_path_utf8, co
     return false;
 }
 
-void OnModuleLoaded(const std::wstring& moduleName, HMODULE hModule) {
+void OnModuleLoaded(const std::wstring& requestedName, HMODULE hModule) {
     CALL_GUARD_NO_TS();
+    std::wstring moduleName = requestedName;
+    // Like Windows: a name without an extension means a .dll.
+    if (!moduleName.empty() && std::filesystem::path(moduleName).filename().wstring().find(L'.') == std::wstring::npos) {
+        moduleName += L".dll";
+    }
     {
         utils::SRWLockExclusive lock(utils::g_module_srwlock);
         if (g_on_module_loaded_seen_handles.find(hModule) != g_on_module_loaded_seen_handles.end()) {

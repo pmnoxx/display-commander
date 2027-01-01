@@ -350,9 +350,24 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     CALL_GUARD_NO_TS();
     const HMODULE load_caller = GetCallingDLL();
     const std::string caller_str = GetCallerModulePathForLog(load_caller);
+// The caller gets the error of the failed load, whatever our log and clean-up do after it. To be declared first.
+struct LoadError {
+    DWORD error = 0;
+    DWORD Keep() { return error = GetLastError(); }
+    ~LoadError() {
+        if (error != 0) SetLastError(error);
+    }
+};
+
+// Opened only for reading: that is no loaded DLL.
+static bool IsOnlyForReading(DWORD flags) {
+    return (flags & (LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)) != 0;
+}
+
     std::string timestamp = GetCurrentTimestamp();
     std::string dll_name = lpLibFileName ? lpLibFileName : "NULL";
 
+    LoadError load_error;
     const bool already_loaded = (lpLibFileName && GetModuleHandleA(lpLibFileName) != nullptr);
     if (!already_loaded) {
         LogInfo("[%s] LoadLibraryA called: %s (caller: %s)", timestamp.c_str(), dll_name.c_str(), caller_str.c_str());
@@ -409,7 +424,7 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
             OnRenoDxAddonLoaded();
         }
     } else {
-        DWORD error = GetLastError();
+        const DWORD error = load_error.Keep();
         LogInfo("[%s] LoadLibraryA failed: %s -> Error: %lu (caller: %s)", timestamp.c_str(), dll_name.c_str(), error,
                 caller_str.c_str());
     }
@@ -432,6 +447,7 @@ HMODULE WINAPI LoadLibraryW_Detour(LPCWSTR lpLibFileName) {
     const std::string caller_str = GetCallerModulePathForLog(load_caller);
     std::string timestamp = GetCurrentTimestamp();
     std::string dll_name = lpLibFileName ? WideToNarrow(lpLibFileName) : "NULL";
+    LoadError load_error;
 
     const bool already_loaded = (lpLibFileName && GetModuleHandleW(lpLibFileName) != nullptr);
     // Check for DLSS override
@@ -480,7 +496,7 @@ HMODULE WINAPI LoadLibraryW_Detour(LPCWSTR lpLibFileName) {
             OnRenoDxAddonLoaded();
         }
     } else {
-        DWORD error = GetLastError();
+        const DWORD error = load_error.Keep();
         LogInfo("[%s] LoadLibraryW failed: %s -> Error: %lu (caller: %s)", timestamp.c_str(), dll_name.c_str(), error,
                 caller_str.c_str());
     }
@@ -495,6 +511,11 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     const std::string caller_str = GetCallerModulePathForLog(load_caller);
     std::string timestamp = GetCurrentTimestamp();
     std::string dll_name = lpLibFileName ? lpLibFileName : "NULL";
+    if (IsOnlyForReading(dwFlags)) {
+        return LoadLibraryExA_Original ? LoadLibraryExA_Original(lpLibFileName, hFile, dwFlags)
+                                       : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
+    }
+    LoadError load_error;
 
 
     // Check for DLSS override
@@ -555,12 +576,17 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
             OnRenoDxAddonLoaded();
         }
     } else {
-        DWORD error = GetLastError();
+        const DWORD error = load_error.Keep();
         LogInfo("[%s] LoadLibraryExA failed: %s -> Error: %lu (caller: %s)", timestamp.c_str(), dll_name.c_str(), error,
                 caller_str.c_str());
     }
 
     return result;
+    if (IsOnlyForReading(dwFlags)) {
+        return LoadLibraryExW_Original ? LoadLibraryExW_Original(lpLibFileName, hFile, dwFlags)
+                                       : LoadLibraryExW(lpLibFileName, hFile, dwFlags);
+    }
+    LoadError load_error;
 }
 
 // Hooked LoadLibraryExW function
@@ -627,7 +653,7 @@ HMODULE WINAPI LoadLibraryExW_Detour(LPCWSTR lpLibFileName, HANDLE hFile, DWORD 
             OnRenoDxAddonLoaded();
         }
     } else {
-        DWORD error = GetLastError();
+        const DWORD error = load_error.Keep();
         if (should_log) {
             LogInfo("[%s] LoadLibraryExW failed: %s -> Error: %lu (caller: %s)", timestamp.c_str(), dll_name.c_str(),
                     error, caller_str.c_str());

@@ -612,6 +612,10 @@ bool SetAudioOutputDeviceForCurrentProcess(const std::wstring& device_id) {
     }
 
     const bool ok = SetPersistedDefaultEndpointForCurrentProcess(eRender, full_id);
+    if (!ok) {
+        LogWarn("AudioOutputDevice: the output of the game could not be changed");
+        return false;
+    }
 
     std::ostringstream oss;
     oss << "AudioOutputDevice: "

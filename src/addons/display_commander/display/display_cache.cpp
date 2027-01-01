@@ -69,11 +69,11 @@ void EnumerateDisplayModes(HMONITOR monitor, std::vector<Resolution>& resolution
 
     for (UINT a = 0;; ++a) {
         ComPtr<IDXGIAdapter1> adapter;
-        if (factory->EnumAdapters1(a, &adapter) == DXGI_ERROR_NOT_FOUND) break;
+        if (FAILED(factory->EnumAdapters1(a, &adapter))) break;
 
         for (UINT o = 0;; ++o) {
             ComPtr<IDXGIOutput> output;
-            if (adapter->EnumOutputs(o, &output) == DXGI_ERROR_NOT_FOUND) break;
+            if (FAILED(adapter->EnumOutputs(o, &output))) break;
 
             DXGI_OUTPUT_DESC desc{};
             if (FAILED(output->GetDesc(&desc))) continue;

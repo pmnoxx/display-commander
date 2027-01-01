@@ -33,13 +33,12 @@ bool AccumulateLatencyMetricsFromParams(const NV_LATENCY_RESULT_PARAMS_V1& param
         if (fr.frameID == 0) {
             continue;
         }
-        if (fr.gpuRenderEndTime <= fr.inputSampleTime) {
+        const uint64_t start_time = fr.inputSampleTime != 0 ? fr.inputSampleTime : fr.simStartTime;
+        if (start_time == 0 || fr.gpuRenderEndTime <= start_time) {
             continue;
         }
 
-        const double pc_latency_us = fr.inputSampleTime != 0 ?
-            static_cast<double>(fr.gpuRenderEndTime - fr.inputSampleTime) :
-            static_cast<double>(fr.gpuRenderEndTime - fr.simStartTime);
+        const double pc_latency_us = static_cast<double>(fr.gpuRenderEndTime - start_time);
         const double pc_latency_ms = pc_latency_us / 1000.0;
         const double gpu_ms = static_cast<double>(fr.gpuFrameTimeUs) / 1000.0;
 
@@ -68,12 +67,11 @@ bool ComputeOsdLatencyEstimateMs(const NvapiFrameReport& fr, int dlss_fg_mode, d
     if (fr.frameID == 0) {
         return false;
     }
-    if (fr.gpuRenderEndTime <= fr.inputSampleTime) {
+    const uint64_t start_time = fr.inputSampleTime != 0 ? fr.inputSampleTime : fr.simStartTime;
+    if (start_time == 0 || fr.gpuRenderEndTime <= start_time) {
         return false;
     }
-    const double pc_latency_us = fr.inputSampleTime != 0 ?
-        static_cast<double>(fr.gpuRenderEndTime - fr.inputSampleTime) :
-        static_cast<double>(fr.gpuRenderEndTime - fr.simStartTime);
+    const double pc_latency_us = static_cast<double>(fr.gpuRenderEndTime - start_time);
     const double pc_latency_ms = pc_latency_us / 1000.0;
     const double gpu_ms = static_cast<double>(fr.gpuFrameTimeUs) / 1000.0;
     double estimate = pc_latency_ms + gpu_ms / 2.0;
@@ -276,7 +274,7 @@ bool ReflexProvider::FillNewestFrameDerivedForOverlay(const NV_LATENCY_RESULT_PA
     if (fr.simEndTime > 0 && fr.renderSubmitStartTime > 0) {
         out.sim_end_to_render_submit_start_valid = true;
         out.sim_end_to_render_submit_start_ms =
-            static_cast<double>(fr.renderSubmitStartTime - fr.simEndTime) / 1000.0;
+            static_cast<double>(static_cast<int64_t>(fr.renderSubmitStartTime - fr.simEndTime)) / 1000.0;
     }
     if (fr.renderSubmitStartTime > 0 && fr.renderSubmitEndTime > 0) {
         out.render_submit_phase_valid = true;

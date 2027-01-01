@@ -54,6 +54,7 @@ class ReflexManager {
     bool EnsureNvApi();
 
   private:
+    SRWLOCK device_lock_ = SRWLOCK_INIT;  // shared while NVIDIA uses the device, exclusive to change it
     std::atomic<bool> initialized_{false};
     IUnknown *d3d_device_ = nullptr; // not owned
 };

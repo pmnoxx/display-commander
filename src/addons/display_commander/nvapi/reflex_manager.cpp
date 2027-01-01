@@ -8,6 +8,7 @@
 #include "../swapchain_events.hpp"
 #include "../utils.hpp"
 #include "../utils/logging.hpp"
+#include "../utils/srwlock_wrapper.hpp"
 #include "nvapi_init.hpp"
 #include "../utils/timing.hpp"
 
@@ -37,6 +38,7 @@ bool ReflexManager::Initialize(reshade::api::device* device) {
     if (initialized_.load(std::memory_order_acquire)) return true;
     if (!EnsureNvApi()) return false;
 
+    utils::SRWLockExclusive lock(device_lock_);
     d3d_device_ = GetNativeD3DDeviceFromReshade(device);
     if (d3d_device_ == nullptr) {
         LogWarn("Reflex: failed to get native D3D device");
@@ -49,7 +51,10 @@ bool ReflexManager::Initialize(reshade::api::device* device) {
 
 bool ReflexManager::InitializeNative(void* native_device, DeviceTypeDC device_type) {
     // Games recreate their device (PoE2 fullscreen toggle): follow the current one, the old pointer is freed.
-    if (initialized_.load(std::memory_order_acquire) && d3d_device_ == native_device) return true;
+    {
+        utils::SRWLockShared lock(device_lock_);
+        if (initialized_.load(std::memory_order_acquire) && d3d_device_ == native_device) return true;
+    }
     if (!EnsureNvApi()) return false;
 
     // Only support D3D11 and D3D12 for Reflex
@@ -62,6 +67,7 @@ bool ReflexManager::InitializeNative(void* native_device, DeviceTypeDC device_ty
         return false;
     }
 
+    utils::SRWLockExclusive lock(device_lock_);
     d3d_device_ = static_cast<IUnknown*>(native_device);
     if (d3d_device_ == nullptr) {
         // Only log this warning once per session to avoid spam
@@ -77,13 +83,21 @@ bool ReflexManager::InitializeNative(void* native_device, DeviceTypeDC device_ty
 }
 
 void ReflexManager::OnDeviceDestroyed(void* native_device) {
-    if (native_device == nullptr || d3d_device_ != native_device) return;
+    if (native_device == nullptr) return;
+    utils::SRWLockExclusive lock(device_lock_);
+    if (d3d_device_ != native_device) return;
     initialized_.store(false, std::memory_order_release);
     d3d_device_ = nullptr;
     LogInfo("Reflex: device %p destroyed, dropped", native_device);
 }
 
 void ReflexManager::Shutdown() {
+    // Also from DLL_PROCESS_DETACH, where a thread that was ended may have left the lock taken: never wait.
+    if (!TryAcquireSRWLockExclusive(&device_lock_)) return;
+    struct Unlock {
+        SRWLOCK& lock;
+        ~Unlock() { ReleaseSRWLockExclusive(&lock); }
+    } unlock{device_lock_};
     if (!initialized_.exchange(false, std::memory_order_release)) return;
 
     if (d3d_device_ != nullptr && nvapi::EnsureNvApiInitialized()) {
@@ -104,6 +118,7 @@ bool ReflexManager::ApplySleepMode(bool low_latency, bool boost, bool use_marker
     if (g_global_frame_id.load(std::memory_order_acquire) < 500) {
         return true;
     }
+    utils::SRWLockShared lock(device_lock_);
     if (!initialized_.load(std::memory_order_acquire) || d3d_device_ == nullptr) return false;
     if (!EnsureNvApi()) return false;
 
@@ -137,6 +152,7 @@ bool ReflexManager::SetMarker(NV_LATENCY_MARKER_TYPE marker) {
     if (g_global_frame_id.load(std::memory_order_acquire) < 500) {
         return true;
     }
+    utils::SRWLockShared lock(device_lock_);
     if (!initialized_.load(std::memory_order_acquire) || d3d_device_ == nullptr) return false;
     if (!EnsureNvApi()) return false;
     {
@@ -184,6 +200,7 @@ bool ReflexManager::Sleep() {
     if (g_global_frame_id.load(std::memory_order_acquire) < 500) {
         return true;
     }
+    utils::SRWLockShared lock(device_lock_);
     if (!initialized_.load(std::memory_order_acquire) || d3d_device_ == nullptr) return false;
     if (!EnsureNvApi()) return false;
     {
@@ -208,6 +225,7 @@ bool ReflexManager::GetSleepStatus(NV_GET_SLEEP_STATUS_PARAMS* status_params,
     if (status_params == nullptr) {
         return false;
     }
+    utils::SRWLockShared lock(device_lock_);
     if (!initialized_.load(std::memory_order_acquire)) {
         if (out_reason) *out_reason = SleepStatusUnavailableReason::kReflexNotInitialized;
         return false;
@@ -240,6 +258,7 @@ bool ReflexManager::GetLatency(NV_LATENCY_RESULT_PARAMS* result_params) {
     if (result_params == nullptr) {
         return false;
     }
+    utils::SRWLockShared lock(device_lock_);
     if (!initialized_.load(std::memory_order_acquire) || d3d_device_ == nullptr) {
         return false;
     }

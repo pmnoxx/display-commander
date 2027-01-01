@@ -448,6 +448,9 @@ static NVSDK_NGX_Result NVSDK_CONV DLSSOptimalSettingsCallback_Proxy(NVSDK_NGX_P
     if (g_ngx_dlss_optimal_settings_callback_original == nullptr) {
         return NVSDK_NGX_Result_Fail;
     }
+    if (InParams == nullptr || NVSDK_NGX_Parameter_GetUI_Original == nullptr) {
+        return g_ngx_dlss_optimal_settings_callback_original(InParams);
+    }
     unsigned int width = 0;
     unsigned int height = 0;
     NVSDK_NGX_Parameter_GetUI_Original(InParams, NVSDK_NGX_Parameter_Width, &width);
@@ -1117,7 +1120,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_Parameter_GetUI_Detour(NVSDK_NGX_Parameter
                   }
               }
           }*/
-        {  // Override DLSS / Ray Reconstruction render preset GetUI when preset override is enabled
+        if (OutValue != nullptr && InName != nullptr) {  // Override DLSS / Ray Reconstruction render preset GetUI when preset override is enabled
             if (settings::g_swapchainTabSettings.dlss_preset_override_enabled.GetValue()) {
                 const std::string name_str(InName);
                 if (IsDLSSPresetParameter(name_str, g_dlss_sr_preset_params)) {
@@ -1190,7 +1193,7 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_Parameter_GetULL_Detour(NVSDK_NGX_Paramete
                  }
              }
          }*/
-        {
+        if (OutValue != nullptr && InName != nullptr) {
             // Override DLSS / Ray Reconstruction render preset GetULL when preset override is enabled
             if (settings::g_swapchainTabSettings.dlss_preset_override_enabled.GetValue()) {
                 const std::string name_str(InName);

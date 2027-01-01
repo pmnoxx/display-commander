@@ -190,3 +190,45 @@ What matters most in each version. Every change is in the [changelog](CHANGELOG.
 ## v1.0.1
 - **"Window Mode"** does what its label says again.
 - **Frames are counted once** in OpenGL games.
+
+## v0.15.9
+Everything new since v0.14.20:
+- **Simpler window**: the sections are always there, you no longer have to switch them on first.
+- **ReShade, Audio and Controller** are on from the start.
+- **Sharp picture** on screens with Windows scaling: Windows no longer enlarges the picture of the game.
+- **Removed**: the switches for resolution, HDR, VSync, texture filtering and flip mode, the Latent Sync limiter, and the graphics card values on the OSD.
+
+## v0.14.20
+Everything new since v0.13.189:
+- **New: processor usage and graphics card temperature on the OSD.**
+- **Only one version**: "Lite" is gone; instead you switch off the parts you do not need.
+- **DLSS is found in more games**, also when Display Commander starts late.
+- **No more crash** with NVIDIA Smooth Motion.
+- **"Performance overlay" is now called OSD.**
+
+## v0.13.189
+Everything new since v0.12.630:
+- **New: modules**: parts like Audio can be switched on and off.
+- **New: "Unclip Cursor"** lets the mouse leave the window of the game.
+- **Tidier overlay**: names and values in two columns, with short, full or no names.
+- **New on the overlay**: resolution, and how often the FPS limiter is late.
+- **DLSS presets** set in the NVIDIA driver are shown.
+- **Frame generation 5x and 6x** are shown correctly.
+
+## v0.12.630
+Everything new since v0.11.0:
+- **New: brightness and AutoHDR.**
+- **New: "Games" tab** with your running games and favorites.
+- **New: "Hotkeys" tab.**
+- **New: NVIDIA driver settings** of a game can be changed in Display Commander.
+- **FPS limiter for OpenGL games.**
+- **DLSS**: see what the game uses, and choose another preset.
+- **One folder for all settings**, if you want: no more settings files in the folders of the games.
+
+## v0.11.0
+- **New: Vulkan games**, with FPS limiter, frame times and lower latency.
+- **New: DLSS and frame generation** are shown in the window and on the overlay.
+- **New: "ReShade" and "Addons" tabs.**
+- **New: frame time graph and VRR status** on the overlay.
+- **New: "Clip cursor to game window"** keeps the mouse inside the game.
+- **Fewer crashes**, and games no longer lose your input.

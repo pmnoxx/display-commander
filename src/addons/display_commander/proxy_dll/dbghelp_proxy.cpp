@@ -756,9 +756,9 @@ extern "C" BOOL WINAPI SymGetLineFromAddr(HANDLE hProcess, DWORD_PTR dwAddr, PDW
     return fn(hProcess, dwAddr, pdwDisplacement, Line);
 }
 
-extern "C" BOOL WINAPI SymGetLineFromAddrW(HANDLE hProcess, DWORD dwAddr, PDWORD pdwDisplacement, LPVOID Line) {
+extern "C" BOOL WINAPI SymGetLineFromAddrW(HANDLE hProcess, DWORD_PTR dwAddr, PDWORD pdwDisplacement, LPVOID Line) {
     if (!LoadRealDbghelp()) return 0;
-    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD, PDWORD, LPVOID);
+    typedef BOOL (WINAPI *PFN)(HANDLE, DWORD_PTR, PDWORD, LPVOID);
     PFN fn = (PFN)(LoadRealDbghelp() ? GetProcAddress(g_dbghelp_module, "SymGetLineFromAddrW") : nullptr);
     if (!fn) return 0;
     return fn(hProcess, dwAddr, pdwDisplacement, Line);

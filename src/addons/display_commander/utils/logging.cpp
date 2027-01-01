@@ -21,7 +21,7 @@ void LogInfo(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogInfo(buffer);
+    display_commander::logger::LogInfo("%s", buffer);
 
     // Auto-flush if enabled
     if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
@@ -40,7 +40,7 @@ void LogWarn(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogWarning(buffer);
+    display_commander::logger::LogWarning("%s", buffer);
 
     // Auto-flush if enabled
     if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
@@ -55,7 +55,7 @@ void LogError(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogError(buffer);
+    display_commander::logger::LogError("%s", buffer);
 
     // Auto-flush if enabled
     if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {
@@ -74,7 +74,7 @@ void LogDebug(const char* msg, ...) {
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), msg, args);
     va_end(args);
-    display_commander::logger::LogDebug(buffer);
+    display_commander::logger::LogDebug("%s", buffer);
 
     // Auto-flush if enabled
     if (display_commander::config::DisplayCommanderConfigManager::GetInstance().GetAutoFlushLogs()) {

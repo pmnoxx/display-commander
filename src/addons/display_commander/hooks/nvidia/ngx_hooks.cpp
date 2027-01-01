@@ -381,8 +381,9 @@ using NVSDK_NGX_D3D11_EvaluateFeature_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11
 
 // ProgressCallback_C: OutShouldCancel is pointer (C ABI)
 typedef void(NVSDK_CONV* PFN_NVSDK_NGX_ProgressCallback_C)(float InCurrentProgress, bool* OutShouldCancel);
-using NVSDK_NGX_D3D11_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device* InDevice);
-using NVSDK_NGX_D3D12_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D12Device* InDevice);
+// NVIDIA's DLL reads a second argument that its header does not have: without it the game crashes when it closes.
+using NVSDK_NGX_D3D11_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device* InDevice, void* second);
+using NVSDK_NGX_D3D12_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D12Device* InDevice, void* second);
 using NVSDK_NGX_D3D11_EvaluateFeature_C_pfn =
     NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11DeviceContext* InDevCtx, const NVSDK_NGX_Handle* InFeatureHandle,
                                   const NVSDK_NGX_Parameter* InParameters, PFN_NVSDK_NGX_ProgressCallback_C InCallback);
@@ -407,7 +408,7 @@ using NVSDK_NGX_VULKAN_Init_with_ProjectID_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(
     const wchar_t* InApplicationDataPath, VkInstance InInstance, VkPhysicalDevice InPD, VkDevice InDevice,
     PFN_vkGetInstanceProcAddr InGIPA, PFN_vkGetDeviceProcAddr InGDPA,
     const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo, NVSDK_NGX_Version InSDKVersion);
-using NVSDK_NGX_VULKAN_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(VkDevice InDevice);
+using NVSDK_NGX_VULKAN_Shutdown1_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(VkDevice InDevice, void* second);
 using NVSDK_NGX_VULKAN_GetParameters_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(NVSDK_NGX_Parameter** OutParameters);
 /** D3D11/D3D12/Vulkan GetParameters share this signature (prime vtable after Init without per-API casts at call sites). */
 using NVSDK_NGX_GetParameters_Outlet_pfn = NVSDK_NGX_Result(NVSDK_CONV*)(NVSDK_NGX_Parameter** OutParameters);
@@ -1630,23 +1631,23 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_EvaluateFeature_Detour(ID3D12Graphic
 }
 
 // D3D12 Shutdown1 detour
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D12_Shutdown1_Detour(ID3D12Device* InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d12_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     if (NVSDK_NGX_D3D12_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_D3D12_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }
 
 // D3D11 Shutdown1 detour
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Shutdown1_Detour(ID3D11Device* InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.d3d11_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     if (NVSDK_NGX_D3D11_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_D3D11_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }
@@ -1737,12 +1738,12 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Init_with_ProjectID_Detour(
     return NVSDK_NGX_Result_Fail;
 }
 
-NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice) {
+NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_VULKAN_Shutdown1_Detour(VkDevice InDevice, void* second) {
     CALL_GUARD_NO_TS();
     g_ngx_counters.vulkan_shutdown1_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
     if (NVSDK_NGX_VULKAN_Shutdown1_Original != nullptr) {
-        return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice);
+        return NVSDK_NGX_VULKAN_Shutdown1_Original(InDevice, second);
     }
     return NVSDK_NGX_Result_Fail;
 }
@@ -2002,82 +2003,6 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_Ext_Detour(unsigned long long I
     return NVSDK_NGX_Result_Fail;
 }
 
-// Helper function to safely validate and log string pointer
-static bool IsValidStringPtr(const char* str, size_t max_len = 4096) {
-    if (str == nullptr) return true;  // nullptr is valid (optional parameter)
-
-    MEMORY_BASIC_INFORMATION mbi = {};
-    if (VirtualQuery(str, &mbi, sizeof(mbi)) == 0) {
-        return false;  // Invalid pointer
-    }
-
-    // Check if memory is readable
-    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) {
-        return false;
-    }
-
-    // Check for null terminator within reasonable bounds
-    for (size_t i = 0; i < max_len; ++i) {
-        if (str[i] == '\0') {
-            return true;  // Found null terminator
-        }
-    }
-    return false;  // No null terminator found within max_len
-}
-
-// Helper function to safely validate and log wide string pointer
-static bool IsValidWStringPtr(const wchar_t* str, size_t max_len = 4096) {
-    if (str == nullptr) return true;  // nullptr is valid (optional parameter)
-
-    MEMORY_BASIC_INFORMATION mbi = {};
-    if (VirtualQuery(str, &mbi, sizeof(mbi)) == 0) {
-        return false;  // Invalid pointer
-    }
-
-    // Check if memory is readable
-    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) {
-        return false;
-    }
-
-    // Check for null terminator within reasonable bounds
-    for (size_t i = 0; i < max_len; ++i) {
-        if (str[i] == L'\0') {
-            return true;  // Found null terminator
-        }
-    }
-    return false;  // No null terminator found within max_len
-}
-
-// Helper function to safely log string value
-static void SafeLogString(const char* name, const char* str) {
-    if (str == nullptr) {
-        LogInfo("  %s: nullptr", name);
-    } else if (IsValidStringPtr(str)) {
-        LogInfo("  %s: \"%s\"", name, str);
-    } else {
-        LogError("  %s: <INVALID POINTER: 0x%p>", name, str);
-    }
-}
-
-// Helper function to safely log wide string value
-static void SafeLogWString(const char* name, const wchar_t* str) {
-    if (str == nullptr) {
-        LogInfo("  %s: nullptr", name);
-    } else if (IsValidWStringPtr(str)) {
-        // Convert to char for logging (first 256 chars max)
-        char buffer[256] = {};
-        size_t i = 0;
-        while (i < 255 && str[i] != L'\0') {
-            buffer[i] = (char)str[i];
-            ++i;
-        }
-        buffer[i] = '\0';
-        LogInfo("  %s: \"%s\"", name, buffer);
-    } else {
-        LogError("  %s: <INVALID POINTER: 0x%p>", name, str);
-    }
-}
-
 // D3D11 Init_with_ProjectID detour — 7 args; omitted from nvsdk_ngx.h when NGX_SNIPPET_BUILD (see ABI block).
 NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_with_ProjectID_Detour(
     const char* InProjectId, NVSDK_NGX_EngineType InEngineType, const char* InEngineVersion,
@@ -2088,98 +2013,11 @@ NVSDK_NGX_Result NVSDK_CONV NVSDK_NGX_D3D11_Init_with_ProjectID_Detour(
     g_ngx_counters.d3d11_init_projectid_count.fetch_add(1);
     g_ngx_counters.total_count.fetch_add(1);
 
-    LogInfo("=== NGX D3D11 Init ProjectID called ===");
-
-    // Validate and log all arguments
-    SafeLogString("InProjectId", InProjectId);
-    LogInfo("  InEngineType: %d", InEngineType);
-    SafeLogString("InEngineVersion", InEngineVersion);
-    SafeLogWString("InApplicationDataPath", InApplicationDataPath);
-
-    // Validate device pointer
-    if (InDevice == nullptr) {
-        LogError("  InDevice: nullptr (CRITICAL - device cannot be null!)");
-    } else {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InDevice, &mbi, sizeof(mbi)) == 0) {
-            LogError("  InDevice: <INVALID POINTER: 0x%p>", InDevice);
-        } else {
-            LogInfo("  InDevice: 0x%p (memory region: 0x%p, size: 0x%llx)", InDevice, mbi.BaseAddress, mbi.RegionSize);
-            // Validate it's actually a COM object by checking vtable
-            void** vftable = *(void***)InDevice;
-            if (vftable != nullptr) {
-                MEMORY_BASIC_INFORMATION vftable_mbi = {};
-                if (VirtualQuery(vftable, &vftable_mbi, sizeof(vftable_mbi)) != 0) {
-                    LogInfo("  InDevice vtable: 0x%p (valid)", vftable);
-                } else {
-                    LogError("  InDevice vtable: <INVALID POINTER: 0x%p>", vftable);
-                }
-            } else {
-                LogError("  InDevice vtable: nullptr");
-            }
-        }
-    }
-
-    // Validate FeatureCommonInfo pointer
-    if (InFeatureInfo == nullptr) {
-        LogInfo("  InFeatureInfo: nullptr");
-    } else {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InFeatureInfo, &mbi, sizeof(mbi)) == 0) {
-            LogError("  InFeatureInfo: <INVALID POINTER: 0x%p>", InFeatureInfo);
-        } else {
-            LogInfo("  InFeatureInfo: 0x%p (memory region: 0x%p, size: 0x%llx)", InFeatureInfo, mbi.BaseAddress,
-                    mbi.RegionSize);
-            LogInfo("  InFeatureInfo structure size check passed");
-        }
-    }
-
-    LogInfo("  InSDKVersion: 0x%08X", InSDKVersion);
-    LogInfo("  Original function pointer: 0x%p", NVSDK_NGX_D3D11_Init_with_ProjectID_Original);
-
-    // Validate critical arguments before calling original function
-    bool has_errors = false;
-
-    if (InDevice == nullptr) {
-        LogError("CRITICAL: InDevice is nullptr - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InProjectId != nullptr && !IsValidStringPtr(InProjectId)) {
-        LogError("CRITICAL: InProjectId is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InEngineVersion != nullptr && !IsValidStringPtr(InEngineVersion)) {
-        LogError("CRITICAL: InEngineVersion is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InApplicationDataPath != nullptr && !IsValidWStringPtr(InApplicationDataPath)) {
-        LogError("CRITICAL: InApplicationDataPath is an invalid pointer - NGX will crash!");
-        has_errors = true;
-    }
-
-    if (InFeatureInfo != nullptr) {
-        MEMORY_BASIC_INFORMATION mbi = {};
-        if (VirtualQuery(InFeatureInfo, &mbi, sizeof(mbi)) == 0) {
-            LogError("CRITICAL: InFeatureInfo is an invalid pointer - NGX will crash!");
-            has_errors = true;
-        }
-    }
+    LogInfo("NGX D3D11 Init ProjectID called");
 
     if (NVSDK_NGX_D3D11_Init_with_ProjectID_Original == nullptr) {
-        LogError("CRITICAL: Original function pointer is nullptr!");
         return NVSDK_NGX_Result_Fail;
     }
-
-    if (has_errors) {
-        LogError("ABORTING NGX D3D11 Init ProjectID call due to invalid arguments");
-        return NVSDK_NGX_Result_Fail;
-    }
-
-    LogInfo("Calling original NVSDK_NGX_D3D11_Init_with_ProjectID function...");
-
     NVSDK_NGX_Result result = NVSDK_NGX_D3D11_Init_with_ProjectID_Original(
         InProjectId, InEngineType, InEngineVersion, InApplicationDataPath, InDevice, InFeatureInfo, InSDKVersion);
     LogInfo("NVSDK_NGX_D3D11_Init_with_ProjectID returned: 0x%08X", result);

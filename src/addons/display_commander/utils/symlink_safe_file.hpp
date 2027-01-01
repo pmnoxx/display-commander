@@ -3,6 +3,7 @@
 
 // Libraries <standard C++>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 
@@ -10,6 +11,9 @@ namespace display_commander::utils {
 
 // True when `path` itself is a symbolic link. On symlink_status error, returns false.
 bool IsPathSymlink(const std::filesystem::path& path);
+
+// Opens a text file and skips the byte order mark that some editors write in front of the first line.
+std::ifstream OpenTextFile(const std::filesystem::path& path);
 
 // Replace file contents with `text`.
 // - Symlink destination: truncate and write in place (no .temp, no rename).

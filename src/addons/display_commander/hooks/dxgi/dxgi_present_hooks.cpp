@@ -125,6 +125,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
+    }
     if (g_dxgi_present_nested_depth.load() > 0) {
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
     }
@@ -207,6 +211,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
         return hr;
     }
 
+    // Only asks whether the window can be seen, shows no frame.
+    if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
+    }
     CALL_GUARD_NO_TS();
     ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
 
@@ -293,7 +301,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_SetFullscreenState_Detour(IDXGISwapChai
 
     HRESULT hr;
     if (ShouldPreventExclusiveFullscreen()) {
-        hr = IDXGISwapChain_SetFullscreenState_Original(This, false, pTarget);
+        hr = IDXGISwapChain_SetFullscreenState_Original(This, FALSE, nullptr);  // no target allowed here
     } else {
         hr = IDXGISwapChain_SetFullscreenState_Original(This, Fullscreen, pTarget);
     }
@@ -313,6 +321,8 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_GetFullscreenState_Detour(IDXGISwapChai
 
     if (ShouldPreventExclusiveFullscreen() && g_last_set_fullscreen_state.load() != -1 && pFullscreen != nullptr) {
         *pFullscreen = g_last_set_fullscreen_state.load();
+        // Fullscreen always comes with a display: games use it without a check.
+        if (*pFullscreen == TRUE && ppTarget != nullptr && *ppTarget == nullptr) This->GetContainingOutput(ppTarget);
     }
 
     return hr;

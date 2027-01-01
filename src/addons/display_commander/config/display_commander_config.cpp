@@ -84,7 +84,7 @@ struct ConfigSection {
 class IniFile {
    public:
     bool LoadFromFile(const std::filesystem::path& filepath) {
-        std::ifstream file(filepath);
+        std::ifstream file = display_commander::utils::OpenTextFile(filepath);
         if (!file.is_open()) return false;
 
         sections_.clear();
@@ -265,11 +265,18 @@ void DisplayCommanderConfigManager::Initialize(std::optional<std::wstring_view> 
     const bool toml_exists = std::filesystem::exists(toml_path);
 
     if (ini_exists) {
-        if (config_file_->LoadFromFile(ini_path)) {
+        // Another program, for example a virus scanner or a backup, may hold it for a moment.
+        bool loaded = config_file_->LoadFromFile(ini_path);
+        for (int i = 0; i < 20 && !loaded; ++i) {
+            Sleep(50);
+            loaded = config_file_->LoadFromFile(ini_path);
+        }
+        if (loaded) {
             LogInfo("DisplayCommanderConfigManager: Loaded config from %s", config_path_.c_str());
         } else {
-            LogInfo("DisplayCommanderConfigManager: Opened config file at %s (load failed, using empty)",
-                    config_path_.c_str());
+            file_unreadable_ = true;
+            LogError("DisplayCommanderConfigManager: cannot read %s. Default settings for this start, nothing is saved.",
+                     config_path_.c_str());
         }
     } else if (toml_exists) {
         if (config_file_->LoadFromFile(toml_path) && config_file_->SaveToFile(ini_path)) {

@@ -300,6 +300,11 @@ FILETIME GetModuleFileTime(HMODULE hModule) {
 
 // Fills ModuleInfo from HMODULE using system calls. Call without holding g_module_srwlock.
 static void FillModuleInfoFromHandle(HMODULE hMod, const std::wstring& moduleName, ModuleInfo& out) {
+    {
+        // Known already: TryAddModuleUnderLock will not use it, and reading the file takes time.
+        utils::SRWLockShared lock(utils::g_module_srwlock);
+        if (g_module_handles.contains(hMod)) return;
+    }
     out.hModule = hMod;
     out.moduleName = moduleName;
     out.loadedBeforeHooks = false;
@@ -354,21 +359,19 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -377,8 +380,9 @@ HMODULE WINAPI LoadLibraryA_Detour(LPCSTR lpLibFileName) {
     }
 
     // Call original function with potentially overridden path
-    HMODULE result =
-        LoadLibraryA_Original ? LoadLibraryA_Original(actual_lib_file_name) : LoadLibraryA(actual_lib_file_name);
+    HMODULE result = used_dlss_override      ? LoadLibraryW_Direct(override_path.c_str())
+                     : LoadLibraryA_Original ? LoadLibraryA_Original(lpLibFileName)
+                                             : LoadLibraryA(lpLibFileName);
 
     if (result && used_dlss_override) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
@@ -494,21 +498,19 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
 
 
     // Check for DLSS override
-    LPCSTR actual_lib_file_name = lpLibFileName;
+    std::wstring override_path;
     bool used_dlss_override_exa = false;
 
     if (lpLibFileName) {
         std::wstring w_dll_name = std::wstring(dll_name.begin(), dll_name.end());
-        std::wstring override_path = GetDLSSOverridePath(w_dll_name);
+        override_path = GetDLSSOverridePath(w_dll_name);
 
         if (!override_path.empty()) {
             // Check if override file exists
             if (std::filesystem::exists(override_path)) {
-                std::string narrow_override_path = WideToNarrow(override_path);
-                actual_lib_file_name = narrow_override_path.c_str();
                 used_dlss_override_exa = true;
                 LogInfo("[%s] DLSS Override: Redirecting %s to %s (caller: %s)", timestamp.c_str(), dll_name.c_str(),
-                        narrow_override_path.c_str(), caller_str.c_str());
+                        WideToNarrow(override_path).c_str(), caller_str.c_str());
             } else {
                 LogInfo("[%s] DLSS Override: Override file not found: %s (caller: %s)", timestamp.c_str(),
                         WideToNarrow(override_path).c_str(), caller_str.c_str());
@@ -517,8 +519,10 @@ HMODULE WINAPI LoadLibraryExA_Detour(LPCSTR lpLibFileName, HANDLE hFile, DWORD d
     }
 
     // Call original function with potentially overridden path
-    HMODULE result = LoadLibraryExA_Original ? LoadLibraryExA_Original(actual_lib_file_name, hFile, dwFlags)
-                                             : LoadLibraryExA(actual_lib_file_name, hFile, dwFlags);
+    HMODULE result = used_dlss_override_exa && LoadLibraryExW_Original
+                         ? LoadLibraryExW_Original(override_path.c_str(), hFile, dwFlags)
+                     : LoadLibraryExA_Original ? LoadLibraryExA_Original(lpLibFileName, hFile, dwFlags)
+                                               : LoadLibraryExA(lpLibFileName, hFile, dwFlags);
 
     if (result && used_dlss_override_exa) {
         RecordDlssOverrideHandle(std::wstring(dll_name.begin(), dll_name.end()), result);
@@ -769,8 +773,9 @@ BOOL WINAPI GetModuleHandleExW_Detour(DWORD dwFlags, LPCWSTR lpModuleName, HMODU
     if ((dwFlags & k_from_address) == 0 && lpModuleName && *lpModuleName) {
         HMODULE override_handle = GetDlssOverrideHandle(lpModuleName);
         if (override_handle != nullptr) {
-            *phModule = override_handle;
-            return TRUE;
+            // By address, so that the reference is counted: the caller gives it back with FreeLibrary.
+            dwFlags |= k_from_address;
+            lpModuleName = reinterpret_cast<LPCWSTR>(override_handle);
         }
     }
     return GetModuleHandleExW_Original ? GetModuleHandleExW_Original(dwFlags, lpModuleName, phModule)
@@ -789,8 +794,9 @@ BOOL WINAPI GetModuleHandleExA_Detour(DWORD dwFlags, LPCSTR lpModuleName, HMODUL
         std::wstring wkey = ToLowerModuleName(lpModuleName);
         HMODULE override_handle = GetDlssOverrideHandle(wkey);
         if (override_handle != nullptr) {
-            *phModule = override_handle;
-            return TRUE;
+            // By address, so that the reference is counted: the caller gives it back with FreeLibrary.
+            dwFlags |= k_from_address;
+            lpModuleName = reinterpret_cast<LPCSTR>(override_handle);
         }
     }
     return GetModuleHandleExA_Original ? GetModuleHandleExA_Original(dwFlags, lpModuleName, phModule)
@@ -1584,8 +1590,13 @@ static bool ShouldReplaceTrackedDlssBin(const std::string& current_path_utf8, co
     return false;
 }
 
-void OnModuleLoaded(const std::wstring& moduleName, HMODULE hModule) {
+void OnModuleLoaded(const std::wstring& requestedName, HMODULE hModule) {
     CALL_GUARD_NO_TS();
+    std::wstring moduleName = requestedName;
+    // Like Windows: a name without an extension means a .dll.
+    if (!moduleName.empty() && std::filesystem::path(moduleName).filename().wstring().find(L'.') == std::wstring::npos) {
+        moduleName += L".dll";
+    }
     {
         utils::SRWLockExclusive lock(utils::g_module_srwlock);
         if (g_on_module_loaded_seen_handles.find(hModule) != g_on_module_loaded_seen_handles.end()) {

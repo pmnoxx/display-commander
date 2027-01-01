@@ -133,7 +133,7 @@ BOOL WINAPI ShowWindow_Detour(HWND hWnd, int nCmdShow) {
     CALL_GUARD(utils::get_now_ns());
 
     // Check if fullscreen prevention is enabled (window mode != No changes)
-    if (ShouldPreventExclusiveFullscreen()) {
+    if (ShouldPreventExclusiveFullscreen() && hWnd == display_commanderhooks::GetGameWindow()) {
         // Prevent maximize operations that could lead to fullscreen
         if (nCmdShow == SW_MAXIMIZE || nCmdShow == SW_SHOWMAXIMIZED) {
             LogInfo("ShowWindow blocked maximize attempt - forcing normal window");

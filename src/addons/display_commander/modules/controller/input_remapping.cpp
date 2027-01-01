@@ -15,6 +15,7 @@
 #include "xinput_widget.hpp"
 
 // Libraries <ReShade> / <imgui>
+#include <algorithm>
 #include <reshade.hpp>
 
 namespace display_commander::input_remapping {
@@ -416,7 +417,7 @@ void InputRemapper::load_settings() {
     // Load default input method
     int default_method = static_cast<int>(_default_input_method);  // Get current default value
     display_commander::config::get_config_value("DisplayCommander.InputRemapping", "DefaultMethod", default_method);
-    _default_input_method = static_cast<KeyboardInputMethod>(default_method);
+    _default_input_method = static_cast<KeyboardInputMethod>(std::clamp(default_method, 0, 3));
 
     // Load remappings count
     int remapping_count;

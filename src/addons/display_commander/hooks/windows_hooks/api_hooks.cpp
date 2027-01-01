@@ -201,10 +201,6 @@ BOOL WINAPI GetGUIThreadInfo_Detour(DWORD idThread, PGUITHREADINFO pgui) {
                 pgui->flags = 0x00000001 | 0x00000002;  // GTI_CARETBLINKING | GTI_CARETSHOWN
 
                 RecordCRDebug(CR_GetGUIThreadInfo, reinterpret_cast<uintptr_t>(game_hwnd), true);
-                LogInfo(
-                    "GetGUIThreadInfo_Detour: Modified thread info to show game window as active - HWND: 0x%p, "
-                    "Thread: %lu",
-                    game_hwnd, idThread);
             } else {
                 RecordCRDebug(CR_GetGUIThreadInfo, reinterpret_cast<uintptr_t>(pgui->hwndActive), false);
             }

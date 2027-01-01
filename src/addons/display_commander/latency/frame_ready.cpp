@@ -58,6 +58,7 @@ bool g_restart = true;
 HANDLE g_thread = nullptr;
 
 SRWLOCK g_wait_lock = SRWLOCK_INIT;  // held by the thread while it uses the fence; taken before g_state_lock
+SRWLOCK g_release_lock = SRWLOCK_INIT;  // held until the fence is gone; taken first
 std::atomic<bool> g_cancel_wait{false};
 std::atomic<bool> g_stop{false};
 HANDLE g_work_event = nullptr;
@@ -204,7 +205,7 @@ DWORD WINAPI WaitThread(LPVOID) {
     return 0;
 }
 
-void ReleaseFence() {
+void ReleaseFenceLocked() {
     g_cancel_wait.store(true);
     reshade::api::device* device = nullptr;
     reshade::api::fence fence{0};
@@ -226,6 +227,11 @@ void ReleaseFence() {
     if (fence != 0) device->destroy_fence(fence);
     if (driver_fence != nullptr) driver_fence->Release();
     g_cancel_wait.store(false);
+}
+
+void ReleaseFence() {
+    utils::SRWLockExclusive lock(g_release_lock);
+    ReleaseFenceLocked();
 }
 
 bool CanUseFence(reshade::api::device_api api) {
@@ -411,13 +417,14 @@ void OnDriverPresented(IDXGISwapChain* swapchain, UINT present_flags) {
 }
 
 void OnDestroyDevice(reshade::api::device* device) {
+    utils::SRWLockExclusive release_lock(g_release_lock);  // another thread may be releasing a fence of this device
     {
         utils::SRWLockShared lock(g_state_lock);
         const bool driver_device =
             g_driver_swapchain != nullptr && device->get_api() == reshade::api::device_api::vulkan;
         if (g_device != device && !driver_device) return;
     }
-    ReleaseFence();
+    ReleaseFenceLocked();
 }
 
 void Stop() {

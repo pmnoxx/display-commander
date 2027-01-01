@@ -12,3 +12,4 @@
   - `[ui]`: only looks or texts. `[settings]`: settings, defaults, or what is saved.
   - `[removal]`: a feature is gone. `[experimental]`: optional and not finished.
   - `[compatibility]`: works together with other software (ReShade, REFramework).
+- A commit that fixes a bug ends its title with the issue: `(DC-305)` is number 305 of our private list, `(#16)` is number 16 of this repository. One commit for each bug.

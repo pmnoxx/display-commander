@@ -818,12 +818,12 @@ BOOL WINAPI FreeLibrary_Detour(HMODULE hLibModule) {
         LogInfo("[FreeLibrary] ReShade unloading Display Commander (0x%p) - unregistering addon and overlays first",
                 hLibModule);
 
-        // Wait until ContinuousMonitoring is in its sleep phase so it sees g_reshade_module == nullptr before we return
-        {
-            utils::SRWLockExclusive lock(utils::g_continuous_monitoring_loop_lock);
-            // unregister_addon automatically unregisters all events and overlays registered by this addon
-            reshade::unregister_addon(hLibModule);
-            g_reshade_module.store(nullptr);
+        // Wait until ContinuousMonitoring is in its sleep phase so it sees g_reshade_module == nullptr before we return.
+        // Not for ever: it may be waiting for the loader lock, which this thread has while ReShade itself is unloaded.
+        bool waited = TryAcquireSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock) != FALSE;
+        for (int i = 0; !waited && i < 100; ++i) {
+            Sleep(10);
+            waited = TryAcquireSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock) != FALSE;
         }
         LogInfo("[FreeLibrary] ReShade unloaded Display Commander (0x%p)", hLibModule);
 
@@ -846,6 +846,10 @@ VOID WINAPI FreeLibraryAndExitThread_Detour(HMODULE hLibModule, DWORD dwExitCode
         LogInfo(
             "FreeLibraryAndExitThread: ReShade unloading Display Commander (0x%p) - unregistering addon and "
             "overlays first",
+        // unregister_addon automatically unregisters all events and overlays registered by this addon
+        reshade::unregister_addon(hLibModule);
+        g_reshade_module.store(nullptr);
+        if (waited) ReleaseSRWLockExclusive(&utils::g_continuous_monitoring_loop_lock);
             hLibModule);
         // unregister_addon automatically unregisters all events and overlays registered by this addon
         reshade::unregister_addon(hLibModule);

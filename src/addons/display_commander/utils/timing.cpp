@@ -91,7 +91,14 @@ bool setup_high_resolution_timer() {
 // Kernel waitable timer: ends up to one step of the timer resolution late.
 static void sleep_for_ns(LONGLONG duration_ns) {
     // Per thread: two threads must not share one
-    thread_local HANDLE timer_handle = nullptr;
+    // Closed when the thread ends: some games make new threads all the time.
+    thread_local struct Timer {
+        HANDLE handle = nullptr;
+        ~Timer() {
+            if (handle != nullptr) CloseHandle(handle);
+        }
+    } timer;
+    HANDLE& timer_handle = timer.handle;
     if (timer_handle == nullptr) {
         // Try to create a high-resolution waitable timer if available
         timer_handle = CreateWaitableTimerEx(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);

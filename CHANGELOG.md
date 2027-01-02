@@ -8,17 +8,13 @@
 - [bugfix] **Log file** - It no longer fills up in games that change the frame generation factor all the time.
 - [bugfix] **FPS limit in menus with frame generation** - In some games only half of the set FPS could be reached while the game had paused frame generation.
 - [bugfix] **Games with two windows** - When a game draws into a second window, for example a map, the FPS limit holds for the game's own window. Before, both windows shared it.
-- [bugfix] **Possible crashes** - When a game asks DLSS for a value without a name, and a few other rare ones.
-- [bugfix] [compatibility] **DLSS override** - Games with a newer Streamline than Display Commander knows get their own DLSS settings, not a cut-off copy.
-
-## v1.28.3
-- [bugfix] **Possible crashes and hangs** - Six rare ones: when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.
+- [bugfix] **Possible crashes and hangs** - Several rare ones: when a game asks DLSS for a value without a name, when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.
 - [bugfix] [ui] **Display settings on the wrong monitor** - A resolution, refresh rate or HDR choice could go to the other monitor when the game moved there just before the click.
 - [bugfix] **Resolution and HDR after the game** - When Windows could not go back to the old setting at "Cancel", it stayed changed also after the game had ended. Display Commander now tries again when the game closes.
 - [bugfix] **Black curtain (other displays)** - It now covers the taskbars of the other displays too, and goes away when the window of the game is gone.
 - [bugfix] **Unplugged monitor** - It could stay in the list of displays until you opened the window of Display Commander, and the game could be moved to where no monitor is. A new window of the game no longer gets the size of the old one when no monitor can be read.
 - [bugfix] **Games with "launcher" in the name of their exe** - Display Commander did nothing at all in them. Only names that end with it count as a launcher now.
-- [bugfix] [compatibility] **DLSS override** - A game that only looks up the version of its DLSS file could lose DLSS or crash afterwards.
+- [bugfix] [compatibility] **DLSS override** - A game that only looks up the version of its DLSS file could lose DLSS or crash afterwards. Games with a newer Streamline than Display Commander knows get their own DLSS settings, not a cut-off copy.
 - [bugfix] [compatibility] **DLLs** - Names with letters like ü or € are read correctly, and a game gets the right error when a DLL is missing.
 
 ## v1.28.2

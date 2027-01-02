@@ -14,7 +14,7 @@ bool is_helper_or_crash_handler_exe(const wchar_t* filename) {
     lower[i] = L'\0';
     const wchar_t* needles[] = {L"unitycrashhandler",   L"crashhandler", L"unityhelper",
                                 L"unrealcefsubprocess", L"reportcrash",  L"bugtrap",
-                                L"exceptionhandler",    L"platformprocess"};
+                                L"exceptionhandler",    L"platformprocess", L"crs-video"};
     for (const wchar_t* n : needles) {
         if (wcsstr(lower, n) != nullptr) return true;
     }

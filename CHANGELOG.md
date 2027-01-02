@@ -10,6 +10,7 @@
 - [bugfix] **Games with two windows** - When a game draws into a second window, for example a map, the FPS limit holds for the game's own window. Before, both windows shared it.
 - [bugfix] **Possible crashes** - When a game asks DLSS for a value without a name, and a few other rare ones.
 - [bugfix] [compatibility] **DLSS override** - Games with a newer Streamline than Display Commander knows get their own DLSS settings, not a cut-off copy.
+- [ui] **Feedback** - The answers can also tell which game you play: the box for your system now sends the title of the game's window and the name of its exe too. It stays off until you tick it.
 
 ## v1.28.3
 - [bugfix] **Possible crashes and hangs** - Six rare ones: when a game starts, when it makes a new window or graphics device, with the keyboard in use while the graphics are restarted, when the sound output of the game is changed, and when the game closes.

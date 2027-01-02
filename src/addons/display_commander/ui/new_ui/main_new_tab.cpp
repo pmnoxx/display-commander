@@ -122,10 +122,23 @@ std::string GpuText() {
     return gpu.empty() ? "unknown" : gpu;
 }
 
+// The title of the game's window and the name of its exe, without the folder.
+std::string GameText(const std::wstring& exe_path) {
+    const std::string exe_name =
+        display_commander::utils::WideToUtf8(exe_path.substr(exe_path.find_last_of(L"\\/") + 1));
+    const HWND hwnd = g_last_swapchain_hwnd.load();
+    wchar_t title_buf[256] = {};
+    // InternalGetWindowText: GetWindowTextW sends WM_GETTEXT and deadlocks when the window thread waits on this one.
+    if (hwnd == nullptr || InternalGetWindowText(hwnd, title_buf, 256) <= 0) return exe_name;
+    return display_commander::utils::WideToUtf8(title_buf) + " (" + exe_name + ")";
+}
+
 }  // anonymous namespace
 
 std::string GetSystemSummary() {
-    return "Windows " + WindowsVersionText() + " | " + GpuText() + " | " + GraphicsApiText()
+    wchar_t exe_buf[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    return GameText(exe_buf) + " | Windows " + WindowsVersionText() + " | " + GpuText() + " | " + GraphicsApiText()
            + (is_64_bit() ? " | 64-bit" : " | 32-bit");
 }
 
@@ -135,16 +148,6 @@ std::string BuildIssueUrl(bool feature_request) {
     wchar_t exe_buf[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
     const std::wstring exe_path = exe_buf;
-    const std::string exe_name =
-        display_commander::utils::WideToUtf8(exe_path.substr(exe_path.find_last_of(L"\\/") + 1));
-
-    std::string game = exe_name;
-    const HWND hwnd = g_last_swapchain_hwnd.load();
-    wchar_t title_buf[256] = {};
-    // InternalGetWindowText: GetWindowTextW sends WM_GETTEXT and deadlocks when the window thread waits on this one.
-    if (hwnd != nullptr && InternalGetWindowText(hwnd, title_buf, 256) > 0) {
-        game = display_commander::utils::WideToUtf8(title_buf) + " (" + exe_name + ")";
-    }
 
     std::string reshade = "unknown";
     for (const auto& m : g_reshade_debug_info.modules) {
@@ -167,7 +170,7 @@ std::string BuildIssueUrl(bool feature_request) {
         body += "**What did you expect?**\n\n\n";
     }
     body += "**System**\n";
-    body += "- Game: " + game + "\n";
+    body += "- Game: " + GameText(exe_path) + "\n";
     body += "- Store: " + std::string(DetectGameStore(exe_path)) + "\n";
     body += "- GPU: " + GpuText() + "\n";
     body += "- Windows: " + WindowsVersionText() + "\n";
@@ -185,7 +188,7 @@ std::string BuildIssueUrl(bool feature_request) {
         body += "\nPlease attach DisplayCommander.log (the Log button in the main tab opens it) and ReShade.log.\n";
     }
 
-    std::string title_game = exe_name;
+    std::string title_game = display_commander::utils::WideToUtf8(exe_path.substr(exe_path.find_last_of(L"\\/") + 1));
     if (const size_t dot = title_game.find_last_of('.'); dot != std::string::npos) {
         title_game.resize(dot);
     }

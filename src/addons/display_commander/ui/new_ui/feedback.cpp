@@ -180,7 +180,7 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
     imgui.InputText("##feedback_comment", comment, sizeof(comment));
 
     static const std::string system = GetSystemSummary();
-    imgui.Checkbox("Also send my system:##feedback", &send_system);
+    imgui.Checkbox("Also send my game and system:##feedback", &send_system);
     imgui.Indent();
     imgui.TextWrapped("%s", system.c_str());
     imgui.Unindent();

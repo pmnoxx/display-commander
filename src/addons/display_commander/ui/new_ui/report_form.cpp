@@ -48,7 +48,8 @@ struct ReportForm {
 ReportForm g_bug{"/forms/d/e/1FAIpQLSd8Y8PFLMMS3YzSYAB-_3mmmZJsaKhZw46cL0if9p9A3FRh3Q/",
                  "entry.1954129482", "entry.679927267", "entry.1304393251", "entry.1055235236",
                  "Send a bug report (no account needed)", "What happens, and what did you expect?"};
-ReportForm g_idea{"/forms/d/e/IDEA_FORM/", "entry.1", nullptr, "entry.4", "entry.5",
+ReportForm g_idea{"/forms/d/e/1FAIpQLSegds3IcWNgtgYpsBAaA4qF1sU2mofuNfQVs9tuEKhwPjubSw/",
+                  "entry.1566510186", nullptr, "entry.447857811", "entry.135137847",
                   "Send a suggestion (no account needed)", "What would you like, and what for?"};
 
 void DrawForm(display_commander::ui::IImGuiWrapper& imgui, ReportForm& form) {

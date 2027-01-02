@@ -7,6 +7,7 @@
 - [bugfix] **Pace generated frames** - It no longer works against NVIDIA Reflex when Reflex is the FPS limiter; the option is hidden then.
 - [bugfix] **Log file** - It no longer fills up in games that change the frame generation factor all the time.
 - [bugfix] **FPS limit in menus with frame generation** - In some games only half of the set FPS could be reached while the game had paused frame generation.
+- [bugfix] **Games with two windows** - When a game draws into a second window, for example a map, the FPS limit holds for the game's own window. Before, both windows shared it.
 - [bugfix] **Possible crashes** - When a game asks DLSS for a value without a name, and a few other rare ones.
 - [bugfix] [compatibility] **DLSS override** - Games with a newer Streamline than Display Commander knows get their own DLSS settings, not a cut-off copy.
 

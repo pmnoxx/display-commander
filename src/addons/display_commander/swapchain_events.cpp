@@ -199,6 +199,29 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
     LogInfo("Effect runtime cleanup completed");
 }
 
+static std::atomic<HWND> s_drawing_window{nullptr};  // the largest one
+static std::atomic<LONGLONG> s_drawing_window_ns{0};  // its last frame, real time
+
+static LONGLONG ClientArea(HWND hwnd) {
+    RECT r{};
+    return GetClientRect(hwnd, &r) != FALSE ? static_cast<LONGLONG>(r.right) * r.bottom : 0;
+}
+
+bool IsSecondWindow(HWND hwnd) {
+    const HWND window = s_drawing_window.load();
+    return hwnd != nullptr && window != nullptr && hwnd != window
+           && utils::get_real_time_ns() - s_drawing_window_ns.load() < utils::SEC_TO_NS
+           && ClientArea(hwnd) <= ClientArea(window);
+}
+
+bool NoteWindowFrame(HWND hwnd) {
+    if (hwnd == nullptr || hwnd == g_proxy_hwnd) return false;
+    if (IsSecondWindow(hwnd)) return true;
+    s_drawing_window_ns.store(utils::get_real_time_ns());
+    s_drawing_window.store(hwnd);
+    return false;
+}
+
 // Swapchains hookToSwapChain has seen. A destroyed one is forgotten: the next swapchain often gets the same address.
 static SRWLOCK s_known_swapchains_lock = SRWLOCK_INIT;
 static std::set<reshade::api::swapchain*> s_known_swapchains;
@@ -477,8 +500,10 @@ bool OnCreateSwapchainCapture2(reshade::api::device_api api, reshade::api::swapc
     DoInitializationWithHwnd(static_cast<HWND>(hwnd));
 
     // Capture game render resolution (before any modifications)
-    g_game_render_width.store(desc.back_buffer.texture.width);
-    g_game_render_height.store(desc.back_buffer.texture.height);
+    if (!IsSecondWindow(static_cast<HWND>(hwnd))) {
+        g_game_render_width.store(desc.back_buffer.texture.width);
+        g_game_render_height.store(desc.back_buffer.texture.height);
+    }
     auto apply_changes = settings::g_experimentalTabSettings.apply_changes_on_create_swapchain.GetValue();
     LogInfo("OnCreateSwapchainCapture2 - Game render resolution: %ux%u, apply changes: %s",
             desc.back_buffer.texture.width, desc.back_buffer.texture.height, apply_changes ? "YES" : "NO");
@@ -804,7 +829,9 @@ bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapch
     auto res = OnCreateSwapchainCapture2(api, desc, hwnd);
 
     // Store post-modification desc for UI display (current swapchain as created)
-    g_last_swapchain_desc_post.store(std::make_shared<reshade::api::swapchain_desc>(desc));
+    if (!IsSecondWindow(static_cast<HWND>(hwnd))) {
+        g_last_swapchain_desc_post.store(std::make_shared<reshade::api::swapchain_desc>(desc));
+    }
     return res;
 }
 
@@ -843,6 +870,7 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
         }
         g_flip_upgrade_srgb_format.store(static_cast<uint32_t>(srgb));
     }
+    if (IsSecondWindow(hwnd)) return;
     {
         static int log_count = 0;
         if (log_count < 3) {
@@ -906,6 +934,7 @@ LONGLONG TimerPresentPacingDelayEnd(LONGLONG start_ns) {
 
 void OnPresentUpdateAfter(reshade::api::command_queue* queue, reshade::api::swapchain* swapchain) {
     CALL_GUARD_NO_TS();
+    if (IsSecondWindow(static_cast<HWND>(swapchain->get_hwnd()))) return;
     ChooseFpsLimiter(static_cast<uint64_t>(utils::get_now_ns()), FpsLimiterCallSite::reshade_addon_event);
     bool use_fps_limiter = GetChosenFpsLimiter(FpsLimiterCallSite::reshade_addon_event);
 
@@ -1550,7 +1579,7 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
     }
 
     HWND hwnd = static_cast<HWND>(swapchain->get_hwnd());
-    if (hwnd == g_proxy_hwnd) {
+    if (hwnd == g_proxy_hwnd || NoteWindowFrame(hwnd)) {
         return;
     }
     reshade::api::effect_runtime* first_runtime = GetSelectedReShadeRuntime();

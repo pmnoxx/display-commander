@@ -111,6 +111,11 @@ bool IsVulkanDriverSwapchain(const DCDxgiSwapchainData& data) {
            && g_last_reshade_device_api.load() == reshade::api::device_api::vulkan;
 }
 
+static HWND OutputWindow(IDXGISwapChain* swapchain) {
+    DXGI_SWAP_CHAIN_DESC desc{};
+    return swapchain != nullptr && SUCCEEDED(swapchain->GetDesc(&desc)) ? desc.OutputWindow : nullptr;
+}
+
 // Hooked IDXGISwapChain::Present function
 HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UINT SyncInterval, UINT PresentFlags) {
     display_commanderhooks::dxgi::DCDxgiSwapchainData data{};
@@ -130,6 +135,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present_Detour(IDXGISwapChain* This, UI
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
     }
     if (g_dxgi_present_nested_depth.load() > 0) {
+        return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
+    }
+    if (::NoteWindowFrame(OutputWindow(This))) {
+        ApplyVsyncOverride(This, &SyncInterval, &PresentFlags);
         return IDXGISwapChain_Present_Original(This, SyncInterval, PresentFlags);
     }
     CALL_GUARD_NO_TS();
@@ -213,6 +222,10 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_Present1_Detour(IDXGISwapChain1* This, 
 
     // Only asks whether the window can be seen, shows no frame.
     if ((PresentFlags & DXGI_PRESENT_TEST) != 0) {
+        return IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
+    }
+    if (::NoteWindowFrame(OutputWindow(baseSwapChain))) {
+        ApplyVsyncOverride(baseSwapChain, &SyncInterval, &PresentFlags);
         return IDXGISwapChain_Present1_Original(This, SyncInterval, PresentFlags, pPresentParameters);
     }
     if (ShouldActivateFg2Limiter()) {
@@ -347,7 +360,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers_Detour(IDXGISwapChain* Th
                                                                 UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags) {
     CALL_GUARD_NO_TS();
 
-    if (Width != 0 && Height != 0) {
+    if (Width != 0 && Height != 0 && !::IsSecondWindow(OutputWindow(This))) {
         g_game_render_width.store(Width);
         g_game_render_height.store(Height);
         LogInfo("IDXGISwapChain_ResizeBuffers_Detour - Game render resolution: %ux%u", Width, Height);
@@ -365,7 +378,8 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeTarget_Detour(IDXGISwapChain* Thi
     CALL_GUARD_NO_TS();
 
     if (pNewTargetParameters != nullptr) {
-        if (pNewTargetParameters->Width != 0 && pNewTargetParameters->Height != 0) {
+        if (pNewTargetParameters->Width != 0 && pNewTargetParameters->Height != 0
+            && !::IsSecondWindow(OutputWindow(This))) {
             g_game_render_width.store(pNewTargetParameters->Width);
             g_game_render_height.store(pNewTargetParameters->Height);
             LogInfo("IDXGISwapChain_ResizeTarget_Detour - Game render resolution: %ux%u", pNewTargetParameters->Width,
@@ -385,7 +399,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers1_Detour(IDXGISwapChain3* 
                                                               IUnknown* const* ppPresentQueue) {
     CALL_GUARD_NO_TS();
 
-    if (Width != 0 && Height != 0) {
+    if (Width != 0 && Height != 0 && !::IsSecondWindow(OutputWindow(This))) {
         g_game_render_width.store(Width);
         g_game_render_height.store(Height);
         LogInfo("IDXGISwapChain_ResizeBuffers1_Detour - Game render resolution: %ux%u", Width, Height);

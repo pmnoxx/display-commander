@@ -35,6 +35,11 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime);
 
 // Swapchain lifecycle hooks
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize);
+
+// Games that draw into several windows (map, instruments): the game's window is the largest one that drew in the last
+// second. True: this is another one. NoteWindowFrame also records the frame; any thread.
+bool IsSecondWindow(HWND hwnd);
+bool NoteWindowFrame(HWND hwnd);
 bool OnCreateSwapchainCapture(reshade::api::device_api api, reshade::api::swapchain_desc& desc, void* hwnd);
 bool OnCreateDeviceFlipUpgrade(reshade::api::device_api api, uint32_t& api_version);
 bool OnSetFullscreenStateFlipUpgrade(reshade::api::swapchain* swapchain, bool fullscreen, void* hmonitor);

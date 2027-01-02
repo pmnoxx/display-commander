@@ -9,7 +9,7 @@ namespace ui::new_ui {
 
 void InitMainNewTab();
 
-/** Windows version, graphics card, graphics API and bitness, separated by " | ". No names or paths. */
+/** Title of the game's window (exe), Windows version, graphics card, graphics API and bitness, separated by " | ". No paths. */
 std::string GetSystemSummary();
 
 // Convert ReShade runtime to device API enum (for callers that have effect_runtime*).

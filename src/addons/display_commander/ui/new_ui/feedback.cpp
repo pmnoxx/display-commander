@@ -5,11 +5,11 @@
 
 // Source Code <Display Commander>
 #include "../../config/global_overrides_file.hpp"
-#include "../../utils/logging.hpp"
 #include "../../utils/string_utils.hpp"
 #include "../../version.hpp"
 #include "../ui_colors.hpp"
 #include "main_new_tab.hpp"
+#include "report_form.hpp"
 
 // Libraries <ReShade> / <imgui>
 #include <imgui.h>
@@ -28,7 +28,6 @@
 
 // Libraries <Windows>
 #include <shellapi.h>
-#include <winhttp.h>
 
 namespace ui::new_ui {
 namespace {
@@ -81,39 +80,6 @@ constexpr const char* kClosedKey = "Feedback.Closed";
 enum class SendState { kNone, kSending, kSent, kFailed };
 std::atomic<SendState> g_state{SendState::kNone};
 std::atomic<ULONGLONG> g_sent_ms{0};
-
-bool PostAnswers(const std::string& answers) {
-    const HINTERNET session = WinHttpOpen(L"DisplayCommander/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                          WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    const HINTERNET connection =
-        session != nullptr ? WinHttpConnect(session, L"docs.google.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
-    const std::wstring path = display_commander::utils::Utf8ToWide(std::string(kFormPath) + "formResponse");
-    const HINTERNET request =
-        connection != nullptr ? WinHttpOpenRequest(connection, L"POST", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                                   WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
-                              : nullptr;
-    DWORD status = 0;
-    if (request != nullptr) {
-        // A form that wants a login redirects to it, which would end in "200 OK" too.
-        DWORD disable = WINHTTP_DISABLE_REDIRECTS;
-        WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
-        WinHttpSetTimeouts(request, 10000, 10000, 10000, 10000);
-        const DWORD size = static_cast<DWORD>(answers.size());
-        DWORD status_size = sizeof(status);
-        if (!WinHttpSendRequest(request, L"Content-Type: application/x-www-form-urlencoded", static_cast<DWORD>(-1),
-                                const_cast<char*>(answers.data()), size, size, 0)
-            || !WinHttpReceiveResponse(request, nullptr)
-            || !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                    WINHTTP_HEADER_NAME_BY_INDEX, &status, &status_size, WINHTTP_NO_HEADER_INDEX)) {
-            LogWarn("Feedback: sending failed, error %lu", GetLastError());
-        }
-    }
-    if (request != nullptr) WinHttpCloseHandle(request);
-    if (connection != nullptr) WinHttpCloseHandle(connection);
-    if (session != nullptr) WinHttpCloseHandle(session);
-    LogInfo("Feedback: the form answered with status %lu", status);
-    return status == 200;
-}
 
 void DrawQuestion(display_commander::ui::IImGuiWrapper& imgui, size_t index) {
     imgui.Text("%s", kQuestions[index].text);
@@ -206,7 +172,7 @@ void DrawFeedbackSection(display_commander::ui::IImGuiWrapper& imgui) {
         if (send_system) answers += std::string("&") + kEntrySystem + "=" + UrlEncode(system);
         g_state.store(SendState::kSending);
         std::thread([body = answers, sent_id = id]() {
-            const bool sent = PostAnswers(body);
+            const bool sent = PostToGoogleForm(kFormPath, body);
             if (sent) display_commander::config::SetGlobalOverrideValue(kIdKey, sent_id);
             g_sent_ms.store(GetTickCount64());
             g_state.store(sent ? SendState::kSent : SendState::kFailed);

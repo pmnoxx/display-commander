@@ -3,6 +3,7 @@
 What matters most in each version. Every change is in the [changelog](CHANGELOG.md).
 
 ## v1.28.4
+- **New: bug reports and suggestions from inside the game**, in the section "Support". No account needed.
 - **Typing an FPS limit**: the number counts when you press Enter or leave the field, not with each digit.
 - **FPS limit** holds in games that draw into a second window, and in more games with frame generation.
 - **Mouse lock** works with two games open, and comes back after another program has freed the mouse.

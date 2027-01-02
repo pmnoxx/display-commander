@@ -134,6 +134,9 @@ struct ImGuiWrapperReshade : IImGuiWrapper {
     bool InputText(const char* label, char* buf, size_t buf_size) override {
         return ImGui::InputText(label, buf, buf_size);
     }
+    bool InputTextMultiline(const char* label, char* buf, size_t buf_size, const ImVec2& size) override {
+        return ImGui::InputTextMultiline(label, buf, buf_size, size);
+    }
     bool InputText(const char* label, char* buf, size_t buf_size, int flags) override {
         return ImGui::InputText(label, buf, buf_size, static_cast<ImGuiInputTextFlags>(flags));
     }

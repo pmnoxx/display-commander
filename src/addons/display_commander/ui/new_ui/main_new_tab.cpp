@@ -30,6 +30,7 @@
 #include "new_ui_tabs.hpp"
 #include "settings_wrapper.hpp"
 #include "feedback.hpp"
+#include "report_form.hpp"
 #include "controls/main_tab_optional_panels.hpp"
 #include "controls/display_settings/display_settings.hpp"
 #include "controls/performance_overlay/important_info.hpp"
@@ -628,6 +629,7 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx("Opens the most important changes of each version on GitHub in your browser.");
         }
+        DrawReportForms(imgui);
         imgui.Unindent();
     }
 }

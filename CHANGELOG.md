@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.28.4
+- [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.
 - [bugfix] [ui] **Typing a number into a slider** - After Ctrl+click, each typed digit counted at once: on the way to 144 the game ran at 14 FPS. The number now counts with Enter or when you leave the field, and Escape keeps the old one.
 - [bugfix] **Mouse lock with two games open** - A game in the background could free the mouse that was locked in the game in front.
 - [bugfix] **Lock to window** - The mouse is locked again within a second when another program has freed it.

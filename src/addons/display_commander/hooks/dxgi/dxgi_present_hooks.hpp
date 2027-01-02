@@ -98,7 +98,7 @@ struct DCDxgiSwapchainData {
     reshade::api::device_api device_api{};
     /** Set when device_api == d3d9. Not refcounted. Cast to IDirect3DDevice9* when device_api == d3d9. */
     void* d3d9_device{nullptr};
-    /** True after AutoSetColorSpace has been run once for this swapchain (run at most once per swapchain). */
+    /** True after AutoSetColorSpace has run for this swapchain; it runs again after ResizeBuffers. */
     bool auto_colorspace_applied{false};
 };
 

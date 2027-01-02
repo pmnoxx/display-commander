@@ -348,6 +348,15 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_GetFullscreenState_Detour(IDXGISwapChai
     return hr;
 }
 
+// The format may be another one now (HDR <-> SDR): AutoSetColorSpace runs again with the next frame.
+static void RearmAutoColorSpace(IDXGISwapChain* swapchain) {
+    DCDxgiSwapchainData data{};
+    if (LoadDCDxgiSwapchainData(swapchain, &data) && data.auto_colorspace_applied) {
+        data.auto_colorspace_applied = false;
+        SaveDCDxgiSwapchainData(swapchain, &data);
+    }
+}
+
 // ResizeBuffers fails (E_INVALIDARG) when ALLOW_TEARING differs from the flag the swapchain was created with: "Prevent
 // Tearing" switched on or off in a running game makes them differ.
 static UINT KeepTearingFlag(IDXGISwapChain* swapchain, UINT flags) {
@@ -370,6 +379,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers_Detour(IDXGISwapChain* Th
     HRESULT hr = IDXGISwapChain_ResizeBuffers_Original(This, BufferCount, Width, Height, NewFormat, SwapChainFlags);
     static int s_err_count = 0;
     LogDxgiErrorUpTo10("IDXGISwapChain::ResizeBuffers", hr, &s_err_count);
+    if (SUCCEEDED(hr)) RearmAutoColorSpace(This);
     return hr;
 }
 
@@ -410,6 +420,7 @@ HRESULT STDMETHODCALLTYPE IDXGISwapChain_ResizeBuffers1_Detour(IDXGISwapChain3* 
                                                       pCreationNodeMask, ppPresentQueue);
     static int s_err_count = 0;
     LogDxgiErrorUpTo10("IDXGISwapChain3::ResizeBuffers1", hr, &s_err_count);
+    if (SUCCEEDED(hr)) RearmAutoColorSpace(This);
     return hr;
 }
 

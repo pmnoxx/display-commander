@@ -1500,8 +1500,8 @@ static void SetSwapChainColorSpace(reshade::api::swapchain* swapchain, DXGI_COLO
 }
 
 // Helper: when HDR/scRGB color fix is enabled, set DXGI + ReShade color space from back buffer format:
-// 10-bit (R10G10B10A2) → HDR10 (ST2084), 16-bit FP (R16G16B16A16) → scRGB. No-op for 8-bit.
-// Reads format from the DXGI swap chain (GetDesc / GetDesc1). Call at most once per swapchain
+// 10-bit (R10G10B10A2) → HDR10 (ST2084), 16-bit FP (R16G16B16A16) → scRGB. 8-bit → sRGB, only after one of these.
+// Reads format from the DXGI swap chain (GetDesc / GetDesc1). Once per swapchain and again after ResizeBuffers
 // (caller tracks via DCDxgiSwapchainData::auto_colorspace_applied).
 void AutoSetColorSpace(reshade::api::swapchain* swapchain, IDXGISwapChain* dxgi_swapchain) {
     if (!settings::g_advancedTabSettings.auto_colorspace.GetValue()) {
@@ -1531,6 +1531,7 @@ void AutoSetColorSpace(reshade::api::swapchain* swapchain, IDXGISwapChain* dxgi_
         return;
     }
 
+    static std::atomic<bool> s_hdr_applied{false};
     DXGI_COLOR_SPACE_TYPE color_space;
     reshade::api::color_space reshade_color_space;
     if (dxgi_format == DXGI_FORMAT_R10G10B10A2_UNORM) {
@@ -1539,9 +1540,13 @@ void AutoSetColorSpace(reshade::api::swapchain* swapchain, IDXGISwapChain* dxgi_
     } else if (dxgi_format == DXGI_FORMAT_R16G16B16A16_FLOAT) {
         color_space = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
         reshade_color_space = reshade::api::color_space::extended_srgb_linear;
+    } else if (s_hdr_applied) {
+        color_space = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+        reshade_color_space = reshade::api::color_space::srgb_nonlinear;
     } else {
         return;
     }
+    s_hdr_applied = color_space != DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
 
     LogInfo("AutoSetColorSpace: applying %d", static_cast<int>(color_space));
     SetSwapChainColorSpace(swapchain, color_space, reshade_color_space);
@@ -1618,7 +1623,7 @@ void OnPresentUpdateBefore(reshade::api::command_queue* command_queue, reshade::
                 changed = true;
             }
 
-            // Auto set color space at most once per swapchain (tracked in private_data).
+            // Auto set color space once per swapchain, and again after ResizeBuffers (tracked in private_data).
             if (!private_data.auto_colorspace_applied) {
                 AutoSetColorSpace(swapchain, dxgi_swapchain.Get());
                 private_data.auto_colorspace_applied = true;

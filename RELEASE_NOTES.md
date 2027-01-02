@@ -2,6 +2,12 @@
 
 What matters most in each version. Every change is in the [changelog](CHANGELOG.md).
 
+## v1.28.4
+- **Typing an FPS limit**: the number counts when you press Enter or leave the field, not with each digit.
+- **FPS limit** holds in games that draw into a second window, and in more games with frame generation.
+- **Mouse lock** works with two games open, and comes back after another program has freed the mouse.
+- **Fewer rare crashes.**
+
 ## v1.28.3
 - **Fewer rare crashes and hangs.**
 - **Resolution, refresh rate and HDR** no longer go to the wrong monitor, and go back after the game in more cases.

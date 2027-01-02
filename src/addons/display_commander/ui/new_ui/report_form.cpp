@@ -13,6 +13,7 @@
 
 // Libraries <standard C++>
 #include <atomic>
+#include <ctime>
 #include <iterator>
 #include <string>
 #include <thread>
@@ -34,39 +35,34 @@ struct ReportForm {
     const char* path;
     const char* entry_text;
     const char* entry_topic;  // nullptr: has none
-    const char* entry_contact;
     const char* entry_system;
     const char* entry_version;
     const char* label;
     const char* question;
     char text[2000] = {};
-    char contact[100] = {};
     int topic = -1;
     bool send_system = true;
     std::atomic<SendState> state{SendState::kNone};
 };
 
-ReportForm g_bug{"/forms/d/e/BUG_FORM/", "entry.1", "entry.2", "entry.3", "entry.4", "entry.5",
+ReportForm g_bug{"/forms/d/e/1FAIpQLSd8Y8PFLMMS3YzSYAB-_3mmmZJsaKhZw46cL0if9p9A3FRh3Q/",
+                 "entry.1954129482", "entry.679927267", "entry.1304393251", "entry.1055235236",
                  "Send a bug report (no account needed)", "What happens, and what did you expect?"};
-ReportForm g_idea{"/forms/d/e/IDEA_FORM/", "entry.1", nullptr, "entry.3", "entry.4", "entry.5",
+ReportForm g_idea{"/forms/d/e/IDEA_FORM/", "entry.1", nullptr, "entry.4", "entry.5",
                   "Send a suggestion (no account needed)", "What would you like, and what for?"};
 
 void DrawForm(display_commander::ui::IImGuiWrapper& imgui, ReportForm& form) {
     if (!imgui.TreeNodeEx(form.label, ImGuiTreeNodeFlags_None)) return;
     imgui.PushID(form.label);
     const SendState state = form.state.load();
-    const float width = imgui.GetContentRegionAvail().x;
     imgui.Text("%s", form.question);
-    imgui.InputTextMultiline("##text", form.text, sizeof(form.text), ImVec2(width, imgui.GetTextLineHeight() * 5.0f));
+    imgui.InputTextMultiline("##text", form.text, sizeof(form.text), ImVec2(imgui.GetContentRegionAvail().x, imgui.GetTextLineHeight() * 5.0f));
     if (form.entry_topic != nullptr) {
         for (int i = 0; i < static_cast<int>(std::size(kTopics)); ++i) {
             if (i % 3 != 0) imgui.SameLine();
             imgui.RadioButton(kTopics[i], &form.topic, i);
         }
     }
-    imgui.Text("Your name on GitHub or Discord, or your mail address, if we may ask you something (optional)");
-    imgui.SetNextItemWidth(width);
-    imgui.InputText("##contact", form.contact, sizeof(form.contact));
 
     static const std::string system = GetSystemSummary();
     imgui.Checkbox("Also send my game and system:", &form.send_system);
@@ -81,7 +77,6 @@ void DrawForm(display_commander::ui::IImGuiWrapper& imgui, ReportForm& form) {
         std::string answers = std::string(form.entry_version) + "=" + UrlEncode(DISPLAY_COMMANDER_VERSION_STRING);
         answers += std::string("&") + form.entry_text + "=" + UrlEncode(form.text);
         if (form.topic >= 0) answers += std::string("&") + form.entry_topic + "=" + UrlEncode(kTopics[form.topic]);
-        if (form.contact[0] != '\0') answers += std::string("&") + form.entry_contact + "=" + UrlEncode(form.contact);
         if (form.send_system) answers += std::string("&") + form.entry_system + "=" + UrlEncode(system);
         form.state.store(SendState::kSending);
         std::thread([&form, answers]() {
@@ -105,7 +100,7 @@ void DrawForm(display_commander::ui::IImGuiWrapper& imgui, ReportForm& form) {
     }
     imgui.TextWrapped(
         "Sends only what you see here and the version of Display Commander to a Google Form, and only when you press the "
-        "button. To get an answer, or to attach a log file, use the buttons for GitHub above.");
+        "button. Nobody can answer you there: to get help, or to attach a log file, use the buttons for GitHub above.");
     imgui.PopID();
     imgui.TreePop();
 }
@@ -146,7 +141,11 @@ bool PostToGoogleForm(const char* form_path, const std::string& answers) {
 }
 
 void DrawReportForms(display_commander::ui::IImGuiWrapper& imgui) {
-    DrawForm(imgui, g_bug);
+    if (std::time(nullptr) < DC_BUG_REPORTS_END) {
+        DrawForm(imgui, g_bug);
+    } else {
+        imgui.TextWrapped("This version is older than 2 weeks. Found a bug? Please try the newest version first.");
+    }
     DrawForm(imgui, g_idea);
 }
 

@@ -100,7 +100,7 @@ void DrawForm(display_commander::ui::IImGuiWrapper& imgui, ReportForm& form) {
     }
     imgui.TextWrapped(
         "Sends only what you see here and the version of Display Commander to a Google Form, and only when you press the "
-        "button. Nobody can answer you there: to get help, or to attach a log file, use the buttons for GitHub above.");
+        "button. There are no answers, and not everything can be fixed or added.");
     imgui.PopID();
     imgui.TreePop();
 }

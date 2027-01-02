@@ -2,6 +2,12 @@
 
 What matters most in each version. Every change is in the [changelog](CHANGELOG.md).
 
+## v1.28.5
+- **Controller buttons as keys** work in more games, also the arrow keys.
+- **Mouse lock** goes along when the game window moves to another place or display.
+- **HDR**: the automatic color space follows when the game switches HDR on or off.
+- **Good to know**: "Continue Rendering" also keeps VRR (G-SYNC) on in a fullscreen game while another window is in front.
+
 ## v1.28.4
 - **New: bug reports and suggestions from inside the game**, in the section "Support". No account needed.
 - **Typing an FPS limit**: the number counts when you press Enter or leave the field, not with each digit.

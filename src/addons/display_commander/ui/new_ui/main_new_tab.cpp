@@ -528,7 +528,8 @@ void DrawMainNewTab(display_commander::ui::GraphicsApi api, display_commander::u
         if (imgui.IsItemHovered()) {
             imgui.SetTooltipEx(
                 "Prevent games from pausing or reducing performance when alt-tabbed. Blocks window focus "
-                "messages so the game keeps running in the background. Also called fake fullscreen.");
+                "messages so the game keeps running in the background. Also called fake fullscreen.\n"
+                "A fullscreen game also keeps VRR (G-SYNC) while another window is in front.");
         }
 
         // Prevent display sleep & screensaver mode

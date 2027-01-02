@@ -406,6 +406,7 @@ bool TryQueryVrrStatusFromDxgiOutputDeviceName(const wchar_t* dxgi_output_device
     out_status.display_id_resolved = true;
     out_status.display_id = display_id;
 
+    // The only way to see whether VRR is on: the vertical blank events of Windows keep the fixed rate while it is.
     NV_GET_VRR_INFO vrr = {};
     vrr.version = NV_GET_VRR_INFO_VER;
 

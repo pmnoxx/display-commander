@@ -9,6 +9,7 @@
 - [bugfix] **Suppress Windows Gaming Input** - Some Unity games were not recognised as such, so the option for Unity games had no effect.
 - [bugfix] **Memory use** - With an FPS limit, a little memory was lost for every new thread in games that make new threads all the time.
 - [compatibility] **Videos in some games** - Display Commander no longer loads into the separate program that plays them (crs-video.exe).
+- [ui] **Continue Rendering** - The tooltip now says that it also keeps VRR (G-SYNC) on in a fullscreen game while another window is in front.
 
 ## v1.28.4
 - [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.

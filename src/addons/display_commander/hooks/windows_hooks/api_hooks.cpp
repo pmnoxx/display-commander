@@ -118,6 +118,8 @@ HWND WINAPI GetForegroundWindow_Direct() {
 }
 
 // Hooked GetForegroundWindow function
+// Without the focus, NVIDIA keeps VRR (G-SYNC) on for a fullscreen game only while Continue Rendering is on. Probably
+// because of this answer: the driver runs inside the game and asks too.
 HWND WINAPI GetForegroundWindow_Detour() {
     CALL_GUARD(utils::get_now_ns());
     auto hwnd = GetForegroundWindow_Direct();

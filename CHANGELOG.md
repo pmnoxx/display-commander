@@ -11,6 +11,7 @@
 - [compatibility] **Videos in some games** - Display Commander no longer loads into the separate program that plays them (crs-video.exe).
 - [ui] **Continue Rendering** - The tooltip now says that it also keeps VRR (G-SYNC) on in a fullscreen game while another window is in front.
 - [ui] **FPS limits are written alike** - "144 FPS" instead of "144.000 FPS", and the background limit shows its decimals when it has some, for example 59.94.
+- [bugfix] **Keys stayed pressed after Alt+Tab** - With "Continue Rendering", the game did not notice that you let go of a key or a mouse button while another window was in front. They are released when you leave the game now.
 
 ## v1.28.4
 - [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.

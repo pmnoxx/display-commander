@@ -22,6 +22,7 @@
 #include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/timing.hpp"
 #include "api_hooks.hpp"  // For GetGameWindow
+#include "windows_message_hooks.hpp"
 
 #include "../../latency/reflex_provider.hpp"
 #include "../../../../../external/Streamline/source/plugins/sl.pcl/pclstats.h"
@@ -129,6 +130,52 @@ static bool IsWindowFromCurrentProcess(HWND hwnd) {
     return window_process_id == GetCurrentProcessId();
 }
 
+// Continue Rendering hides the loss of the focus from the game, and with it the message on which many games let go of all
+// keys. What is released after Alt+Tab goes to the next window: the game would keep it held. Post a release for each key
+// and mouse button that the game saw going down, at most every 200 ms. On the thread of the window.
+// shortcut: messages only, games that read raw input keep them held; fake WM_INPUT packets when such a game is reported
+static void ReleaseKeysInGame(HWND hwnd) {
+    static std::atomic<uint64_t> last_called_ns{0};
+    const uint64_t now = utils::get_real_time_ns();
+    if (now - last_called_ns.load() < 200 * utils::NS_TO_MS) return;
+    last_called_ns.store(now);
+    BYTE keys[256] = {};
+    // As of the messages that this thread has read: what the game believes. Below our hook and ReShade's: both hide blocked keys.
+    static const auto real_state = reinterpret_cast<decltype(&GetKeyboardState)>(
+        GetProcAddress(GetModuleHandleW(L"win32u.dll"), "NtUserGetKeyboardState"));  // Windows 10 and later
+    if (!(real_state ? real_state : GetKeyboardState_Original ? GetKeyboardState_Original : &GetKeyboardState)(keys)) return;
+    // bit 30: was down, bit 31: goes up
+    const auto release = [hwnd](UINT key, UINT side, bool extended) {
+        const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyW(side, MAPVK_VK_TO_VSC) & 0xFF) << 16;
+        const LPARAM up = 1 | scan | (extended ? LPARAM{1} << 24 : 0) | (LPARAM{1} << 30) | (LPARAM{1} << 31);
+        PostMessageW(hwnd, key == VK_MENU ? WM_SYSKEYUP : WM_KEYUP, key, up);
+    };
+    int held = 0;
+    for (UINT key = VK_BACK; key < 255; ++key) {
+        // Shift, Ctrl and Alt: by side (VK_LSHIFT to VK_RMENU).
+        if ((keys[key] & 0x80) == 0 || (key >= VK_SHIFT && key <= VK_MENU) || key == VK_LMENU || key == VK_RMENU) continue;
+        ++held;
+        if (key == VK_LSHIFT || key == VK_RSHIFT) release(VK_SHIFT, key, false);
+        else if (key == VK_LCONTROL || key == VK_RCONTROL) release(VK_CONTROL, VK_CONTROL, key == VK_RCONTROL);
+        else release(key, key, (key >= VK_PRIOR && key <= VK_DOWN) || (key >= VK_INSERT && key <= VK_DELETE)
+                                   || key == VK_LWIN || key == VK_RWIN || key == VK_DIVIDE || key == VK_NUMLOCK);
+    }
+    // Always: with Alt+Tab it is the key that is let go in the next window.
+    release(VK_MENU, VK_MENU, false);
+    release(VK_MENU, VK_MENU, true);
+    POINT at = {};
+    GetCursorPos(&at);
+    ScreenToClient(hwnd, &at);
+    constexpr struct { UINT key, message; WPARAM which; } kButtons[] = {{VK_LBUTTON, WM_LBUTTONUP, 0}, {VK_RBUTTON, WM_RBUTTONUP, 0},
+        {VK_MBUTTON, WM_MBUTTONUP, 0}, {VK_XBUTTON1, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1)}, {VK_XBUTTON2, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON2)}};
+    for (const auto& button : kButtons) {
+        if ((keys[button.key] & 0x80) == 0) continue;
+        ++held;
+        PostMessageW(hwnd, button.message, button.which, MAKELPARAM(at.x, at.y));
+    }
+    LogInfo("Released Alt and %d held keys or buttons after a hidden focus loss - HWND: 0x%p", held, hwnd);
+}
+
 // Process window message - returns true if message should be suppressed
 // This function contains the logic previously in WindowProc_Detour
 bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -160,6 +207,7 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
                 // Suppress focus loss messages when continue rendering is enabled
                 if (LOWORD(wParam) == WA_INACTIVE) {
                     LogInfo("Suppressed window deactivation message due to continue rendering - HWND: 0x%p", hwnd);
+                    ReleaseKeysInGame(hwnd);
                     return true;  // Suppress the message
                 }
             }
@@ -176,6 +224,7 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
             // Handle focus loss - suppress if continue rendering is enabled
             if (continue_rendering_enabled) {
                 LogInfo("Suppressed WM_KILLFOCUS message due to continue rendering - HWND: 0x%p", hwnd);
+                ReleaseKeysInGame(hwnd);
                 SendFakeActivationMessages(hwnd);
                 return true;  // Suppress the message
             }
@@ -187,6 +236,7 @@ bool ProcessWindowMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
             if (continue_rendering_enabled) {
                 if (wParam == FALSE) {  // Application is being deactivated
                     LogInfo("WM_ACTIVATEAPP: Suppressing application deactivation - HWND: 0x%p", hwnd);
+                    ReleaseKeysInGame(hwnd);
                     // Send fake activation to keep the game thinking it's active
                     SendFakeActivationMessages(hwnd);
                     return true;  // Suppress the message

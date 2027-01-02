@@ -1683,7 +1683,6 @@ void OnModuleLoaded(const std::wstring& requestedName, HMODULE hModule) {
             // NGX model .bin: hooks/nvidia/dlss_bin_module_identification.cpp; spec: docs/specs/dlss_bin_module_identification.md
             std::optional<DlssTrackedKind> kind = IdentifyDlssBinKind(hModule);
             if (kind.has_value()) {
-                g_dlss_from_nvidia_app_bin.store(true);
                 const std::string candidate_path = GetModulePathUtf8(hModule);
                 const std::optional<std::string> current_path = GetDlssTrackedPath(*kind);
                 std::string decision_reason;
@@ -1691,6 +1690,8 @@ void OnModuleLoaded(const std::wstring& requestedName, HMODULE hModule) {
                     !current_path.has_value() || ShouldReplaceTrackedDlssBin(*current_path, candidate_path, decision_reason);
                 if (replace_tracked) {
                     SetDlssTracked(*kind, hModule, true);
+                    // The driver also loads files for parts of DLSS that the game does not have: they override nothing.
+                    if (*kind == DlssTrackedKind::DLSS || current_path.has_value()) g_dlss_from_nvidia_app_bin.store(true);
                 }
                 const char* name = (*kind == DlssTrackedKind::DLSS)    ? "nvngx_dlss"
                                    : (*kind == DlssTrackedKind::DLSSG) ? "nvngx_dlssg"

@@ -5,6 +5,7 @@
 - [bugfix] [ui] **Schedule present start** - Greyed out while "Native frame pacing" is on: it has no effect then.
 - [bugfix] **Mouse lock and moving the window** - When the game window moves to another place or display, the area that the game locked the mouse to goes along. Before, the mouse could stay locked to the old place.
 - [bugfix] **Automatic color space** - It follows when the game switches HDR on or off while it runs.
+- [bugfix] [ui] **Note about the NVIDIA app** - "NVIDIA App DLSS override detected" no longer appears while the game's own DLSS file is in use.
 
 ## v1.28.4
 - [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.

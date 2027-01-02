@@ -15,6 +15,11 @@ static bool HasReflexPath() {
 // Width for FPS limit sliders and FPS Limiter Mode combo in Main tab
 static constexpr float kFpsLimiterItemWidth = 600.0f;
 
+/** Decimals only when there are some. The slider rounds to what it shows, so from a whole number it is dragged in whole steps. */
+const char* FpsLimitFormat(double fps) {
+    return fps <= 0.0 ? "No Limit" : fps == std::floor(fps) ? "%.0f FPS" : "%g FPS";
+}
+
 // Has Reflex (the game's or DC's own) slept within the last second?
 bool SleptRecently(const std::atomic<LONGLONG>& last_sleep_ns) {
     const LONGLONG last_ns = last_sleep_ns.load();
@@ -310,7 +315,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
         imgui.BeginDisabled();
     }
     float current_value = settings::g_mainTabSettings.fps_limit.GetValue();
-    const char* fmt = (current_value > 0.0f) ? "%.3f FPS" : "No Limit";
+    const char* fmt = FpsLimitFormat(current_value);
     imgui.SetNextItemWidth(slider_width);
     if (SliderFloatSetting(settings::g_mainTabSettings.fps_limit, "FPS Limit", fmt, imgui)) {
     }
@@ -348,7 +353,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
             imgui.BeginDisabled();
         }
         const float current_pre_fg = settings::g_mainTabSettings.fps_limit_pre_fg.GetValue();
-        const char* fmt_pre_fg = (current_pre_fg > 0.0f) ? "%.0f FPS" : "No Limit";
+        const char* fmt_pre_fg = FpsLimitFormat(current_pre_fg);
         imgui.SetNextItemWidth(slider_width);
         SliderFloatSetting(settings::g_mainTabSettings.fps_limit_pre_fg, "Pre-FG FPS Limit", fmt_pre_fg, imgui);
         if (settings::g_mainTabSettings.fps_limit_pre_fg.GetValue() > 0.0f
@@ -390,7 +395,7 @@ void DrawDisplaySettings_FpsLimiter(display_commander::ui::IImGuiWrapper& imgui)
             imgui.BeginDisabled();
         }
         float current_bg = settings::g_mainTabSettings.fps_limit_background.GetValue();
-        const char* fmt_bg = (current_bg > 0.0f) ? "%.0f FPS" : "No Limit";
+        const char* fmt_bg = FpsLimitFormat(current_bg);
         imgui.SetNextItemWidth(slider_width);
         if (SliderFloatSetting(settings::g_mainTabSettings.fps_limit_background, "Background FPS Limit", fmt_bg,
                                imgui)) {

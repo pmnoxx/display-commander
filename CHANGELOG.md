@@ -2,6 +2,7 @@
 
 ## v1.28.5
 - [bugfix] **Controller buttons mapped to keys** - Some games did not recognise these keys, or took the arrow keys, Home, End and Delete for keys of the number pad. They now get the same as from a real keyboard.
+- [bugfix] [ui] **Schedule present start** - Greyed out while "Native frame pacing" is on: it has no effect then.
 
 ## v1.28.4
 - [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.

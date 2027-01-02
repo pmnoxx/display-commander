@@ -728,9 +728,12 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx(
                         "When enabled, native frame pacing uses SIMULATION_START instead of PRESENT_END.\n"
-                        "Paces on the simulation thread rather than the render thread.");
+                        "Paces on the simulation thread rather than the render thread.\n"
+                        "The option below has no effect with it and is greyed out.");
                 }
                 imgui.Indent();
+                const bool delay_has_effect = !settings::g_mainTabSettings.native_pacing_sim_start_only.GetValue();
+                if (!delay_has_effect) imgui.BeginDisabled();
                 if (CheckboxSetting(settings::g_mainTabSettings.delay_present_start_after_sim_enabled,
                                     "Schedule present start N frame times after simulation start", imgui)) {
                     LogInfo("Schedule present start after Sim Start %s",
@@ -740,7 +743,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx(
                         "When enabled, PRESENT_START is scheduled for (SIMULATION_START + N frame times).\n"
-                        "Improves frame pacing when using native frame pacing. Use the slider to set N (0 = no delay, "
+                        "Only without native frame pacing. Use the slider to set N (0 = no delay, "
                         "1 = one frame, 0.5 = half frame, etc.).");
                 }
                 imgui.SameLine();
@@ -751,6 +754,7 @@ static void DrawDisplaySettings_FpsLimiterOnPresentSync(display_commander::ui::I
                 if (imgui.IsItemHovered()) {
                     imgui.SetTooltipEx("Frames to delay PRESENT_START after SIMULATION_START (0–3). 0 = no delay.");
                 }
+                if (!delay_has_effect) imgui.EndDisabled();
                 if (settings::g_mainTabSettings.reflex_fps_limiter_max_queued_frames.GetValue() > 0) imgui.EndDisabled();
                 imgui.Unindent();
                 imgui.Unindent();

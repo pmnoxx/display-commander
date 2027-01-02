@@ -135,6 +135,8 @@ static std::atomic<bool> g_message_hooks_installed{false};
 // Cursor position tracking (similar to Reshade)
 POINT s_last_cursor_position = {};
 static RECT s_last_clip_cursor = {};
+// Client area of the game window when the game asked for s_last_clip_cursor. Empty: that area is not inside the window.
+static RECT s_clip_client = {};
 // The clip this instance has in force right now: set when we apply one (ClipCursorToGameWindow, RestoreClipCursor)
 // or pass the game's call through; cleared when we release it. Empty = we own no clip.
 static RECT s_applied_clip_cursor = {};
@@ -148,6 +150,16 @@ static bool SameRect(const RECT& a, const RECT& b) {
     return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
 }
 static bool NonEmptyRect(const RECT& r) { return r.right > r.left && r.bottom > r.top; }
+
+static RECT ClientAreaAround(const RECT* clip) {
+    WINDOWINFO info{sizeof(info)};
+    const HWND hwnd = g_last_swapchain_hwnd.load();
+    if (RECT both{}; clip != nullptr && hwnd != nullptr && GetWindowInfo(hwnd, &info) && NonEmptyRect(info.rcClient)
+        && IntersectRect(&both, clip, &info.rcWindow) && SameRect(both, *clip)) {
+        return info.rcClient;
+    }
+    return RECT{};
+}
 
 // The whole virtual screen: what GetClipCursor reports when there is no clip.
 static RECT VirtualScreenRect() {
@@ -970,6 +982,36 @@ void ReleaseOwnedClipCursor() {
     ReleaseSRWLockExclusive(&s_clip_lock);
 }
 
+bool MoveGameClipWithWindow(HWND hwnd) {
+    RECT clip, from;
+    {
+        utils::SRWLockShared lock(s_clip_lock);
+        clip = s_last_clip_cursor;
+        from = s_clip_client;
+    }
+    WINDOWINFO info{sizeof(info)};
+    if (!NonEmptyRect(clip) || !NonEmptyRect(from) || IsIconic(hwnd) || !GetWindowInfo(hwnd, &info)
+        || SameRect(info.rcClient, from) || !NonEmptyRect(info.rcClient)) {
+        return false;
+    }
+    const RECT& to = info.rcClient;
+    const auto x = [&](LONG v) { return to.left + MulDiv(v - from.left, to.right - to.left, from.right - from.left); };
+    const auto y = [&](LONG v) { return to.top + MulDiv(v - from.top, to.bottom - to.top, from.bottom - from.top); };
+    RECT moved{x(clip.left), y(clip.top), x(clip.right), y(clip.bottom)};
+    moved.right = (std::max)(moved.right, moved.left + 1);
+    moved.bottom = (std::max)(moved.bottom, moved.top + 1);
+    ReleaseOwnedClipCursor();  // knows our lock by the old area
+    {
+        utils::SRWLockExclusive lock(s_clip_lock);
+        if (!SameRect(s_last_clip_cursor, clip)) return false;  // the game has just asked for another one
+        s_last_clip_cursor = moved;
+        s_clip_client = to;
+    }
+    LogInfo("%s: the game's mouse lock moved with its window: (%ld,%ld)-(%ld,%ld) to (%ld,%ld)-(%ld,%ld)", "Cursor lock", clip.left,
+            clip.top, clip.right, clip.bottom, moved.left, moved.top, moved.right, moved.bottom);
+    return true;
+}
+
 // Lock to window: no clip is in force any more, another program freed the cursor. A clip of somebody else stays.
 bool IsWindowClipLost(const RECT& client) {
     const RECT screen = VirtualScreenRect();
@@ -1011,8 +1053,10 @@ BOOL WINAPI ClipCursor_Detour(const RECT* lpRect) {
     // calls ClipCursor(nullptr) itself and rewrites the game's rectangle to nullptr; depending on hook order those calls
     // reach this detour. A nullptr then is not the game's request, so it must not wipe the remembered rectangle.
     if (lpRect != nullptr || !(ReShadeControlsCursor() || ShouldBlockMouseInput())) {
+        const RECT client = ClientAreaAround(lpRect);
         AcquireSRWLockExclusive(&s_clip_lock);
         s_last_clip_cursor = (lpRect != nullptr) ? *lpRect : RECT{};
+        s_clip_client = client;
         ReleaseSRWLockExclusive(&s_clip_lock);
     }
 

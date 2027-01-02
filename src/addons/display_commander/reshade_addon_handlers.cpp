@@ -261,6 +261,9 @@ void OnReShadePresent(reshade::api::effect_runtime* runtime) {
         }
         return;
     }
+    if (!ui_open && !display_commanderhooks::ShouldBlockMouseInput() && display_commanderhooks::MoveGameClipWithWindow(hwnd)) {
+        display_commanderhooks::ApplyCursorLock(false);
+    }
     // Lock to window follows the client area when the window moves or resizes (Win+arrow, the window layout), and comes
     // back when another program freed the cursor (twice a second; not while ReShade itself frees it to block input).
     static RECT s_locked_client{};

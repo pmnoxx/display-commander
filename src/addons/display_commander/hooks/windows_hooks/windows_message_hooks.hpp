@@ -217,6 +217,9 @@ void RestoreClipCursor();
 void ReleaseOwnedClipCursor();
 void ClipCursorToGameWindow();
 bool IsWindowClipLost(const RECT& client);
+/** The game's own lock goes along when its window moves or changes size: many games lock the mouse only once.
+ *  True: the remembered area is a new one, ApplyCursorLock puts it in force. */
+bool MoveGameClipWithWindow(HWND hwnd);
 // ReShade overlay open state, set from the reshade_open_overlay event.
 void SetReShadeOverlayOpen(bool open);
 bool IsReShadeOverlayOpen();

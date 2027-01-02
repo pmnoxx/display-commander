@@ -187,12 +187,6 @@ class MainTabSettings {
     /** When enabled, hook vulkan-1.dll vkGetDeviceProcAddr and wrap vkSetLatencyMarkerNV (VK_NV_low_latency2) for frame
      * pacing. */
     ui::new_ui::BoolSetting vulkan_vk_loader_hooks_enabled;
-    /** When enabled, inject Reflex (markers + sleep) for Vulkan games that don't use native Reflex. Requires vulkan-1
-     * loader hooks. Default off. */
-    ui::new_ui::BoolSetting vulkan_injected_reflex_enabled;
-    /** When enabled, add Vulkan device extensions (e.g. VK_NV_low_latency2) in vkCreateDevice if not already
-     * requested by the application. Part of Vulkan injection. Default off. */
-    ui::new_ui::BoolSetting vulkan_inject_extensions_enabled;
 
     // Brightness (ReShade effect driven by DC)
     /** When true, backup all .ini files from the game folder to Display_Commander\\Reshade\\Configs\\<GameName>

@@ -153,8 +153,6 @@ MainTabSettings::MainTabSettings()
       show_hotkeys_tab("ShowHotkeysTab", true, "DisplayCommander"),
       vulkan_nvll_hooks_enabled("Vulkan.NvLowLatencyHooksEnabled", true, "DisplayCommander"),
       vulkan_vk_loader_hooks_enabled("Vulkan.LoaderHooksEnabled", true, "DisplayCommander"),
-      vulkan_injected_reflex_enabled("VulkanInjectedReflexEnabled", false, "DisplayCommander"),
-      vulkan_inject_extensions_enabled("VulkanInjectExtensionsEnabled", false, "DisplayCommander"),
       auto_reshade_config_backup("ReShade.ConfigBackupEnabled", false, "DisplayCommander") {
     // Initialize the all_settings_ vector
     all_settings_ = {
@@ -257,8 +255,6 @@ MainTabSettings::MainTabSettings()
         &show_hotkeys_tab,
         &vulkan_nvll_hooks_enabled,
         &vulkan_vk_loader_hooks_enabled,
-        &vulkan_injected_reflex_enabled,
-        &vulkan_inject_extensions_enabled,
         &auto_reshade_config_backup,
     };
 }

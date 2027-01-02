@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.28.5
+- [bugfix] **Controller buttons mapped to keys** - Some games did not recognise these keys, or took the arrow keys, Home, End and Delete for keys of the number pad. They now get the same as from a real keyboard.
+
 ## v1.28.4
 - [new feature] [ui] **Bug reports and suggestions without an account** - Two new boxes in the section "Support" send your text from inside the game, with the game's name and your system if you leave that ticked. Nothing is sent before you press the button.
 - [bugfix] [ui] **Typing a number into a slider** - After Ctrl+click, each typed digit counted at once: on the way to 144 the game ran at 14 FPS. The number now counts with Enter or when you leave the field, and Escape keeps the old one.

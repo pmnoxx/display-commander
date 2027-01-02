@@ -9,6 +9,7 @@
 #include "../../modules/module_registry.hpp"
 #include "../../settings/experimental_tab_settings.hpp"
 #include "../../settings/main_tab_settings.hpp"
+#include "../../utils/key_scan_code.hpp"
 #include "../../utils/logging.hpp"
 #include "../../utils/srwlock_wrapper.hpp"
 #include "../../utils/timing.hpp"
@@ -514,7 +515,8 @@ bool InputRemapper::send_keyboard_input_sendinput(int vk_code, bool key_down) {
     INPUT input = {};
     input.type = INPUT_KEYBOARD;
     input.ki.wVk = vk_code;
-    input.ki.dwFlags = key_down ? 0 : KEYEVENTF_KEYUP;
+    input.ki.wScan = static_cast<WORD>(utils::KeyScanCode(vk_code) & 0xFF);
+    input.ki.dwFlags = utils::KeyEventFlags(vk_code, key_down);
     input.ki.time = 0;
     input.ki.dwExtraInfo = GetMessageExtraInfo();
 
@@ -523,8 +525,7 @@ bool InputRemapper::send_keyboard_input_sendinput(int vk_code, bool key_down) {
 }
 
 bool InputRemapper::send_keyboard_input_keybdevent(int vk_code, bool key_down) {
-    BYTE scan_code = MapVirtualKey(vk_code, MAPVK_VK_TO_VSC);
-    keybd_event(vk_code, scan_code, key_down ? 0 : KEYEVENTF_KEYUP, 0);
+    keybd_event(vk_code, static_cast<BYTE>(utils::KeyScanCode(vk_code)), utils::KeyEventFlags(vk_code, key_down), 0);
     return true;
 }
 
@@ -536,7 +537,7 @@ bool InputRemapper::send_keyboard_input_sendmessage(int vk_code, bool key_down) 
 
     UINT message = key_down ? WM_KEYDOWN : WM_KEYUP;
     WPARAM wParam = vk_code;
-    LPARAM lParam = 0;  // Could be enhanced with scan code and repeat count
+    LPARAM lParam = utils::KeyMessageBits(vk_code, key_down);
 
     SendMessage(hwnd, message, wParam, lParam);  // the result is 0 when the window handled the key
     return true;
@@ -550,7 +551,7 @@ bool InputRemapper::send_keyboard_input_postmessage(int vk_code, bool key_down) 
 
     UINT message = key_down ? WM_KEYDOWN : WM_KEYUP;
     WPARAM wParam = vk_code;
-    LPARAM lParam = 0;  // Could be enhanced with scan code and repeat count
+    LPARAM lParam = utils::KeyMessageBits(vk_code, key_down);
 
     BOOL result = PostMessage(hwnd, message, wParam, lParam);
     return result != FALSE;
